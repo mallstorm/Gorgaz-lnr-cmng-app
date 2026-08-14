@@ -1,9 +1,9 @@
 package app.gaslk.core.session
 
+import app.gaslk.core.database.DashboardCacheStore
 import app.gaslk.core.network.*
 import app.gaslk.core.security.BiometricSettingsStore
 import app.gaslk.core.security.PrivateFilesCleaner
-import app.gaslk.core.database.DashboardCacheStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.io.IOException
@@ -30,6 +30,7 @@ class SessionCoordinator(
 ) {
     private val _state = MutableStateFlow<AppSessionState>(AppSessionState.Booting)
     val state = _state.asStateFlow()
+    private var backgroundedAtMillis: Long? = null
 
     suspend fun bootstrap() {
         if (!cookieJar.hasCookiesFor()) {
@@ -44,6 +45,7 @@ class SessionCoordinator(
     }
 
     suspend fun onBiometricUnlocked() {
+        backgroundedAtMillis = null
         if (!cookieJar.hasCookiesFor()) {
             _state.value = AppSessionState.Guest
             return
@@ -51,7 +53,33 @@ class SessionCoordinator(
         validateStoredSession()
     }
 
-    fun onAuthenticated() { _state.value = AppSessionState.Authenticated }
+    fun onAuthenticated() {
+        backgroundedAtMillis = null
+        _state.value = AppSessionState.Authenticated
+    }
+
+    /** Records the instant at which sensitive authenticated UI actually leaves the foreground. */
+    fun onAppBackgrounded(nowMillis: Long = System.currentTimeMillis()) {
+        if (_state.value == AppSessionState.Authenticated || _state.value == AppSessionState.AuthenticatedOffline) {
+            backgroundedAtMillis = nowMillis
+        }
+    }
+
+    /**
+     * Re-locks an already authenticated session after the configured background timeout.
+     * This is a local UI lock only: cookies and encrypted offline data remain intact.
+     */
+    fun onAppForegrounded(nowMillis: Long = System.currentTimeMillis()) {
+        val backgroundedAt = backgroundedAtMillis ?: return
+        backgroundedAtMillis = null
+        val stateNow = _state.value
+        if (stateNow != AppSessionState.Authenticated && stateNow != AppSessionState.AuthenticatedOffline) return
+        if (!biometricSettings.isEnabled()) return
+
+        val timeoutMillis = biometricSettings.relockTimeoutSeconds() * 1_000L
+        val elapsed = (nowMillis - backgroundedAt).coerceAtLeast(0L)
+        if (elapsed >= timeoutMillis) _state.value = AppSessionState.Locked
+    }
 
     suspend fun validateStoredSession() {
         _state.value = AppSessionState.Validating
@@ -76,12 +104,14 @@ class SessionCoordinator(
     suspend fun onSessionExpired() { expire() }
 
     suspend fun onLoggedOut() {
+        backgroundedAtMillis = null
         authGateway.clearLocalSession()
         clearPrivateData()
         _state.value = AppSessionState.Guest
     }
 
     private suspend fun expire() {
+        backgroundedAtMillis = null
         authGateway.clearLocalSession()
         clearPrivateData()
         _state.value = AppSessionState.Expired
