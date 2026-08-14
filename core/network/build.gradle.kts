@@ -10,9 +10,10 @@ android {
 }
 
 dependencies {
-    implementation(project(":core:model"))
+    // Public network contracts expose core models and PersistentCookieJar extends OkHttp CookieJar.
+    api(project(":core:model"))
     implementation(project(":core:security"))
-    implementation("com.squareup.okhttp3:okhttp:5.4.0")
+    api("com.squareup.okhttp3:okhttp:5.4.0")
     implementation("org.jsoup:jsoup:1.23.1")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")

@@ -11,7 +11,8 @@ android {
 }
 
 dependencies {
-    implementation(project(":core:model"))
+    // DashboardCacheStore exposes DashboardSnapshot in its public API.
+    api(project(":core:model"))
     implementation(project(":core:security"))
     implementation("androidx.room:room-runtime:2.8.4")
     implementation("androidx.room:room-ktx:2.8.4")
