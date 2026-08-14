@@ -28,6 +28,7 @@ import app.gaslk.core.session.AppSessionState
 import app.gaslk.feature.accounts.AccountsScreen
 import app.gaslk.feature.auth.AuthScreen
 import app.gaslk.feature.home.DashboardScreen
+import app.gaslk.feature.home.EquipmentScreen
 import app.gaslk.feature.payments.PaymentsScreen
 import app.gaslk.feature.profile.ProfileScreen
 import app.gaslk.feature.readings.ReadingsScreen
@@ -45,6 +46,7 @@ private const val ACCOUNTS = "accounts"
 private const val SETTINGS = "settings"
 private const val PROFILE = "profile"
 private const val SERVICE = "service"
+private const val EQUIPMENT = "equipment"
 
 @AndroidEntryPoint
 class MainActivity : FragmentActivity() {
@@ -59,6 +61,16 @@ class MainActivity : FragmentActivity() {
                 Root(state)
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        vm.appForegrounded()
+    }
+
+    override fun onStop() {
+        vm.appBackgrounded()
+        super.onStop()
     }
 
     @Composable
@@ -215,6 +227,7 @@ private fun AuthenticatedShell(onSessionEnded: () -> Unit, onLoggedOut: () -> Un
                     onSettings = { nav.navigate(SETTINGS) },
                     onProfile = { nav.navigate(PROFILE) },
                     onService = { nav.navigate(SERVICE) },
+                    onEquipment = { nav.navigate(EQUIPMENT) },
                 )
             }
             composable(PAYMENTS) {
@@ -240,6 +253,12 @@ private fun AuthenticatedShell(onSessionEnded: () -> Unit, onLoggedOut: () -> Un
             }
             composable(SERVICE) {
                 ServiceScreen(
+                    onBack = { nav.popBackStack() },
+                    onSessionEnded = onSessionEnded,
+                )
+            }
+            composable(EQUIPMENT) {
+                EquipmentScreen(
                     onBack = { nav.popBackStack() },
                     onSessionEnded = onSessionEnded,
                 )
@@ -312,6 +331,7 @@ private fun MoreScreen(
     onSettings: () -> Unit,
     onProfile: () -> Unit,
     onService: () -> Unit,
+    onEquipment: () -> Unit,
 ) {
     Scaffold(topBar = { TopAppBar(title = { Text("Ещё") }) }) { padding ->
         androidx.compose.foundation.lazy.LazyColumn(
@@ -321,6 +341,7 @@ private fun MoreScreen(
         ) {
             item { MenuRow("Профиль и объект", "Персональные данные и сведения об объекте", Icons.Outlined.Person, onProfile) }
             item { MenuRow("Мои объекты", "Управление лицевыми счетами", Icons.Outlined.HomeWork, onAccounts) }
+            item { MenuRow("Оборудование", "Приборы, типы и сроки поверки", Icons.Outlined.Build, onEquipment) }
             item { MenuRow("Центр обслуживания", "Телефоны и история обращений", Icons.Outlined.SupportAgent, onService) }
             item { MenuRow("Оплата", "СБП / QR или банковская карта", Icons.Outlined.Payment, onPayments) }
             item { MenuRow("Настройки", "Напоминания и безопасность", Icons.Outlined.Settings, onSettings) }
