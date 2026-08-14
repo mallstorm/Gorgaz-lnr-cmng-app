@@ -22,8 +22,8 @@ import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.*
 import app.gaslk.core.designsystem.GasTheme
-import app.gaslk.core.session.AppSessionState
 import app.gaslk.core.security.DeviceUnlockPolicy
+import app.gaslk.core.session.AppSessionState
 import app.gaslk.feature.accounts.AccountsScreen
 import app.gaslk.feature.auth.AuthScreen
 import app.gaslk.feature.home.DashboardScreen
@@ -35,46 +35,288 @@ import app.gaslk.feature.service.ServiceScreen
 import app.gaslk.feature.settings.SettingsScreen
 import dagger.hilt.android.AndroidEntryPoint
 
-private const val HOME="home";private const val READINGS="readings";private const val RECEIPTS="receipts";private const val MORE="more";private const val PAYMENTS="payments";private const val ACCOUNTS="accounts";private const val SETTINGS="settings";private const val PROFILE="profile";private const val SERVICE="service"
+private const val HOME = "home"
+private const val READINGS = "readings"
+private const val RECEIPTS = "receipts"
+private const val MORE = "more"
+private const val PAYMENTS = "payments"
+private const val ACCOUNTS = "accounts"
+private const val SETTINGS = "settings"
+private const val PROFILE = "profile"
+private const val SERVICE = "service"
 
 @AndroidEntryPoint
-class MainActivity:FragmentActivity(){
-    private val vm:AppViewModel by viewModels()
-    override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);enableEdgeToEdge();setContent{GasTheme{val state by vm.sessionState.collectAsStateWithLifecycle();Root(state)}}}
-    @Composable private fun Root(state:AppSessionState){when(state){
-        AppSessionState.Booting,AppSessionState.Validating->FullLoading("Проверяем сессию…")
-        AppSessionState.Guest,AppSessionState.Expired->AuthScreen(onAuthenticated=vm::authenticated)
-        AppSessionState.Locked->UnlockScreen(onUnlock=::requestUnlock,onLogout=vm::loggedOut)
-        AppSessionState.Authenticated,AppSessionState.AuthenticatedOffline->AuthenticatedShell(onSessionEnded=vm::sessionExpired,onLoggedOut=vm::loggedOut)
-        is AppSessionState.CompatibilityError->CompatibilityPane(state.message,vm::retryValidation,vm::loggedOut)
-    }}
-    private fun requestUnlock(){
-        if(!DeviceUnlockPolicy.isAvailable(this)){Toast.makeText(this,"Системная разблокировка недоступна. Используйте выход и войдите заново.",Toast.LENGTH_LONG).show();return}
-        val prompt=BiometricPrompt(this,ContextCompat.getMainExecutor(this),object:BiometricPrompt.AuthenticationCallback(){override fun onAuthenticationSucceeded(result:BiometricPrompt.AuthenticationResult){vm.biometricUnlocked()}})
+class MainActivity : FragmentActivity() {
+    private val vm: AppViewModel by viewModels()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            GasTheme {
+                val state by vm.sessionState.collectAsStateWithLifecycle()
+                Root(state)
+            }
+        }
+    }
+
+    @Composable
+    private fun Root(state: AppSessionState) {
+        when (state) {
+            AppSessionState.Booting,
+            AppSessionState.Validating -> FullLoading("Проверяем сессию…")
+
+            AppSessionState.Guest,
+            AppSessionState.Expired -> AuthScreen(onAuthenticated = vm::authenticated)
+
+            AppSessionState.Locked -> UnlockScreen(
+                onUnlock = ::requestUnlock,
+                onLogout = vm::loggedOut,
+            )
+
+            AppSessionState.Authenticated,
+            AppSessionState.AuthenticatedOffline -> AuthenticatedShell(
+                onSessionEnded = vm::sessionExpired,
+                onLoggedOut = vm::loggedOut,
+            )
+
+            is AppSessionState.CompatibilityError -> CompatibilityPane(
+                message = state.message,
+                retry = vm::retryValidation,
+                logout = vm::loggedOut,
+            )
+        }
+    }
+
+    private fun requestUnlock() {
+        if (!DeviceUnlockPolicy.isAvailable(this)) {
+            Toast.makeText(
+                this,
+                "Системная разблокировка недоступна. Используйте выход и войдите заново.",
+                Toast.LENGTH_LONG,
+            ).show()
+            return
+        }
+        val prompt = BiometricPrompt(
+            this,
+            ContextCompat.getMainExecutor(this),
+            object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    vm.biometricUnlocked()
+                }
+            },
+        )
         prompt.authenticate(DeviceUnlockPolicy.promptInfo())
     }
 }
 
-@Composable private fun FullLoading(text:String)=Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)){CircularProgressIndicator();Text(text)}}
-@Composable private fun UnlockScreen(onUnlock:()->Unit,onLogout:()->Unit)=Box(Modifier.fillMaxSize().padding(28.dp),contentAlignment=Alignment.Center){Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(16.dp)){Icon(Icons.Outlined.Fingerprint,null,Modifier.size(64.dp),tint=MaterialTheme.colorScheme.primary);Text("Газ ЛК заблокирован",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.SemiBold);Text("Сохранённая серверная сессия остаётся на устройстве, но интерфейс защищён системной разблокировкой.");Button(onClick=onUnlock){Text("Разблокировать")};TextButton(onClick=onLogout){Text("Выйти из аккаунта")}}}
-@Composable private fun CompatibilityPane(message:String,retry:()->Unit,logout:()->Unit)=Box(Modifier.fillMaxSize().padding(28.dp),contentAlignment=Alignment.Center){Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(14.dp)){Icon(Icons.Outlined.BuildCircle,null,Modifier.size(52.dp),tint=MaterialTheme.colorScheme.primary);Text("Требуется проверка совместимости",style=MaterialTheme.typography.titleLarge);Text(message);Button(onClick=retry){Text("Проверить снова")};TextButton(onClick=logout){Text("Выйти")}}}
+@Composable
+private fun FullLoading(text: String) = Box(
+    Modifier.fillMaxSize(),
+    contentAlignment = Alignment.Center,
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        CircularProgressIndicator()
+        Text(text)
+    }
+}
 
-@Composable private fun AuthenticatedShell(onSessionEnded:()->Unit,onLoggedOut:()->Unit){
-    val nav=rememberNavController();val entry by nav.currentBackStackEntryAsState();val route=entry?.destination?.route;val main=setOf(HOME,READINGS,RECEIPTS,MORE)
-    Scaffold(bottomBar={if(route in main)NavigationBar{BottomItem("Главная",HOME,Icons.Outlined.Home,route,nav);BottomItem("Показания",READINGS,Icons.Outlined.Speed,route,nav);BottomItem("Квитанции",RECEIPTS,Icons.Outlined.ReceiptLong,route,nav);BottomItem("Ещё",MORE,Icons.Outlined.MoreHoriz,route,nav)}}){pad->
-        NavHost(nav,startDestination=HOME,modifier=Modifier.padding(pad)){
-            composable(HOME){DashboardScreen(onSessionEnded=onSessionEnded,onLoggedOut=onLoggedOut,onOpenReadings={nav.navigateMain(READINGS)},onOpenReceipts={nav.navigateMain(RECEIPTS)},onOpenPayments={nav.navigate(PAYMENTS)},onOpenAccounts={nav.navigate(ACCOUNTS)})}
-            composable(READINGS){ReadingsScreen(onSessionEnded)};composable(RECEIPTS){ReceiptsScreen(onSessionEnded)}
-            composable(MORE){MoreScreen(onAccounts={nav.navigate(ACCOUNTS)},onPayments={nav.navigate(PAYMENTS)},onSettings={nav.navigate(SETTINGS)},onProfile={nav.navigate(PROFILE)},onService={nav.navigate(SERVICE)})}
-            composable(PAYMENTS){PaymentsScreen(onSessionEnded){nav.popBackStack()}};composable(ACCOUNTS){AccountsScreen(onSessionEnded){nav.popBackStack()}};composable(SETTINGS){SettingsScreen{nav.popBackStack()}};composable(PROFILE){ProfileScreen({nav.popBackStack()},onSessionEnded)};composable(SERVICE){ServiceScreen({nav.popBackStack()},onSessionEnded)}
+@Composable
+private fun UnlockScreen(onUnlock: () -> Unit, onLogout: () -> Unit) = Box(
+    Modifier.fillMaxSize().padding(28.dp),
+    contentAlignment = Alignment.Center,
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Icon(
+            Icons.Outlined.Fingerprint,
+            contentDescription = null,
+            modifier = Modifier.size(64.dp),
+            tint = MaterialTheme.colorScheme.primary,
+        )
+        Text(
+            "Газ ЛК заблокирован",
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Text("Сохранённая серверная сессия остаётся на устройстве, но интерфейс защищён системной разблокировкой.")
+        Button(onClick = onUnlock) { Text("Разблокировать") }
+        TextButton(onClick = onLogout) { Text("Выйти из аккаунта") }
+    }
+}
+
+@Composable
+private fun CompatibilityPane(message: String, retry: () -> Unit, logout: () -> Unit) = Box(
+    Modifier.fillMaxSize().padding(28.dp),
+    contentAlignment = Alignment.Center,
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Icon(
+            Icons.Outlined.BuildCircle,
+            contentDescription = null,
+            modifier = Modifier.size(52.dp),
+            tint = MaterialTheme.colorScheme.primary,
+        )
+        Text("Требуется проверка совместимости", style = MaterialTheme.typography.titleLarge)
+        Text(message)
+        Button(onClick = retry) { Text("Проверить снова") }
+        TextButton(onClick = logout) { Text("Выйти") }
+    }
+}
+
+@Composable
+private fun AuthenticatedShell(onSessionEnded: () -> Unit, onLoggedOut: () -> Unit) {
+    val nav = rememberNavController()
+    val entry by nav.currentBackStackEntryAsState()
+    val route = entry?.destination?.route
+    val main = setOf(HOME, READINGS, RECEIPTS, MORE)
+
+    Scaffold(
+        bottomBar = {
+            if (route in main) {
+                NavigationBar {
+                    BottomItem("Главная", HOME, Icons.Outlined.Home, route, nav)
+                    BottomItem("Показания", READINGS, Icons.Outlined.Speed, route, nav)
+                    BottomItem("Квитанции", RECEIPTS, Icons.Outlined.ReceiptLong, route, nav)
+                    BottomItem("Ещё", MORE, Icons.Outlined.MoreHoriz, route, nav)
+                }
+            }
+        },
+    ) { padding ->
+        NavHost(
+            navController = nav,
+            startDestination = HOME,
+            modifier = Modifier.padding(padding),
+        ) {
+            composable(HOME) {
+                DashboardScreen(
+                    onSessionEnded = onSessionEnded,
+                    onLoggedOut = onLoggedOut,
+                    onOpenReadings = { nav.navigateMain(READINGS) },
+                    onOpenReceipts = { nav.navigateMain(RECEIPTS) },
+                    onOpenPayments = { nav.navigate(PAYMENTS) },
+                    onOpenAccounts = { nav.navigate(ACCOUNTS) },
+                )
+            }
+            composable(READINGS) {
+                ReadingsScreen(onSessionEnded = onSessionEnded)
+            }
+            composable(RECEIPTS) {
+                ReceiptsScreen(onSessionEnded = onSessionEnded)
+            }
+            composable(MORE) {
+                MoreScreen(
+                    onAccounts = { nav.navigate(ACCOUNTS) },
+                    onPayments = { nav.navigate(PAYMENTS) },
+                    onSettings = { nav.navigate(SETTINGS) },
+                    onProfile = { nav.navigate(PROFILE) },
+                    onService = { nav.navigate(SERVICE) },
+                )
+            }
+            composable(PAYMENTS) {
+                PaymentsScreen(
+                    onSessionEnded = onSessionEnded,
+                    onBack = { nav.popBackStack() },
+                )
+            }
+            composable(ACCOUNTS) {
+                AccountsScreen(
+                    onSessionEnded = onSessionEnded,
+                    onBack = { nav.popBackStack() },
+                )
+            }
+            composable(SETTINGS) {
+                SettingsScreen(onBack = { nav.popBackStack() })
+            }
+            composable(PROFILE) {
+                ProfileScreen(
+                    onBack = { nav.popBackStack() },
+                    onSessionEnded = onSessionEnded,
+                )
+            }
+            composable(SERVICE) {
+                ServiceScreen(
+                    onBack = { nav.popBackStack() },
+                    onSessionEnded = onSessionEnded,
+                )
+            }
         }
     }
 }
-@Composable private fun BottomItem(label:String,target:String,icon:androidx.compose.ui.graphics.vector.ImageVector,current:String?,nav:NavHostController)=NavigationBarItem(selected=current==target,onClick={nav.navigateMain(target)},icon={Icon(icon,null)},label={Text(label)})
-@OptIn(ExperimentalMaterial3Api::class) @Composable private fun MoreScreen(onAccounts:()->Unit,onPayments:()->Unit,onSettings:()->Unit,onProfile:()->Unit,onService:()->Unit){
-    Scaffold(topBar={TopAppBar(title={Text("Ещё")})}){padding->androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize().padding(padding),contentPadding=PaddingValues(18.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-        item{MenuRow("Профиль и объект","Персональные данные и сведения об объекте",Icons.Outlined.Person,onProfile)};item{MenuRow("Мои объекты","Управление лицевыми счетами",Icons.Outlined.HomeWork,onAccounts)};item{MenuRow("Центр обслуживания","Телефоны и история обращений",Icons.Outlined.SupportAgent,onService)};item{MenuRow("Оплата","СБП / QR или банковская карта",Icons.Outlined.Payment,onPayments)};item{MenuRow("Настройки","Напоминания и безопасность",Icons.Outlined.Settings,onSettings)}
-    }}
+
+@Composable
+private fun BottomItem(
+    label: String,
+    target: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    current: String?,
+    nav: NavHostController,
+) {
+    androidx.compose.material3.NavigationBarItem(
+        selected = current == target,
+        onClick = { nav.navigateMain(target) },
+        icon = { Icon(icon, contentDescription = null) },
+        label = { Text(label) },
+    )
 }
-@Composable private fun MenuRow(title:String,subtitle:String,icon:androidx.compose.ui.graphics.vector.ImageVector,onClick:()->Unit){Surface(onClick=onClick,shape=MaterialTheme.shapes.large,color=MaterialTheme.colorScheme.surfaceContainer){ListItem(headlineContent={Text(title,fontWeight=FontWeight.SemiBold)},supportingContent={Text(subtitle)},leadingContent={Icon(icon,null,tint=MaterialTheme.colorScheme.primary)},trailingContent={Icon(Icons.Outlined.ChevronRight,null)})}}
-private fun NavHostController.navigateMain(route:String){navigate(route){popUpTo(graph.findStartDestination().id){saveState=true};launchSingleTop=true;restoreState=true}}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MoreScreen(
+    onAccounts: () -> Unit,
+    onPayments: () -> Unit,
+    onSettings: () -> Unit,
+    onProfile: () -> Unit,
+    onService: () -> Unit,
+) {
+    Scaffold(topBar = { TopAppBar(title = { Text("Ещё") }) }) { padding ->
+        androidx.compose.foundation.lazy.LazyColumn(
+            Modifier.fillMaxSize().padding(padding),
+            contentPadding = PaddingValues(18.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            item { MenuRow("Профиль и объект", "Персональные данные и сведения об объекте", Icons.Outlined.Person, onProfile) }
+            item { MenuRow("Мои объекты", "Управление лицевыми счетами", Icons.Outlined.HomeWork, onAccounts) }
+            item { MenuRow("Центр обслуживания", "Телефоны и история обращений", Icons.Outlined.SupportAgent, onService) }
+            item { MenuRow("Оплата", "СБП / QR или банковская карта", Icons.Outlined.Payment, onPayments) }
+            item { MenuRow("Настройки", "Напоминания и безопасность", Icons.Outlined.Settings, onSettings) }
+        }
+    }
+}
+
+@Composable
+private fun MenuRow(
+    title: String,
+    subtitle: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+    ) {
+        ListItem(
+            headlineContent = { Text(title, fontWeight = FontWeight.SemiBold) },
+            supportingContent = { Text(subtitle) },
+            leadingContent = { Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+            trailingContent = { Icon(Icons.Outlined.ChevronRight, contentDescription = null) },
+        )
+    }
+}
+
+private fun NavHostController.navigateMain(route: String) {
+    navigate(route) {
+        popUpTo(graph.findStartDestination().id) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+    }
+}
