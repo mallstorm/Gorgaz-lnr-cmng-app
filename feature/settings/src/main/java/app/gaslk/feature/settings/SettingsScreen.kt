@@ -19,7 +19,6 @@ import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.gaslk.core.designsystem.SectionCard
-import app.gaslk.core.security.BiometricSettingsStore
 import app.gaslk.core.security.DeviceUnlockPolicy
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -145,22 +144,14 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = hiltViewModel()) 
             if (state.biometricLockEnabled) {
                 SectionCard {
                     Text("Блокировать после ухода в фон", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        listOf(
-                            0 to "Сразу",
-                            30 to "30 сек.",
-                            120 to "2 мин.",
-                            300 to "5 мин.",
-                        ).forEach { (seconds, label) ->
-                            FilterChip(
-                                selected = state.relockTimeoutSeconds == seconds,
-                                onClick = { vm.setRelockTimeoutSeconds(seconds) },
-                                label = { Text(label) },
-                            )
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            RelockChip("Сразу", 0, state.relockTimeoutSeconds, vm::setRelockTimeoutSeconds)
+                            RelockChip("30 сек.", 30, state.relockTimeoutSeconds, vm::setRelockTimeoutSeconds)
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            RelockChip("2 мин.", 120, state.relockTimeoutSeconds, vm::setRelockTimeoutSeconds)
+                            RelockChip("5 мин.", 300, state.relockTimeoutSeconds, vm::setRelockTimeoutSeconds)
                         }
                     }
                     Text(
@@ -182,4 +173,18 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = hiltViewModel()) 
             }
         }
     }
+}
+
+@Composable
+private fun RelockChip(
+    label: String,
+    seconds: Int,
+    selectedSeconds: Int,
+    onSelect: (Int) -> Unit,
+) {
+    FilterChip(
+        selected = selectedSeconds == seconds,
+        onClick = { onSelect(seconds) },
+        label = { Text(label) },
+    )
 }
