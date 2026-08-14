@@ -1,0 +1,398 @@
+package app.gaslk.core.network.parsers
+
+import app.gaslk.core.model.*
+import app.gaslk.core.network.*
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import org.jsoup.Jsoup
+import org.jsoup.nodes.Document
+import org.jsoup.nodes.Element
+import java.net.URLDecoder
+import java.nio.charset.StandardCharsets
+
+internal data class ParsedProfilePage(
+    val dashboard: DashboardSnapshot,
+    val sessid: String?,
+    val operationContext: BackendOperationContext,
+)
+
+class ProfilePageParser {
+    internal fun parse(html: String, pageUrl: HttpUrl): ParsedProfilePage {
+        val doc = Jsoup.parse(html, pageUrl.toString())
+        val profile = parseProfile(doc)
+        val balance = parseBalance(doc)
+        val parsedMeters = parseMeters(doc, html)
+        val equipment = parseEquipment(doc)
+        val readings = parseReadings(doc)
+        val receipts = parseReceipts(doc, pageUrl)
+        val service = parseServiceCenter(doc)
+        val appeals = parseAppeals(doc)
+        val accounts = parseAccounts(doc, profile.accountNumber)
+        val sessid = parseSessid(doc)
+        val common = extractCommonOperationValues(doc, html, profile.accountNumber)
+        val electronicReceipt = parseElectronicReceiptPreference(doc, profile.email)
+
+        val meaningful = profile.accountNumber != null || parsedMeters.meters.isNotEmpty() || receipts.isNotEmpty() ||
+            equipment.isNotEmpty() || readings.isNotEmpty() || accounts.isNotEmpty() || service != null || balance.headline != null
+        if (!meaningful) throw BackendCompatibilityException(
+            "Profile HTML does not match ${BackendConfig.compatibilityVersion}",
+        )
+
+        return ParsedProfilePage(
+            dashboard = DashboardSnapshot(
+                profile = profile,
+                balance = balance,
+                meters = parsedMeters.meters,
+                equipment = equipment,
+                readings = readings,
+                receipts = receipts,
+                serviceCenter = service,
+                appeals = appeals,
+                accounts = accounts,
+                electronicReceipt = electronicReceipt,
+            ),
+            sessid = sessid,
+            operationContext = BackendOperationContext(
+                meters = parsedMeters.contexts.mapNotNull { (key, meter) ->
+                    val abonent = meter.abonentUuid ?: common.abonentUuid
+                    val token = meter.payToken ?: common.payToken
+                    if (abonent.isNullOrBlank() || token.isNullOrBlank()) null
+                    else key to MeterOperationContext(meter.equipmentUuid, abonent, token)
+                }.toMap(),
+                payment = common.paymentContext(),
+                accounts = AccountOperationContext(
+                    userId = common.userId,
+                    primaryAccountNumber = common.primaryAccountNumber,
+                    payToken = common.payToken,
+                    deleteTargets = accounts.mapNotNull { account ->
+                        findDeleteTarget(doc, account.number)?.let { account.number to it }
+                    }.toMap(),
+                ),
+                electronicReceipt = common.electronicReceiptContext(profile.email),
+            ),
+        )
+    }
+
+    private fun parseProfile(doc: Document): UserProfile {
+        val p = ParserSupport
+        val address = p.labelValue(doc, listOf("Адрес")) ?: regexAfter(doc.text(), "Адрес")
+        val fio = p.labelValue(doc, listOf("ФИО")) ?: regexAfter(doc.text(), "ФИО")
+        val email = p.labelValue(doc, listOf("E-mail", "Email", "Электронная почта"))
+            ?: Regex("[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}", RegexOption.IGNORE_CASE).find(doc.text())?.value
+        val account = p.labelValue(doc, listOf("Номер ЛС", "№ лицевого счета", "Номер лицевого счета"))
+            ?.let(::extractAccount)
+            ?: Regex("(?<!\\d)\\d{12}(?!\\d)").find(doc.text())?.value
+        val area = p.labelValue(doc, listOf("Общая площадь"))?.let(p::parseDouble)
+        val residents = p.labelValue(doc, listOf("Кол-во проживающих", "Количество проживающих"))
+            ?.let(p::parseDouble)?.toInt()
+        return UserProfile(fio, email, address, account, area, residents)
+    }
+
+    private fun parseBalance(doc: Document): Balance {
+        val p = ParserSupport
+        val text = doc.text()
+        val headlinePair = listOf(
+            "переплата" to BalanceKind.OVERPAYMENT,
+            "задолженность" to BalanceKind.DEBT,
+            "долг" to BalanceKind.DEBT,
+        ).firstNotNullOfOrNull { (label, kind) ->
+            Regex("(?i)${Regex.escape(label)}\\s*([-+]?\\s*[\\d ,]+(?:[.,]\\d+)?)\\s*р")
+                .find(text)?.let { m -> MoneyAmount(p.parseDouble(m.groupValues[1]) ?: 0.0) to kind }
+        }
+        val debtStart = findMoneyAfter(text, "Долг на начало")
+        val accrued = findMoneyAfter(text, "Начислено")
+        val paid = findMoneyAfter(text, "Оплачено")
+        val headline = headlinePair?.first ?: if (debtStart != null && debtStart.rubles != 0.0) debtStart else MoneyAmount(0.0)
+        val kind = headlinePair?.second ?: if (headline.rubles == 0.0) BalanceKind.ZERO else BalanceKind.UNKNOWN
+        return Balance(headline, kind, debtStart, accrued, paid)
+    }
+
+    private data class ParsedMeters(
+        val meters: List<GasMeter>,
+        val contexts: Map<String, RawMeterContext>,
+    )
+
+    private data class RawMeterContext(
+        val equipmentUuid: String,
+        val abonentUuid: String?,
+        val payToken: String?,
+    )
+
+    private fun parseMeters(doc: Document, html: String): ParsedMeters {
+        val candidates = doc.getAllElements().filter { el ->
+            val t = ParserSupport.clean(el.text())
+            t.contains("Последние переданные показания", true) &&
+                (t.contains("Счетчик", true) || t.contains("Счётчик", true)) &&
+                t.length < 1800
+        }
+        val cards = candidates.filter { candidate ->
+            candidate.children().none { child ->
+                ParserSupport.clean(child.text()).contains("Последние переданные показания", true)
+            }
+        }.ifEmpty { candidates.sortedBy { it.text().length }.take(1) }
+
+        val meters = mutableListOf<GasMeter>()
+        val contexts = linkedMapOf<String, RawMeterContext>()
+
+        cards.forEachIndexed { index, card ->
+            val text = ParserSupport.clean(card.text())
+            val name = Regex("(?i)(?:^|\\s)(VIZAR|[A-ZА-ЯЁ][A-ZА-ЯЁ0-9.-]{2,})\\s+(?:Сч[её]тчик|Счетчик)")
+                .find(text)?.groupValues?.get(1) ?: "Счётчик газа"
+            val serial = Regex("(?i)(?:№|N)\\s*([A-ZА-ЯЁ0-9-]{3,})").find(text)?.groupValues?.get(1)
+            val verify = Regex("(?i)(?:следующ(?:ей|ая)\\s+поверк[^:]*:)\\s*(\\d{2}\\.\\d{2}\\.\\d{4})")
+                .find(text)?.groupValues?.get(1)
+            val last = Regex("(?i)Последние переданные показания\\s*:?\\s*([\\d., ]+)")
+                .find(text)?.groupValues?.get(1)
+
+            val root = nearestOperationRoot(card)
+            val equipmentUuid = namedValue(root, html, "equipmUuid") ?: namedValue(doc, html, "equipmUuid")
+            val operationKey = "meter-$index"
+            meters += GasMeter(
+                operationKey = operationKey,
+                name = name,
+                serialNumber = serial,
+                nextVerificationDate = ParserSupport.parseDate(verify),
+                lastReading = ParserSupport.parseDouble(last),
+            )
+            if (!equipmentUuid.isNullOrBlank()) {
+                contexts[operationKey] = RawMeterContext(
+                    equipmentUuid = equipmentUuid,
+                    abonentUuid = namedValue(root, html, "abonentUuid") ?: namedValue(doc, html, "abonentUuid"),
+                    payToken = namedValue(root, html, "payToken") ?: namedValue(doc, html, "payToken"),
+                )
+            }
+        }
+
+        return ParsedMeters(
+            meters = meters.distinctBy { it.serialNumber ?: it.name },
+            contexts = contexts,
+        )
+    }
+
+    private fun nearestOperationRoot(element: Element): Element {
+        var current: Element? = element
+        repeat(5) {
+            if (current == null) return@repeat
+            val names = current!!.select("input[name],*[data-pay-token],*[data-paytoken],*[data-equipmuuid]")
+                .map { it.attr("name") + it.attributes().asList().joinToString { a -> a.key } }
+                .joinToString(" ")
+            if (names.contains("equipmUuid", true) || names.contains("payToken", true)) return current!!
+            current = current!!.parent()
+        }
+        return element
+    }
+
+    private fun parseEquipment(doc: Document): List<GasEquipment> {
+        val table = ParserSupport.tableByHeading(doc, "Установленное оборудование")
+            ?: doc.select("table").firstOrNull {
+                ParserSupport.clean(it.text()).contains("Поверка", true) && ParserSupport.clean(it.text()).contains("Тип", true)
+            }
+            ?: return emptyList()
+        return ParserSupport.rows(table).drop(1).mapNotNull { row ->
+            val name = row.getOrNull(0)?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val date = ParserSupport.parseDate(row.getOrNull(2)).takeUnless { it?.year == 1 }
+            GasEquipment(name, row.getOrNull(1), date)
+        }
+    }
+
+    private fun parseReadings(doc: Document): List<MeterReading> {
+        val table = ParserSupport.tableByHeading(doc, "История показаний")
+            ?: doc.select("table").firstOrNull { t ->
+                val s = ParserSupport.clean(t.text())
+                s.contains("Показание", true) && s.contains("Дата", true) && (s.contains("Счетчик", true) || s.contains("Счётчик", true))
+            }
+            ?: return emptyList()
+        return ParserSupport.rows(table).drop(1).mapNotNull { row ->
+            if (row.size < 3) return@mapNotNull null
+            MeterReading(
+                meterName = row[0],
+                date = ParserSupport.parseDate(row[1]),
+                value = ParserSupport.parseDouble(row[2]),
+                consumption = ParserSupport.parseDouble(row.getOrNull(3)),
+                status = row.getOrNull(4),
+                source = row.getOrNull(5),
+            )
+        }
+    }
+
+    private fun parseReceipts(doc: Document, pageUrl: HttpUrl): List<Receipt> =
+        doc.select("a[href]").mapNotNull { a ->
+            val href = a.attr("href")
+            if (!href.contains(".pdf", ignoreCase = true)) return@mapNotNull null
+            val absolute = pageUrl.resolve(href)?.toString() ?: return@mapNotNull null
+            val rowText = ParserSupport.clean(a.closest("tr")?.text())
+            val label = rowText.takeIf { it.isNotBlank() } ?: ParserSupport.clean(a.text()).ifBlank { "Квитанция" }
+            val cleanLabel = label.substringBefore("Скачать", label).trim()
+            val fileName = absolute.substringAfterLast('/').substringBefore('?').takeIf { it.endsWith(".pdf", true) }
+            Receipt(cleanLabel, absolute, fileName)
+        }.distinctBy { it.url }
+
+    private fun parseElectronicReceiptPreference(doc: Document, profileEmail: String?): ElectronicReceiptPreference? {
+        val notifyInput = doc.select("input").firstOrNull { input ->
+            input.attr("name").equals("isNotify", true) ||
+                input.attr("name").contains("notify", true) ||
+                input.id().contains("notify", true)
+        }
+        val surroundingText = notifyInput?.parent()?.text().orEmpty() + " " + doc.text()
+        val looksRelevant = surroundingText.contains("квитанц", true) && surroundingText.contains("e-mail", true)
+        if (!looksRelevant && notifyInput == null) return null
+        val enabled = notifyInput?.let { input ->
+            if (input.attr("type").equals("checkbox", true)) input.hasAttr("checked")
+            else when {
+                input.attr("value").equals("1", true) -> true
+                input.attr("value").equals("0", true) -> false
+                else -> null
+            }
+        }
+        val email = doc.selectFirst("input[type=email]")?.attr("value")?.takeIf { it.isNotBlank() } ?: profileEmail
+        return ElectronicReceiptPreference(enabled = enabled, email = email)
+    }
+
+    private fun parseServiceCenter(doc: Document): ServiceCenter? {
+        val heading = doc.getAllElements().firstOrNull { ParserSupport.clean(it.ownText()).contains("Ваш центр", true) }
+        val root = heading?.closest("section,article") ?: heading?.parent() ?: doc
+        val text = ParserSupport.clean(root.text())
+        val name = ParserSupport.labelValue(root, listOf("Название"))
+            ?: Regex("(?i)([А-ЯЁ][^\\n]{3,}(?:участок|МРУЭГХ)[^\\n]*)").find(text)?.groupValues?.get(1)
+        val phones = Regex("(?:\\+7|8)\\s*\\(?\\d{3,5}\\)?[\\d\\s-]{5,}")
+            .findAll(text).map { ParserSupport.clean(it.value) }.distinct().toList()
+        return if (name != null || phones.isNotEmpty()) ServiceCenter(name ?: "Центр обслуживания", phones) else null
+    }
+
+
+    private fun parseAppeals(doc: Document): List<Appeal> {
+        val table = ParserSupport.tableByHeading(doc, "История обращений")
+            ?: doc.select("table").firstOrNull { table ->
+                val text = ParserSupport.clean(table.text())
+                text.contains("Дата", true) && text.contains("Статус", true) &&
+                    (text.contains("обращ", true) || text.contains("Лицевой", true))
+            }
+            ?: return emptyList()
+        val headers = ParserSupport.rows(table).firstOrNull().orEmpty().map { it.lowercase() }
+        fun index(vararg names: String): Int = headers.indexOfFirst { h -> names.any { n -> h.contains(n, true) } }
+        val dateIndex = index("дата")
+        val numberIndex = index("номер", "№")
+        val accountIndex = index("лицев")
+        val statusIndex = index("статус")
+        val topicIndex = index("тема", "текст", "обращ")
+        return ParserSupport.rows(table).drop(1).mapNotNull { row ->
+            if (row.all { it.isBlank() }) return@mapNotNull null
+            Appeal(
+                date = row.getOrNull(dateIndex.takeIf { it >= 0 } ?: 0)?.let(ParserSupport::parseDate),
+                number = row.getOrNull(numberIndex),
+                accountNumber = row.getOrNull(accountIndex)?.let(::extractAccount),
+                status = row.getOrNull(statusIndex),
+                topic = row.getOrNull(topicIndex),
+            )
+        }.filter { it.date != null || !it.number.isNullOrBlank() || !it.status.isNullOrBlank() || !it.topic.isNullOrBlank() }
+    }
+
+    private fun parseAccounts(doc: Document, currentNumber: String?): List<AccountRef> {
+        val anchors = doc.select("a[href*='account=']")
+        return anchors.mapNotNull { a ->
+            val href = a.absUrl("href").ifBlank { a.attr("href") }
+            val selector = href.toHttpUrlOrNull()?.queryParameter("account")
+                ?: Regex("[?&]account=([^&#]+)").find(href)?.groupValues?.get(1)?.let(::decode)
+                ?: return@mapNotNull null
+            val text = ParserSupport.clean(a.text())
+            val number = Regex("(?<!\\d)\\d{12}(?!\\d)").find(text)?.value
+                ?: selector.takeIf { it.matches(Regex("\\d{12}")) }
+                ?: return@mapNotNull null
+            val label = text.replace(number, "").trim(' ', '(', ')').takeIf { it.isNotBlank() }
+            val current = a.hasClass("active") || a.parent()?.hasClass("active") == true || number == currentNumber
+            val primary = label?.contains("основ", true) == true
+            AccountRef(selector, number, label, current, primary)
+        }.distinctBy { it.selector }
+    }
+
+    private data class CommonValues(
+        val userId: String?,
+        val accountUuid: String?,
+        val abonentUuid: String?,
+        val accountNumber: String?,
+        val primaryAccountNumber: String?,
+        val payToken: String?,
+    ) {
+        fun paymentContext(): PaymentOperationContext? {
+            val uid = userId ?: return null
+            val uuid = accountUuid ?: abonentUuid ?: return null
+            val number = accountNumber ?: return null
+            val token = payToken ?: return null
+            return PaymentOperationContext(uid, uuid, number, token)
+        }
+
+        fun electronicReceiptContext(email: String?): ElectronicReceiptOperationContext? {
+            val uid = userId ?: return null
+            val token = payToken ?: return null
+            val abonent = abonentUuid ?: accountUuid ?: return null
+            val number = accountNumber ?: return null
+            val safeEmail = email?.takeIf { it.isNotBlank() } ?: return null
+            return ElectronicReceiptOperationContext(uid, token, abonent, number, safeEmail)
+        }
+    }
+
+    private fun extractCommonOperationValues(doc: Document, html: String, accountNumber: String?): CommonValues = CommonValues(
+        userId = namedValue(doc, html, "UserID") ?: namedValue(doc, html, "userID") ?: namedValue(doc, html, "iduser"),
+        accountUuid = namedValue(doc, html, "UUID") ?: namedValue(doc, html, "uuid"),
+        abonentUuid = namedValue(doc, html, "abonentUuid"),
+        accountNumber = namedValue(doc, html, "NUMLK") ?: namedValue(doc, html, "numLK") ?: accountNumber,
+        primaryAccountNumber = namedValue(doc, html, "osnovNum") ?: accountNumber,
+        payToken = namedValue(doc, html, "payToken"),
+    )
+
+    private fun namedValue(root: Element, fullHtml: String, name: String): String? {
+        val cssSafe = name.replace("'", "\\'")
+        root.selectFirst("input[name='$cssSafe']")?.attr("value")?.takeIf { it.isNotBlank() }?.let { return it }
+        root.selectFirst("*[data-$name]")?.attr("data-$name")?.takeIf { it.isNotBlank() }?.let { return it }
+        root.selectFirst("*[data-${name.lowercase()}]")?.attr("data-${name.lowercase()}")?.takeIf { it.isNotBlank() }?.let { return it }
+        val patterns = listOf(
+            Regex("(?i)[\"']${Regex.escape(name)}[\"']\\s*:\\s*[\"']([^\"']+)[\"']"),
+            Regex("(?i)\\b${Regex.escape(name)}\\s*=\\s*[\"']([^\"']+)[\"']"),
+            Regex("(?i)${Regex.escape(name)}=([^&\"'\\s<>]+)"),
+        )
+        return patterns.firstNotNullOfOrNull { pattern -> pattern.find(fullHtml)?.groupValues?.getOrNull(1)?.let(::decode) }
+    }
+
+    private fun findDeleteTarget(doc: Document, accountNumber: String): String? {
+        val anchor = doc.select("a").firstOrNull { ParserSupport.clean(it.text()).contains(accountNumber) }
+        var root: Element? = anchor
+        repeat(5) {
+            val candidate = root ?: return@repeat
+            candidate.selectFirst("input[name=idLKforDelete]")?.attr("value")?.takeIf { it.isNotBlank() }?.let { return it }
+            candidate.selectFirst("*[data-idlkfordelete]")?.attr("data-idlkfordelete")?.takeIf { it.isNotBlank() }?.let { return it }
+            val localHtml = candidate.outerHtml()
+            val patterns = listOf(
+                Regex("(?i)idLKforDelete[^A-Za-z0-9_-]{1,12}[\"']?([A-Za-z0-9_-]{3,})"),
+                Regex("(?i)deleteAccount\\s*\\(\\s*[\"']([^\"']+)[\"']"),
+            )
+            patterns.firstNotNullOfOrNull { it.find(localHtml)?.groupValues?.getOrNull(1) }?.let { return it }
+            root = candidate.parent()
+        }
+        return null
+    }
+
+    private fun parseSessid(doc: Document): String? =
+        doc.selectFirst("input[name=sessid]")?.attr("value")?.takeIf { it.isNotBlank() }
+            ?: doc.select("a[href*='sessid=']").firstNotNullOfOrNull { a ->
+                Regex("[?&]sessid=([^&#]+)").find(a.attr("href"))?.groupValues?.get(1)?.let(::decode)
+            }
+
+    private fun regexAfter(text: String, label: String): String? =
+        Regex("(?i)${Regex.escape(label)}\\s*:\\s*([^|]{2,120}?)(?=\\s+(?:ФИО|Номер ЛС|Общая площадь|Кол-во|Баланс)\\b|$)")
+            .find(ParserSupport.clean(text))?.groupValues?.get(1)?.trim()
+
+    private fun extractAccount(text: String): String? = Regex("(?<!\\d)\\d{12}(?!\\d)").find(text)?.value
+
+    private fun findMoneyAfter(text: String, label: String): MoneyAmount? {
+        val segment = Regex("(?i)${Regex.escape(label)}.{0,120}?\\s*р\\.?").find(text)?.value ?: return null
+        val amount = Regex(
+            "([-+]?\\d{1,3}(?:[ \\u00A0]\\d{3})*(?:[.,]\\d{1,2})?|[-+]?\\d+(?:[.,]\\d{1,2})?)\\s*р",
+            RegexOption.IGNORE_CASE,
+        ).find(segment)?.groupValues?.get(1) ?: return null
+        return ParserSupport.parseDouble(amount)?.let(::MoneyAmount)
+    }
+
+    private fun decode(value: String): String = runCatching {
+        URLDecoder.decode(value, StandardCharsets.UTF_8.toString())
+    }.getOrDefault(value)
+}

@@ -1,0 +1,252 @@
+package app.gaslk.feature.readings
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.gaslk.core.designsystem.SectionCard
+import app.gaslk.core.model.*
+import kotlinx.coroutines.flow.collectLatest
+import java.time.format.DateTimeFormatter
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ReadingsScreen(
+    onSessionEnded: () -> Unit,
+    vm: ReadingsViewModel = hiltViewModel(),
+) {
+    val state by vm.state.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+
+    LaunchedEffect(vm) {
+        vm.effects.collectLatest {
+            when (it) {
+                is ReadingsEffect.Message -> snackbar.showSnackbar(it.text)
+                ReadingsEffect.SessionExpired -> onSessionEnded()
+            }
+        }
+    }
+
+    Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
+        topBar = { TopAppBar(title = { Text("Показания") }) },
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            PrimaryTabRow(selectedTabIndex = tab) {
+                Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Передать") }, icon = { Icon(Icons.Outlined.Speed, null) })
+                Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("История") }, icon = { Icon(Icons.Outlined.History, null) })
+            }
+            when (val s = state) {
+                ReadingsUiState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                is ReadingsUiState.Error -> ErrorPane(s.message, vm::retry)
+                is ReadingsUiState.Content -> Column(Modifier.fillMaxSize()) {
+                    if (s.offline) {
+                        Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
+                            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Outlined.CloudOff, null)
+                                Spacer(Modifier.width(8.dp))
+                                Text("Показаны сохранённые данные. Передача показаний доступна только после обновления из сети.", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                    Box(Modifier.weight(1f)) { if (tab == 0) SubmitPane(s, vm) else HistoryPane(s.dashboard) }
+                }
+            }
+        }
+    }
+
+    val content = state as? ReadingsUiState.Content
+    content?.pendingConfirmation?.let { request ->
+        AlertDialog(
+            onDismissRequest = vm::dismissConfirmation,
+            icon = { Icon(Icons.Outlined.FactCheck, null) },
+            title = { Text("Подтвердите показания") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    request.previousValue?.let { Text("Предыдущие: ${formatReading(it)}") }
+                    Text("Новые: ${formatReading(request.newValue)}", fontWeight = FontWeight.SemiBold)
+                    request.consumption?.let { Text("Расход: ${formatReading(it)}") }
+                    Text("После подтверждения данные будут отправлены в личный кабинет.", style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = { Button(onClick = vm::confirmSubmit) { Text("Передать") } },
+            dismissButton = { TextButton(onClick = vm::dismissConfirmation) { Text("Отмена") } },
+        )
+    }
+}
+
+@Composable
+private fun SubmitPane(state: ReadingsUiState.Content, vm: ReadingsViewModel) {
+    val meter = state.dashboard.meters.firstOrNull { it.operationKey == state.selectedMeterKey }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(18.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        if (state.dashboard.meters.size > 1) {
+            item {
+                SectionCard {
+                    Text("Прибор учёта", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    state.dashboard.meters.forEach { item ->
+                        FilterChip(
+                            selected = item.operationKey == state.selectedMeterKey,
+                            onClick = { vm.selectMeter(item.operationKey) },
+                            label = { Text(listOfNotNull(item.name, item.serialNumber?.let { "№ $it" }).joinToString(" · ")) },
+                        )
+                    }
+                }
+            }
+        }
+        if (meter == null) {
+            item { SectionCard { Text("Счётчик не найден в данных личного кабинета.") } }
+        } else {
+            item { MeterSummary(meter) }
+            item {
+                SectionCard {
+                    Text("Новые показания", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                    OutlinedTextField(
+                        value = state.draft,
+                        onValueChange = vm::updateDraft,
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Показание счётчика") },
+                        suffix = { Text("м³") },
+                        singleLine = true,
+                        isError = state.validationError != null,
+                        supportingText = state.validationError?.let { message -> { Text(message) } },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    )
+                    val typed = state.draft.replace(',', '.').toDoubleOrNull()
+                    if (typed != null && meter.lastReading != null && typed >= meter.lastReading) {
+                        Text("Расход: ${formatReading(typed - meter.lastReading)}", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
+                    }
+                    Button(
+                        onClick = vm::requestSubmit,
+                        enabled = !state.submitting && !state.offline,
+                        modifier = Modifier.fillMaxWidth().height(52.dp),
+                    ) {
+                        if (state.submitting) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                        else { Icon(Icons.Outlined.Send, null); Spacer(Modifier.width(8.dp)); Text("Передать показания") }
+                    }
+                }
+            }
+            item {
+                Surface(shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = .55f)) {
+                    Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Icon(Icons.Outlined.CalendarMonth, null, tint = MaterialTheme.colorScheme.primary)
+                        Column {
+                            Text("Период передачи", fontWeight = FontWeight.SemiBold)
+                            Text("Сервис рекомендует передавать показания с 15-го по 25-е число месяца.", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MeterSummary(meter: GasMeter) = SectionCard {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Outlined.Speed, null, tint = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.width(10.dp))
+        Column {
+            Text(meter.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            meter.serialNumber?.let { Text("№ $it", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+    }
+    HorizontalDivider()
+    Text("Последние показания", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(meter.lastReading?.let(::formatReading) ?: "—", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+    meter.nextVerificationDate?.let { Text("Следующая поверка: ${it.format(DateTimeFormatter.ofPattern("dd.MM.yyyy"))}") }
+}
+
+@Composable
+private fun HistoryPane(data: DashboardSnapshot) {
+    var range by rememberSaveable { mutableStateOf("12") }
+    val ordered = data.readings.sortedByDescending { it.date }
+    val filtered = when (range) { "6" -> ordered.take(6); "12" -> ordered.take(12); else -> ordered }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item { SectionCard {
+            Text("Период", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("6" to "6 мес.", "12" to "12 мес.", "all" to "Всё").forEach { (key,label) ->
+                    FilterChip(selected = range == key, onClick = { range = key }, label = { Text(label) })
+                }
+            }
+        } }
+        if (filtered.any { it.consumption != null }) item { ConsumptionChart(filtered) }
+        if (filtered.isEmpty()) item { SectionCard { Text("История показаний пока отсутствует.") } }
+        else items(filtered, key = { "${it.meterName}-${it.date}-${it.value}" }) { reading -> ReadingCard(reading) }
+    }
+}
+
+@Composable
+private fun ConsumptionChart(readings: List<MeterReading>) = SectionCard {
+    Text("Расход газа", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+    val values = readings.mapNotNull { it.consumption?.takeIf { v -> v >= 0 } }.take(12).reversed()
+    if (values.isEmpty()) Text("Недостаточно данных для графика") else {
+        val bar = MaterialTheme.colorScheme.primary
+        val guide = MaterialTheme.colorScheme.outlineVariant
+        Canvas(Modifier.fillMaxWidth().height(160.dp).padding(top = 8.dp)) {
+            val max = values.maxOrNull()?.coerceAtLeast(1.0) ?: 1.0
+            val gap = size.width * 0.03f
+            val slot = (size.width - gap * (values.size - 1)) / values.size
+            drawLine(guide, Offset(0f, size.height), Offset(size.width, size.height), strokeWidth = 2f, cap = StrokeCap.Round)
+            values.forEachIndexed { index, value ->
+                val h = (value / max * (size.height * .9f)).toFloat()
+                val x = index * (slot + gap)
+                drawRoundRect(bar, Offset(x, size.height - h), Size(slot, h), cornerRadius = androidx.compose.ui.geometry.CornerRadius(8f, 8f))
+            }
+        }
+        Text("Последние ${values.size} периодов", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun ReadingCard(reading: MeterReading) = SectionCard {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(reading.date?.format(DateTimeFormatter.ofPattern("dd MMMM yyyy")) ?: "Дата не указана", fontWeight = FontWeight.SemiBold)
+            Text(reading.meterName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        reading.status?.takeIf { it.isNotBlank() }?.let { AssistChip(onClick = {}, label = { Text(it.take(22)) }) }
+    }
+    Text(reading.value?.let(::formatReading) ?: "—", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+    reading.consumption?.let { Text("Расход +${formatReading(it)}", color = MaterialTheme.colorScheme.primary) }
+    reading.source?.takeIf { it.isNotBlank() }?.let { Text("Источник: $it", style = MaterialTheme.typography.bodySmall) }
+}
+
+@Composable
+private fun ErrorPane(message: String, retry: () -> Unit) = Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    Column(Modifier.padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Icon(Icons.Outlined.CloudOff, null, Modifier.size(44.dp), tint = MaterialTheme.colorScheme.primary)
+        Text(message)
+        Button(onClick = retry) { Text("Повторить") }
+    }
+}
+
+private fun formatReading(value: Double): String = if (value % 1.0 == 0.0) "${value.toLong()} м³" else "${value.toString().replace('.', ',')} м³"

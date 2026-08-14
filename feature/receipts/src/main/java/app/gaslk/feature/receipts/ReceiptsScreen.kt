@@ -1,0 +1,199 @@
+package app.gaslk.feature.receipts
+
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.pdf.PdfRenderer
+import android.os.ParcelFileDescriptor
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.gaslk.core.designsystem.SectionCard
+import app.gaslk.core.model.Receipt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ReceiptsScreen(onSessionEnded: () -> Unit, vm: ReceiptsViewModel = hiltViewModel()) {
+    val state by vm.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val snackbar = remember { SnackbarHostState() }
+    var viewerFile by remember { mutableStateOf<File?>(null) }
+
+    LaunchedEffect(vm) {
+        vm.effects.collect { effect ->
+            when (effect) {
+                is ReceiptsEffect.OpenPdf -> viewerFile = File(effect.filePath)
+                is ReceiptsEffect.SharePdf -> {
+                    val file = File(effect.filePath)
+                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+                    val intent = Intent(Intent.ACTION_SEND).apply {
+                        type = "application/pdf"
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    context.startActivity(Intent.createChooser(intent, "Поделиться квитанцией"))
+                }
+                is ReceiptsEffect.Message -> snackbar.showSnackbar(effect.text)
+                ReceiptsEffect.SessionExpired -> onSessionEnded()
+            }
+        }
+    }
+
+    Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
+        topBar = { TopAppBar(title = { Text("Квитанции") }) },
+    ) { padding ->
+        when (val s = state) {
+            ReceiptsUiState.Loading -> Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            is ReceiptsUiState.Error -> ErrorPane(s.message, vm::retry, Modifier.padding(padding))
+            is ReceiptsUiState.Content -> LazyColumn(
+                modifier = Modifier.fillMaxSize().padding(padding),
+                contentPadding = PaddingValues(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (s.offline) item {
+                    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
+                        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Outlined.CloudOff, null)
+                            Spacer(Modifier.width(10.dp))
+                            Text("Офлайн-режим: список взят из защищённого кэша. Открыть можно только PDF, который уже был загружен на устройство.", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+                item {
+                    Surface(shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = .55f)) {
+                        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Icon(Icons.Outlined.ReceiptLong, null, tint = MaterialTheme.colorScheme.primary)
+                            Column { Text("Электронный архив", fontWeight = FontWeight.SemiBold); Text("PDF загружается только через вашу авторизованную сессию. Локальная архивная копия хранится в зашифрованном виде; открытая PDF создаётся только временно для просмотра или отправки.", style = MaterialTheme.typography.bodySmall) }
+                        }
+                    }
+                }
+                s.electronicReceipt?.let { pref ->
+                    item {
+                        SectionCard {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Outlined.MarkEmailRead, null, tint = MaterialTheme.colorScheme.primary)
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text("Электронные квитанции", fontWeight = FontWeight.SemiBold)
+                                    Text(pref.email ?: "E-mail из профиля", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                if (s.preferenceBusy) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+                                else Switch(
+                                    checked = pref.enabled == true,
+                                    onCheckedChange = vm::setElectronicReceiptEnabled,
+                                    enabled = !s.offline && pref.enabled != null,
+                                )
+                            }
+                            Text("Настройка изменяется непосредственно в личном кабинете. В офлайн-режиме переключатель недоступен.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+                if (s.receipts.isEmpty()) item { SectionCard { Text("Квитанции пока не найдены.") } }
+                itemsIndexed(s.receipts, key = { _, r -> r.url }) { _, receipt -> ReceiptRow(receipt, s.busyUrl == receipt.url, receipt.url in s.archivedUrls, vm::open, vm::share) }
+            }
+        }
+    }
+
+    viewerFile?.let { file -> PdfViewerDialog(file = file, onClose = { viewerFile = null }) }
+}
+
+@Composable
+private fun ReceiptRow(receipt: Receipt, busy: Boolean, archived: Boolean, open: (Receipt) -> Unit, share: (Receipt) -> Unit) = SectionCard {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Outlined.PictureAsPdf, null, tint = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(receipt.monthLabel, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(if (archived) "PDF · защищённый локальный архив" else "PDF · доступна онлайн", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (busy) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(onClick = { open(receipt) }, enabled = !busy) { Icon(Icons.Outlined.Visibility, null); Spacer(Modifier.width(6.dp)); Text("Открыть") }
+        OutlinedButton(onClick = { share(receipt) }, enabled = !busy) { Icon(Icons.Outlined.Share, null); Spacer(Modifier.width(6.dp)); Text("Поделиться") }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PdfViewerDialog(file: File, onClose: () -> Unit) {
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onClose,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Scaffold(
+                topBar = { TopAppBar(title = { Text("Квитанция") }, navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.Outlined.Close, "Закрыть") } }) },
+            ) { padding ->
+                val pageCount by produceState<Int?>(initialValue = null, file) { value = readPageCount(file) }
+                when (val count = pageCount) {
+                    null -> Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                    0 -> Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { Text("Не удалось открыть PDF") }
+                    else -> LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(count) { index -> PdfPage(file, index) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PdfPage(file: File, index: Int) {
+    val bitmap by produceState<Bitmap?>(initialValue = null, file, index) { value = renderPage(file, index) }
+    Surface(shape = RoundedCornerShape(8.dp), tonalElevation = 2.dp) {
+        if (bitmap == null) Box(Modifier.fillMaxWidth().height(300.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        else Image(bitmap!!.asImageBitmap(), contentDescription = "Страница ${index + 1}", modifier = Modifier.fillMaxWidth(), contentScale = ContentScale.FillWidth)
+    }
+}
+
+private suspend fun readPageCount(file: File): Int = withContext(Dispatchers.IO) {
+    runCatching {
+        ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { fd -> PdfRenderer(fd).use { it.pageCount } }
+    }.getOrDefault(0)
+}
+
+private suspend fun renderPage(file: File, index: Int): Bitmap? = withContext(Dispatchers.IO) {
+    runCatching {
+        ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
+            PdfRenderer(fd).use { renderer ->
+                renderer.openPage(index).use { page ->
+                    val scale = 1.5f
+                    val bitmap = Bitmap.createBitmap((page.width * scale).toInt(), (page.height * scale).toInt(), Bitmap.Config.ARGB_8888)
+                    bitmap.eraseColor(android.graphics.Color.WHITE)
+                    page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    bitmap
+                }
+            }
+        }
+    }.getOrNull()
+}
+
+@Composable
+private fun ErrorPane(message: String, retry: () -> Unit, modifier: Modifier = Modifier) = Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+    Column(Modifier.padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Icon(Icons.Outlined.CloudOff, null, Modifier.size(44.dp), tint = MaterialTheme.colorScheme.primary)
+        Text(message)
+        Button(onClick = retry) { Text("Повторить") }
+    }
+}
