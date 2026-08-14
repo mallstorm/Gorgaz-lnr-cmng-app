@@ -14,6 +14,7 @@ data class SettingsUiState(
     val remindersEnabled: Boolean = true,
     val reminderHour: Int = 10,
     val biometricLockEnabled: Boolean = false,
+    val relockTimeoutSeconds: Int = BiometricSettingsStore.DEFAULT_RELOCK_TIMEOUT_SECONDS,
 )
 
 @HiltViewModel
@@ -22,9 +23,37 @@ class SettingsViewModel @Inject constructor(
     private val scheduler: ReminderScheduler,
     private val biometricSettings: BiometricSettingsStore,
 ) : ViewModel() {
-    private val _state = MutableStateFlow(store.get().let { SettingsUiState(it.enabled, it.hour, biometricSettings.isEnabled()) })
+    private val _state = MutableStateFlow(
+        store.get().let {
+            SettingsUiState(
+                remindersEnabled = it.enabled,
+                reminderHour = it.hour,
+                biometricLockEnabled = biometricSettings.isEnabled(),
+                relockTimeoutSeconds = biometricSettings.relockTimeoutSeconds(),
+            )
+        },
+    )
     val state = _state.asStateFlow()
-    fun setRemindersEnabled(enabled:Boolean){store.setEnabled(enabled);_state.update{it.copy(remindersEnabled=enabled)};scheduler.syncSchedule()}
-    fun setReminderHour(hour:Int){store.setHour(hour);_state.update{it.copy(reminderHour=hour)};scheduler.syncSchedule()}
-    fun setBiometricLockEnabled(enabled:Boolean){biometricSettings.setEnabled(enabled);_state.update{it.copy(biometricLockEnabled=enabled)}}
+
+    fun setRemindersEnabled(enabled: Boolean) {
+        store.setEnabled(enabled)
+        _state.update { it.copy(remindersEnabled = enabled) }
+        scheduler.syncSchedule()
+    }
+
+    fun setReminderHour(hour: Int) {
+        store.setHour(hour)
+        _state.update { it.copy(reminderHour = hour) }
+        scheduler.syncSchedule()
+    }
+
+    fun setBiometricLockEnabled(enabled: Boolean) {
+        biometricSettings.setEnabled(enabled)
+        _state.update { it.copy(biometricLockEnabled = enabled) }
+    }
+
+    fun setRelockTimeoutSeconds(seconds: Int) {
+        biometricSettings.setRelockTimeoutSeconds(seconds)
+        _state.update { it.copy(relockTimeoutSeconds = seconds) }
+    }
 }
