@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.5.0-alpha05 — 2026-08-15
+
+- первый крупный GitHub-native проход поверх подтверждённого зелёного CI baseline;
+- versionCode 5005 / versionName 0.5.0-alpha05;
+- автоматическая локальная re-lock блокировка после ухода приложения в фон;
+- настраиваемый таймаут повторной разблокировки: сразу / 30 секунд / 2 минуты / 5 минут;
+- отдельная чистая `RelockPolicy` с unit tests;
+- новый нативный экран «Оборудование» с типами приборов, сроками поверки, offline-состоянием и ближайшей поверкой;
+- отдельный `EquipmentViewModel` поверх существующего network-first `DashboardRepository`;
+- централизованный безопасный `UserFacingErrorMapper` без HTTP-кодов, stack trace и backend body в UI;
+- unit tests для error mapping;
+- `ConsumptionInsightsCalculator`: сумма, средний/максимальный расход и изменение последнего периода;
+- unit tests аналитики расхода;
+- сохранена полностью нативная архитектура без WebView.
+
 ## 0.4.0-alpha04 — 2026-08-14
 
 - единый application `SessionCoordinator`;
