@@ -6,6 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.biometric.BiometricPrompt
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
@@ -182,12 +183,7 @@ private fun AuthenticatedShell(onSessionEnded: () -> Unit, onLoggedOut: () -> Un
     Scaffold(
         bottomBar = {
             if (route in main) {
-                NavigationBar {
-                    BottomItem("Главная", HOME, Icons.Outlined.Home, route, nav)
-                    BottomItem("Показания", READINGS, Icons.Outlined.Speed, route, nav)
-                    BottomItem("Квитанции", RECEIPTS, Icons.Outlined.ReceiptLong, route, nav)
-                    BottomItem("Ещё", MORE, Icons.Outlined.MoreHoriz, route, nav)
-                }
+                AppBottomBar(current = route, nav = nav)
             }
         },
     ) { padding ->
@@ -253,19 +249,59 @@ private fun AuthenticatedShell(onSessionEnded: () -> Unit, onLoggedOut: () -> Un
 }
 
 @Composable
-private fun BottomItem(
+private fun AppBottomBar(current: String?, nav: NavHostController) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        tonalElevation = 3.dp,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().navigationBarsPadding(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BottomItem("Главная", HOME, Icons.Outlined.Home, current, nav)
+            BottomItem("Показания", READINGS, Icons.Outlined.Speed, current, nav)
+            BottomItem("Квитанции", RECEIPTS, Icons.Outlined.ReceiptLong, current, nav)
+            BottomItem("Ещё", MORE, Icons.Outlined.MoreHoriz, current, nav)
+        }
+    }
+}
+
+@Composable
+private fun RowScope.BottomItem(
     label: String,
     target: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     current: String?,
     nav: NavHostController,
 ) {
-    androidx.compose.material3.NavigationBarItem(
-        selected = current == target,
-        onClick = { nav.navigateMain(target) },
-        icon = { Icon(icon, contentDescription = null) },
-        label = { Text(label) },
-    )
+    val selected = current == target
+    val contentColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    Column(
+        modifier = Modifier
+            .weight(1f)
+            .clickable { nav.navigateMain(target) }
+            .padding(horizontal = 4.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Surface(
+            shape = MaterialTheme.shapes.extraLarge,
+            color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = contentColor,
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp),
+            )
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = contentColor,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
