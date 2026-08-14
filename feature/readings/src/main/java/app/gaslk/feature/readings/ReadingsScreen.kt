@@ -136,8 +136,9 @@ private fun SubmitPane(state: ReadingsUiState.Content, vm: ReadingsViewModel) {
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     )
                     val typed = state.draft.replace(',', '.').toDoubleOrNull()
-                    if (typed != null && meter.lastReading != null && typed >= meter.lastReading) {
-                        Text("Расход: ${formatReading(typed - meter.lastReading)}", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
+                    val lastReading = meter.lastReading
+                    if (typed != null && lastReading != null && typed >= lastReading) {
+                        Text("Расход: ${formatReading(typed - lastReading)}", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
                     }
                     Button(
                         onClick = vm::requestSubmit,
