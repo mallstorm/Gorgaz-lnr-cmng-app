@@ -5,13 +5,14 @@ import androidx.lifecycle.viewModelScope
 import app.gaslk.core.data.DashboardRepository
 import app.gaslk.core.data.DashboardSource
 import app.gaslk.core.model.DashboardSnapshot
-import app.gaslk.core.network.*
+import app.gaslk.core.network.AuthGateway
+import app.gaslk.core.network.SessionExpiredException
+import app.gaslk.core.network.UserFacingErrorMapper
 import app.gaslk.core.reminders.ReminderSettingsStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
-import java.io.IOException
 import javax.inject.Inject
 
 sealed interface HomeUiState {
@@ -69,16 +70,9 @@ class HomeViewModel @Inject constructor(
                 } else if (previous != null) {
                     _state.value = previous.copy(refreshing = false)
                 } else {
-                    _state.value = HomeUiState.Error(mapError(e))
+                    _state.value = HomeUiState.Error(UserFacingErrorMapper.message(e))
                 }
             }
         }
-    }
-
-    private fun mapError(e: Throwable): String = when (e) {
-        is BackendCompatibilityException -> "Сервис изменил формат данных или запросил дополнительную проверку."
-        is BackendHttpException -> "Сервис временно недоступен (код ${e.status})."
-        is IOException -> "Нет подключения к сервису. Сохранённых данных для этого объекта пока нет."
-        else -> "Не удалось загрузить данные личного кабинета."
     }
 }
