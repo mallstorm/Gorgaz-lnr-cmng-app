@@ -36,12 +36,13 @@ jobs:
           test -f VERSION
           grep -Fxq '0.4.0-alpha04' VERSION
 
-      - name: Pin stable compile SDK for CI baseline
+      - name: Pin stable build baseline
         shell: bash
         run: |
           set -euo pipefail
           find app core feature -name build.gradle.kts -type f -print0 \
             | xargs -0 sed -i 's/compileSdk = 37/compileSdk = 36/g'
+          sed -i 's/version "9.4.0"/version "9.3.0"/g' build.gradle.kts
           if [[ -f SOURCE_MANIFEST.sha256 && ! -f SOURCE_MANIFEST.alpha04.sha256 ]]; then
             mv SOURCE_MANIFEST.sha256 SOURCE_MANIFEST.alpha04.sha256
           fi
@@ -54,7 +55,8 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add -A
           if ! git diff --cached --quiet; then
-            git commit -m 'Bootstrap GasLK 0.4.0-alpha04 working tree'
+            git commit -m 'build: normalize stable Android baseline'
+            git pull --rebase origin main
             git push origin HEAD:main
           fi
 
@@ -70,17 +72,30 @@ jobs:
       - name: Install stable Android API 36
         run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
 
-      - name: Set up Gradle 9.6
+      - name: Set up Gradle 9.5
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '9.6.0'
+          gradle-version: '9.5.0'
 
-      - name: Generate Gradle Wrapper
+      - name: Generate Gradle Wrapper independently
         shell: bash
         run: |
           set -euo pipefail
           if [[ ! -f gradlew || ! -f gradle/wrapper/gradle-wrapper.jar ]]; then
-            gradle wrapper --gradle-version 9.6.0
+            rm -rf .wrapper-bootstrap
+            mkdir .wrapper-bootstrap
+            printf 'rootProject.name = "wrapper-bootstrap"\n' > .wrapper-bootstrap/settings.gradle
+            printf '' > .wrapper-bootstrap/build.gradle
+            (
+              cd .wrapper-bootstrap
+              gradle wrapper --gradle-version 9.5.0 --distribution-type bin --no-daemon
+            )
+            cp .wrapper-bootstrap/gradlew ./gradlew
+            cp .wrapper-bootstrap/gradlew.bat ./gradlew.bat
+            mkdir -p gradle/wrapper
+            cp .wrapper-bootstrap/gradle/wrapper/gradle-wrapper.jar gradle/wrapper/gradle-wrapper.jar
+            cp .wrapper-bootstrap/gradle/wrapper/gradle-wrapper.properties gradle/wrapper/gradle-wrapper.properties
+            rm -rf .wrapper-bootstrap
           fi
           chmod +x gradlew
 
@@ -90,7 +105,8 @@ jobs:
           set -euo pipefail
           git add gradlew gradlew.bat gradle/wrapper
           if ! git diff --cached --quiet; then
-            git commit -m 'build: add Gradle 9.6 wrapper'
+            git commit -m 'build: add Gradle 9.5 wrapper'
+            git pull --rebase origin main
             git push origin HEAD:main
           fi
 
