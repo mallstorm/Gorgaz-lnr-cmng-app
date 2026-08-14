@@ -1,30 +1,34 @@
-# Building GasLK 0.4.0-alpha04
+# Building GasLK 0.5.0-alpha05
 
 ## Toolchain
 
-- JDK 17+; JDK 21 подходит и используется в CI;
-- Android SDK Platform 37;
-- Android Gradle Plugin 9.4.0;
-- Gradle 9.6.0;
+- JDK 21 в CI;
+- Android SDK Platform 36;
+- Android Build Tools 36.0.0;
+- Android Gradle Plugin 9.3.0;
+- Gradle 9.5.0;
 - Kotlin / Compose plugin 2.3.21;
 - KSP 2.3.10.
 
-`minSdk 28`, `targetSdk 36`, `compileSdk 37`.
+`minSdk 28`, `targetSdk 36`, `compileSdk 36`.
+
+API 36 закреплён как воспроизводимый stable CI baseline. Переход на API 37 выполняется отдельным controlled upgrade после стабильной доступности SDK и совместимых AndroidX-линий на hosted runners.
 
 ## Локальная сборка
 
-В исходном пакете intentionally нет бинарного `gradle-wrapper.jar`. Если Gradle 9.6 уже установлен:
+Репозиторий содержит проверенный Gradle Wrapper 9.5.0. Дополнительная генерация wrapper не требуется.
+
+Linux/macOS:
 
 ```bash
-gradle wrapper --gradle-version 9.6.0
-./gradlew clean :app:assembleDebug :core:network:testDebugUnitTest :core:model:testDebugUnitTest
+chmod +x gradlew
+./gradlew --no-daemon test :app:assembleDebug
 ```
 
 Windows:
 
 ```powershell
-gradle wrapper --gradle-version 9.6.0
-.\gradlew.bat clean :app:assembleDebug :core:network:testDebugUnitTest :core:model:testDebugUnitTest
+.\gradlew.bat --no-daemon test :app:assembleDebug
 ```
 
 Debug APK после успешной сборки:
@@ -35,38 +39,43 @@ app/build/outputs/apk/debug/app-debug.apk
 
 ## GitHub Actions
 
-В проект добавлен `.github/workflows/android-ci.yml`. Он:
+`.github/workflows/android-ci.yml`:
 
-1. поднимает JDK 21;
-2. устанавливает Gradle 9.6.0;
-3. выполняет debug assemble + unit tests;
-4. публикует `app-debug.apk` как workflow artifact.
+1. checkout;
+2. JDK 21;
+3. Android SDK Platform 36 + Build Tools 36.0.0;
+4. проверка Gradle Wrapper;
+5. `test :app:assembleDebug`;
+6. публикация `app-debug.apk` как workflow artifact;
+7. публикация test reports.
 
-Это не заменяет device smoke-test, но даёт воспроизводимый compile gate без необходимости хранить wrapper binary в исходном пакете.
+Workflow использует `concurrency` с `cancel-in-progress`, поэтому устаревший запуск той же ветки не должен продолжать расходовать время после нового push.
 
-## Alpha04 smoke-test
+## Alpha05 smoke-test
 
 1. Clean install и login существующего аккаунта.
 2. Перезапуск приложения с сохранённой сессией.
-3. Включить app-lock, закрыть процесс и убедиться, что восстановленная сессия закрыта системной разблокировкой.
-4. Проверить Android 9/10 и Android 13+ отдельно.
-5. Отключить сеть: dashboard должен перейти на encrypted cached copy, но write actions не должны имитировать успех.
-6. Открыть «Профиль и объект»: ЛС скрыт, раскрывается только по явному действию.
-7. Открыть «Центр обслуживания»: проверить номера телефона и history обращений.
-8. Проверить фильтры истории 6 / 12 / всё время.
-9. Скачать квитанцию, открыть её, перезапустить приложение и открыть из encrypted archive.
-10. Выполнить logout: cookies, Room snapshot и private PDF archive должны быть удалены.
-11. Проверить session expiry тем же образом.
-12. Live reading/payment/account mutation выполнять только с реальными допустимыми данными; POST не должен автоматически повторяться после timeout.
+3. Включить app-lock и проверить восстановление через системную разблокировку.
+4. Проверить re-lock после ухода в фон для режимов «Сразу», 30 секунд, 2 минуты и 5 минут.
+5. Убедиться, что re-lock не удаляет PHP-сессию и не сбрасывает offline cache.
+6. Отключить сеть: dashboard должен перейти на encrypted cached copy, но write actions не должны имитировать успех.
+7. Открыть «Оборудование»: проверить список, тип, дату поверки, ближайшую поверку и offline banner.
+8. Открыть «Профиль и объект»: ЛС скрыт и раскрывается только по явному действию.
+9. Открыть «Центр обслуживания»: проверить номера телефона и историю обращений.
+10. Проверить фильтры истории 6 / 12 / всё время.
+11. Скачать квитанцию, открыть её, перезапустить приложение и открыть из encrypted archive.
+12. Выполнить logout: cookies, Room snapshot и private PDF archive должны быть удалены.
+13. Проверить session expiry тем же образом.
+14. Live reading/payment/account mutation выполнять только с реальными допустимыми данными; POST не должен автоматически повторяться после timeout.
 
 ## Release gate
 
-Не повышать alpha04 до следующей кандидатной версии, пока:
+Не повышать alpha05 до следующей кандидатной версии, пока:
 
 - Android CI не зелёный;
 - debug APK не установлен минимум на двух Android API generations;
-- login/session restore/app-lock/logout/session-expiry проверены;
-- parser tests проходят;
+- login/session restore/re-lock/logout/session-expiry проверены;
+- parser tests и security/model unit tests проходят;
 - receipt archive действительно не оставляет clear PDF в private persistent storage;
 - SQLite/Logcat inspection не раскрывает PII/tokens;
-- reading/e-receipt/account/payment live operations подтверждены на backend.
+- reading/e-receipt/account/payment live operations подтверждены backend.
