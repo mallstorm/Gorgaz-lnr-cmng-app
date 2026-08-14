@@ -4,6 +4,7 @@ import app.gaslk.core.database.DashboardCacheStore
 import app.gaslk.core.network.*
 import app.gaslk.core.security.BiometricSettingsStore
 import app.gaslk.core.security.PrivateFilesCleaner
+import app.gaslk.core.security.RelockPolicy
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.io.IOException
@@ -74,11 +75,17 @@ class SessionCoordinator(
         backgroundedAtMillis = null
         val stateNow = _state.value
         if (stateNow != AppSessionState.Authenticated && stateNow != AppSessionState.AuthenticatedOffline) return
-        if (!biometricSettings.isEnabled()) return
 
-        val timeoutMillis = biometricSettings.relockTimeoutSeconds() * 1_000L
-        val elapsed = (nowMillis - backgroundedAt).coerceAtLeast(0L)
-        if (elapsed >= timeoutMillis) _state.value = AppSessionState.Locked
+        if (
+            RelockPolicy.shouldRelock(
+                enabled = biometricSettings.isEnabled(),
+                timeoutSeconds = biometricSettings.relockTimeoutSeconds(),
+                backgroundedAtMillis = backgroundedAt,
+                foregroundedAtMillis = nowMillis,
+            )
+        ) {
+            _state.value = AppSessionState.Locked
+        }
     }
 
     suspend fun validateStoredSession() {
