@@ -36,7 +36,7 @@ class ProfilePageParser {
         // returns a neutral zero balance when no balance markup exists, so using it as a
         // signal would make arbitrary HTML look like a valid authenticated profile page.
         val profileIdentity = !profile.accountNumber.isNullOrBlank() ||
-            (!profile.address.isNullOrBlank() && (!profile.fio.isNullOrBlank() || !profile.email.isNullOrBlank()))
+            (!profile.address.isNullOrBlank() && (!profile.fullName.isNullOrBlank() || !profile.email.isNullOrBlank()))
         val meaningful = profileIdentity || parsedMeters.meters.isNotEmpty() || receipts.isNotEmpty() ||
             equipment.isNotEmpty() || readings.isNotEmpty() || accounts.isNotEmpty() || service != null ||
             appeals.isNotEmpty()
