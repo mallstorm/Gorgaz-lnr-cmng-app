@@ -32,8 +32,14 @@ class ProfilePageParser {
         val common = extractCommonOperationValues(doc, html, profile.accountNumber)
         val electronicReceipt = parseElectronicReceiptPreference(doc, profile.email)
 
-        val meaningful = profile.accountNumber != null || parsedMeters.meters.isNotEmpty() || receipts.isNotEmpty() ||
-            equipment.isNotEmpty() || readings.isNotEmpty() || accounts.isNotEmpty() || service != null || balance.headline != null
+        // Balance intentionally does not count as a compatibility marker. parseBalance()
+        // returns a neutral zero balance when no balance markup exists, so using it as a
+        // signal would make arbitrary HTML look like a valid authenticated profile page.
+        val profileIdentity = !profile.accountNumber.isNullOrBlank() ||
+            (!profile.address.isNullOrBlank() && (!profile.fio.isNullOrBlank() || !profile.email.isNullOrBlank()))
+        val meaningful = profileIdentity || parsedMeters.meters.isNotEmpty() || receipts.isNotEmpty() ||
+            equipment.isNotEmpty() || readings.isNotEmpty() || accounts.isNotEmpty() || service != null ||
+            appeals.isNotEmpty()
         if (!meaningful) throw BackendCompatibilityException(
             "Profile HTML does not match ${BackendConfig.compatibilityVersion}",
         )
@@ -172,12 +178,12 @@ class ProfilePageParser {
     private fun nearestOperationRoot(element: Element): Element {
         var current: Element? = element
         repeat(5) {
-            if (current == null) return@repeat
-            val names = current!!.select("input[name],*[data-pay-token],*[data-paytoken],*[data-equipmuuid]")
+            val candidate = current ?: return@repeat
+            val names = candidate.select("input[name],*[data-pay-token],*[data-paytoken],*[data-equipmuuid]")
                 .map { it.attr("name") + it.attributes().asList().joinToString { a -> a.key } }
                 .joinToString(" ")
-            if (names.contains("equipmUuid", true) || names.contains("payToken", true)) return current!!
-            current = current!!.parent()
+            if (names.contains("equipmUuid", true) || names.contains("payToken", true)) return candidate
+            current = candidate.parent()
         }
         return element
     }
@@ -258,7 +264,6 @@ class ProfilePageParser {
             .findAll(text).map { ParserSupport.clean(it.value) }.distinct().toList()
         return if (name != null || phones.isNotEmpty()) ServiceCenter(name ?: "Центр обслуживания", phones) else null
     }
-
 
     private fun parseAppeals(doc: Document): List<Appeal> {
         val table = ParserSupport.tableByHeading(doc, "История обращений")
