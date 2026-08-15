@@ -94,13 +94,10 @@ class ReadingsViewModel @Inject constructor(
         val request = current.pendingConfirmation ?: return
         if (current.submitting) return
         _state.value = current.copy(submitting = true, pendingConfirmation = null)
+
         viewModelScope.launch {
             try {
-                val result = readingGateway.submit(request)
-                if (!result.accepted) throw BackendOperationException(result.message)
-                reminderStore.markSubmitted(current.dashboard.profile.accountNumber)
-                _effects.send(ReadingsEffect.Message(result.message))
-                refreshAfterSubmit(request.meterOperationKey)
+                readingGateway.submit(request)
             } catch (e: Throwable) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 if (e is SessionExpiredException) {
@@ -109,18 +106,49 @@ class ReadingsViewModel @Inject constructor(
                 } else {
                     val latest = _state.value as? ReadingsUiState.Content
                     if (latest != null) _state.value = latest.copy(submitting = false)
-                    _effects.send(ReadingsEffect.Message(mapError(e)))
+                    _effects.send(ReadingsEffect.Message(mapSubmitError(e)))
+                }
+                return@launch
+            }
+
+            // response.php gave an explicit positive acknowledgement. From this point we never tell
+            // the user that the submit failed merely because the follow-up refresh failed.
+            reminderStore.markSubmitted(current.dashboard.profile.accountNumber)
+
+            try {
+                val snapshot = repository.refreshNetwork(section = ProfileSection.READINGS).snapshot
+                val reflected = ReadingMutationVerifier.reflected(snapshot, request.meterOperationKey, request.newValue)
+                val selected = snapshot.meters.firstOrNull { it.operationKey == request.meterOperationKey }?.operationKey
+                    ?: snapshot.meters.firstOrNull()?.operationKey.orEmpty()
+                _state.value = ReadingsUiState.Content(snapshot, selected, draft = "", offline = false)
+                _effects.send(
+                    ReadingsEffect.Message(
+                        if (reflected) {
+                            "Показания приняты сервером и подтверждены обновлёнными данными."
+                        } else {
+                            "Сервер подтвердил приём показаний, но история ещё не обновилась. Не отправляйте то же значение повторно; проверьте данные позже."
+                        },
+                    ),
+                )
+            } catch (e: Throwable) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                if (e is SessionExpiredException) {
+                    authGateway.clearLocalSession()
+                    _effects.send(ReadingsEffect.SessionExpired)
+                } else {
+                    _state.value = current.copy(
+                        draft = "",
+                        submitting = false,
+                        pendingConfirmation = null,
+                    )
+                    _effects.send(
+                        ReadingsEffect.Message(
+                            "Сервер подтвердил приём показаний, но обновить историю сейчас не удалось. Не повторяйте отправку — сначала проверьте историю позже.",
+                        ),
+                    )
                 }
             }
         }
-    }
-
-    private suspend fun refreshAfterSubmit(preferredMeterKey: String) {
-        val loaded = repository.refreshNetwork(section = ProfileSection.READINGS)
-        val snapshot = loaded.snapshot
-        val selected = snapshot.meters.firstOrNull { it.operationKey == preferredMeterKey }?.operationKey
-            ?: snapshot.meters.firstOrNull()?.operationKey.orEmpty()
-        _state.value = ReadingsUiState.Content(snapshot, selected, draft = "", offline = false)
     }
 
     private fun load(forceNetwork: Boolean = false) = viewModelScope.launch {
@@ -137,7 +165,7 @@ class ReadingsViewModel @Inject constructor(
                 authGateway.clearLocalSession()
                 _effects.send(ReadingsEffect.SessionExpired)
             } else {
-                _state.value = ReadingsUiState.Error(mapError(e))
+                _state.value = ReadingsUiState.Error(mapLoadError(e))
             }
         }
     }
@@ -150,13 +178,20 @@ class ReadingsViewModel @Inject constructor(
         null -> null
     }
 
-    private fun mapError(error: Throwable): String = UserFacingErrorMapper.message(
+    private fun mapSubmitError(error: Throwable): String = UserFacingErrorMapper.message(
         error = error,
-        fallback = "Не удалось передать показания.",
-        networkFallback = "Нет подключения к сервису. Подключитесь к интернету и повторите попытку.",
-        operationRejectedFallback = "Сервис не подтвердил передачу показаний. Проверьте историю перед повторной отправкой.",
-        compatibilityFallback = "Формат передачи показаний изменился. Требуется обновление приложения.",
+        fallback = "Не удалось подтвердить передачу показаний.",
+        networkFallback = "Связь прервалась во время отправки. Результат неизвестен: сначала обновите историю показаний и только после проверки решайте, нужно ли отправлять значение повторно.",
+        operationRejectedFallback = "Сервис отклонил показания. Проверьте введённое значение и состояние счётчика.",
+        compatibilityFallback = "Сервис не вернул ожидаемое подтверждение передачи показаний. Повторно не отправляйте значение до проверки истории или обновления приложения.",
         missingContextFallback = "Сервис не предоставил параметры передачи показаний. Обновите экран и попробуйте снова.",
+    )
+
+    private fun mapLoadError(error: Throwable): String = UserFacingErrorMapper.message(
+        error = error,
+        fallback = "Не удалось загрузить показания.",
+        networkFallback = "Нет подключения к сервису и нет доступной сохранённой истории показаний.",
+        compatibilityFallback = "Формат раздела показаний изменился. Требуется обновление приложения.",
     )
 
     private fun ReadingsUiState.Content.selectedMeter(): GasMeter? = dashboard.meters.firstOrNull { it.operationKey == selectedMeterKey }
