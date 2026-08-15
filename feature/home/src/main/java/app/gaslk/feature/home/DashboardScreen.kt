@@ -5,7 +5,6 @@ import android.net.Uri
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,13 +36,15 @@ import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+@Suppress("UNUSED_PARAMETER")
 fun DashboardScreen(
     onSessionEnded: () -> Unit,
     onLoggedOut: () -> Unit = onSessionEnded,
+    onOpenReadings: () -> Unit = {},
     onOpenReceipts: () -> Unit = {},
     onOpenPayments: () -> Unit = {},
     onOpenAccounts: () -> Unit = {},
-    onOpenEquipment: () -> Unit = {},
+    onOpenAnalytics: () -> Unit = {},
     vm: HomeViewModel = hiltViewModel(),
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
@@ -104,7 +105,7 @@ fun DashboardScreen(
                     }
 
                     item { SubscriberBalanceHero(current.data, onOpenPayments) }
-                    item { MeteringDevicesCard(current.data.meters, onOpenEquipment) }
+                    item { MeteringDevicesCard(current.data.meters) }
                     item { ObjectCard(current.data.profile) }
 
                     if (current.data.receipts.isNotEmpty()) {
@@ -228,7 +229,7 @@ private fun SubscriberBalanceHero(data: DashboardSnapshot, onPay: () -> Unit) {
             }
         } else {
             Row(
-                Modifier.fillMaxWidth().padding(20.dp),
+                Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(20.dp),
                 horizontalArrangement = Arrangement.spacedBy(18.dp),
             ) {
                 FinancePane(data.balance, onPay, Modifier.weight(.47f))
@@ -352,8 +353,9 @@ private fun MiniStat(label: String, value: String) {
 }
 
 @Composable
-private fun MeteringDevicesCard(meters: List<GasMeter>, onOpen: () -> Unit) = SectionCard {
+private fun MeteringDevicesCard(meters: List<GasMeter>) = SectionCard {
     val today = remember { LocalDate.now() }
+    var expanded by remember(meters.map { it.operationKey }) { mutableStateOf(false) }
     val overdue = remember(meters, today) {
         meters.count { meter -> meter.nextVerificationDate?.isBefore(today) == true }
     }
@@ -374,19 +376,29 @@ private fun MeteringDevicesCard(meters: List<GasMeter>, onOpen: () -> Unit) = Se
         return@SectionCard
     }
 
-    HorizontalDivider()
-    MeterRow(meters.first(), today, onOpen)
+    val visibleMeters = if (expanded) meters else meters.take(1)
+    visibleMeters.forEachIndexed { index, meter ->
+        HorizontalDivider()
+        MeterRow(meter, today)
+        if (index < visibleMeters.lastIndex) Spacer(Modifier.height(2.dp))
+    }
 
     if (meters.size > 1) {
         HorizontalDivider()
-        TextButton(onClick = onOpen, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-            Text("Показать все ${meters.size} прибора учёта · текущий объект")
+        TextButton(
+            onClick = { expanded = !expanded },
+            modifier = Modifier.align(Alignment.CenterHorizontally),
+        ) {
+            Text(
+                if (expanded) "Свернуть список"
+                else "Показать все ${meters.size} прибора учёта · текущий объект",
+            )
         }
     }
 }
 
 @Composable
-private fun MeterRow(meter: GasMeter, today: LocalDate, onOpen: () -> Unit) {
+private fun MeterRow(meter: GasMeter, today: LocalDate) {
     val verificationDate = meter.nextVerificationDate
     val overdue = verificationDate?.isBefore(today) == true
     val dueSoon = verificationDate != null && !overdue && !verificationDate.isAfter(today.plusDays(90))
@@ -397,10 +409,7 @@ private fun MeterRow(meter: GasMeter, today: LocalDate, onOpen: () -> Unit) {
     }
 
     Row(
-        Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onOpen)
-            .padding(vertical = 4.dp),
+        Modifier.fillMaxWidth().padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Surface(
@@ -437,7 +446,6 @@ private fun MeterRow(meter: GasMeter, today: LocalDate, onOpen: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Icon(Icons.Outlined.ChevronRight, contentDescription = "Открыть приборы учёта")
         }
     }
 }
