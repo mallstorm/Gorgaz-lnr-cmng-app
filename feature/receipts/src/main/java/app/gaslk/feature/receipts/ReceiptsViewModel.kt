@@ -25,6 +25,7 @@ sealed interface ReceiptsUiState {
         val electronicReceipt: ElectronicReceiptPreference? = null,
         val busyUrl: String? = null,
         val preferenceBusy: Boolean = false,
+        val preferenceRequiresRefresh: Boolean = false,
         val offline: Boolean = false,
         val archivedUrls: Set<String> = emptySet(),
     ) : ReceiptsUiState
@@ -65,6 +66,12 @@ class ReceiptsViewModel @Inject constructor(
     fun setElectronicReceiptEnabled(enabled: Boolean) {
         val current = _state.value as? ReceiptsUiState.Content ?: return
         if (current.offline || current.preferenceBusy) return
+        if (current.preferenceRequiresRefresh) {
+            viewModelScope.launch {
+                _effects.send(ReceiptsEffect.Message("Сначала обновите раздел, чтобы проверить результат предыдущего изменения электронной квитанции."))
+            }
+            return
+        }
         _state.value = current.copy(preferenceBusy = true)
         viewModelScope.launch {
             try {
@@ -75,25 +82,30 @@ class ReceiptsViewModel @Inject constructor(
                     authGateway.clearLocalSession()
                     _effects.send(ReceiptsEffect.SessionExpired)
                 } else {
-                    _state.value = current.copy(preferenceBusy = false)
+                    val uncertain = t is IOException || t is BackendCompatibilityException
+                    _state.value = current.copy(
+                        preferenceBusy = false,
+                        preferenceRequiresRefresh = uncertain,
+                    )
                     _effects.send(ReceiptsEffect.Message(mapPreferenceMutationError(t)))
                 }
                 return@launch
             }
 
-            // The backend explicitly acknowledged the mutation. Refresh is verification only and
-            // must not turn an already accepted request into a false "failed" result.
             try {
                 val loaded = repository.refreshNetwork(section = ProfileSection.RECEIPTS)
                 val refreshed = loaded.snapshot
-                _state.value = content(refreshed, offline = false)
                 val actual = refreshed.electronicReceipt?.enabled
+                val verified = actual == enabled
+                _state.value = content(refreshed, offline = false).copy(
+                    preferenceRequiresRefresh = !verified,
+                )
                 _effects.send(
                     ReceiptsEffect.Message(
                         when {
-                            actual == enabled && enabled -> "Электронная квитанция включена и подтверждена обновлёнными данными."
-                            actual == enabled && !enabled -> "Электронная квитанция отключена и подтверждена обновлёнными данными."
-                            else -> "Сервер подтвердил изменение, но новое состояние пока не отобразилось. Не переключайте настройку повторно; обновите раздел позже."
+                            verified && enabled -> "Электронная квитанция включена и подтверждена обновлёнными данными."
+                            verified && !enabled -> "Электронная квитанция отключена и подтверждена обновлёнными данными."
+                            else -> "Сервер подтвердил изменение, но новое состояние пока не отобразилось. Повторное переключение заблокировано до обновления раздела."
                         },
                     ),
                 )
@@ -103,10 +115,13 @@ class ReceiptsViewModel @Inject constructor(
                     authGateway.clearLocalSession()
                     _effects.send(ReceiptsEffect.SessionExpired)
                 } else {
-                    _state.value = current.copy(preferenceBusy = false)
+                    _state.value = current.copy(
+                        preferenceBusy = false,
+                        preferenceRequiresRefresh = true,
+                    )
                     _effects.send(
                         ReceiptsEffect.Message(
-                            "Сервер подтвердил изменение электронной квитанции, но перепроверить состояние сейчас не удалось. Не повторяйте переключение сразу — обновите раздел позже.",
+                            "Сервер подтвердил изменение электронной квитанции, но перепроверить состояние не удалось. Повторное переключение заблокировано до обновления раздела.",
                         ),
                     )
                 }
@@ -174,9 +189,9 @@ class ReceiptsViewModel @Inject constructor(
     private fun mapPreferenceMutationError(error: Throwable): String = UserFacingErrorMapper.message(
         error = error,
         fallback = "Не удалось подтвердить изменение электронной квитанции.",
-        networkFallback = "Связь прервалась во время изменения. Результат запроса неизвестен; сначала обновите раздел и только потом повторяйте переключение.",
+        networkFallback = "Связь прервалась во время изменения. Результат неизвестен; повторное переключение заблокировано до обновления раздела.",
         operationRejectedFallback = "Сервис отклонил изменение настройки электронной квитанции.",
-        compatibilityFallback = "Сервис не вернул ожидаемое подтверждение изменения электронной квитанции. Требуется проверка совместимости.",
+        compatibilityFallback = "Сервис не вернул ожидаемое подтверждение изменения. Сначала обновите раздел; при повторении потребуется обновление приложения.",
         missingContextFallback = "Сервис не предоставил параметры настройки. Обновите экран и повторите попытку.",
     )
 
