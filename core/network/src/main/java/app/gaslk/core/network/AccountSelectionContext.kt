@@ -1,15 +1,25 @@
 package app.gaslk.core.network
 
 import app.gaslk.core.model.DashboardSnapshot
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+data class AccountSelection(
+    val selector: String? = null,
+    val accountNumber: String? = null,
+)
 
 /**
  * Runtime-only selected account scope. Raw account selectors are intentionally never persisted.
- * The server still remains the source of truth; this context only keeps all account-sensitive
- * screens pinned to the same object during the current process/session.
+ * The server remains the source of truth. The observable state keeps every retained feature
+ * ViewModel pinned to the same object after the user switches accounts on the home screen.
  */
 class AccountSelectionContext {
     @Volatile private var selectedSelector: String? = null
     @Volatile private var selectedAccountNumber: String? = null
+    private val _selection = MutableStateFlow(AccountSelection())
+    val selection: StateFlow<AccountSelection> = _selection.asStateFlow()
 
     fun currentSelector(): String? = selectedSelector
     fun currentAccountNumber(): String? = selectedAccountNumber
@@ -35,11 +45,18 @@ class AccountSelectionContext {
         }
 
         if (!snapshotAccount.isNullOrBlank()) selectedAccountNumber = snapshotAccount
+        publishIfChanged()
     }
 
     @Synchronized
     fun clear() {
         selectedSelector = null
         selectedAccountNumber = null
+        publishIfChanged()
+    }
+
+    private fun publishIfChanged() {
+        val next = AccountSelection(selectedSelector, selectedAccountNumber)
+        if (_selection.value != next) _selection.value = next
     }
 }
