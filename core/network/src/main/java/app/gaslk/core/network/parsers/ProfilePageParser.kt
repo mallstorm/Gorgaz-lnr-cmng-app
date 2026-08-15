@@ -210,6 +210,30 @@ class ProfilePageParser {
             val inlineTail = ownText.substringAfterIgnoreCase(label).trim(' ', ':')
             parseReadingScalar(inlineTail)?.let { return it }
 
+            // Jsoup may concatenate adjacent inline nodes without a separator (for example,
+            // a period marker "23" followed by the actual reading "732"). Read the sibling
+            // nodes individually before falling back to flattened parent text.
+            val valueSiblings = generateSequence(element.nextElementSibling()) {
+                it.nextElementSibling()
+            }.takeWhile { sibling ->
+                !sibling.tagName().equals("input", ignoreCase = true) &&
+                    !ParserSupport.clean(sibling.ownText()).contains(label, ignoreCase = true)
+            }.take(6).toList()
+            valueSiblings.firstOrNull { sibling ->
+                sibling.tagName() in setOf("strong", "b") ||
+                    sibling.classNames().any { className ->
+                        className.contains("reading", ignoreCase = true) ||
+                            className.contains("value", ignoreCase = true) ||
+                            className.contains("pokaz", ignoreCase = true)
+                    }
+            }?.let { sibling ->
+                parseReadingScalar(sibling.ownText())?.let { return it }
+            }
+            valueSiblings.asSequence()
+                .mapNotNull { sibling -> parseReadingScalar(sibling.ownText()) }
+                .lastOrNull()
+                ?.let { return it }
+
             val parentTail = ParserSupport.clean(element.parent()?.text())
                 .substringAfterIgnoreCase(label)
                 .take(80)
