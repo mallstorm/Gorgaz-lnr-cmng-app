@@ -38,4 +38,34 @@ class ProfilePageParserTest {
         assertEquals("SANITIZED_DELETE_TARGET", parsed.operationContext.accounts?.deleteTargets?.get("000000000002"))
         assertEquals("test@example.invalid", parsed.operationContext.electronicReceipt?.email)
     }
+
+    @Test fun keepsAllMetersAndDoesNotJoinAdjacentReadingNumbers() {
+        val html = requireNotNull(
+            javaClass.classLoader?.getResource("multi_meter_readings_fixture.html"),
+        ).readText()
+        val parsed = ProfilePageParser().parse(
+            html,
+            "https://luganskgaz.chmng.ru/lk/profile.php?open=pokazaniya".toHttpUrl(),
+        )
+        val dashboard = parsed.dashboard
+
+        assertEquals(2, dashboard.meters.size)
+        assertEquals(732.0, dashboard.meters[0].lastReading!!, 0.001)
+        assertEquals(415.0, dashboard.meters[1].lastReading!!, 0.001)
+        assertEquals(2, parsed.operationContext.meters.size)
+        assertEquals(
+            "SANITIZED_EQUIPMENT_A",
+            parsed.operationContext.meters["meter-0"]?.equipmentUuid,
+        )
+        assertEquals(
+            "SANITIZED_EQUIPMENT_B",
+            parsed.operationContext.meters["meter-1"]?.equipmentUuid,
+        )
+
+        assertEquals(2, dashboard.readings.size)
+        assertEquals("Счётчик газа A", dashboard.readings[0].meterName)
+        assertEquals(732.0, dashboard.readings[0].value!!, 0.001)
+        assertEquals(12.0, dashboard.readings[0].consumption!!, 0.001)
+        assertEquals("Принято", dashboard.readings[0].status)
+    }
 }
