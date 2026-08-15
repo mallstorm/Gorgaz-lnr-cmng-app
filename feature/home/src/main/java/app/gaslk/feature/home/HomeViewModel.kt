@@ -11,7 +11,9 @@ import app.gaslk.core.network.UserFacingErrorMapper
 import app.gaslk.core.reminders.ReminderSettingsStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -25,7 +27,10 @@ sealed interface HomeUiState {
     data class Error(val message: String) : HomeUiState
 }
 
-sealed interface HomeEffect { data object SessionExpired : HomeEffect; data object LoggedOut : HomeEffect }
+sealed interface HomeEffect {
+    data object SessionExpired : HomeEffect
+    data object LoggedOut : HomeEffect
+}
 
 @HiltViewModel
 class HomeViewModel @Inject constructor(
@@ -62,15 +67,22 @@ class HomeViewModel @Inject constructor(
                     refreshing = false,
                     offline = loaded.source is DashboardSource.Cache,
                 )
-            } catch (e: Throwable) {
-                if (e is kotlinx.coroutines.CancellationException) throw e
-                if (e is SessionExpiredException) {
+            } catch (error: Throwable) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                if (error is SessionExpiredException) {
                     authGateway.clearLocalSession()
                     _effects.send(HomeEffect.SessionExpired)
                 } else if (previous != null) {
                     _state.value = previous.copy(refreshing = false)
                 } else {
-                    _state.value = HomeUiState.Error(UserFacingErrorMapper.message(e))
+                    _state.value = HomeUiState.Error(
+                        UserFacingErrorMapper.message(
+                            error = error,
+                            fallback = "Не удалось загрузить личный кабинет.",
+                            networkFallback = "Нет подключения к сервису. Сохранённых данных для этого объекта пока нет.",
+                            compatibilityFallback = "Формат личного кабинета изменился или сервис запросил дополнительную проверку.",
+                        ),
+                    )
                 }
             }
         }
