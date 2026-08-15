@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.7.0-alpha07 — 2026-08-15
+
+- runtime-only `AccountSelectionContext` закрепляет выбранный объект между account-sensitive экранами;
+- `DashboardRepository` автоматически применяет выбранный selector и не merge-ит snapshots разных известных ЛС;
+- account selector очищается при новом login, logout и подтверждённом session expiry;
+- аналитика и показания явно показывают текущий объект и только замаскированный номер ЛС;
+- reminder policy больше не зависит от точного запуска WorkManager 15-го/23-го: уведомления доставляются внутри окон 15–22 и 23–25;
+- состояние первого/повторного reminder хранится отдельно для каждого account fingerprint и месяца;
+- нажатие на reminder notification открывает нативный экран «Показания» после восстановления/разблокировки сессии;
+- добавлены unit tests account scope и delayed reminder policy;
+- accessibility pass: семантика графиков, progress state и bottom navigation tabs;
+- settings переведён на прокручиваемый LazyColumn для больших шрифтов и малой высоты экрана;
+- неинтерактивный статус истории показаний больше не маскируется под clickable chip;
+- versionCode 7007 / versionName 0.7.0-alpha07.
+
 ## 0.6.0-alpha06 — 2026-08-15
 
 - adaptive authenticated shell: bottom navigation на телефоне и NavigationRail на ширине 840dp+;
