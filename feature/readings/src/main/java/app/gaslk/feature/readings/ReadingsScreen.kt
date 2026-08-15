@@ -125,15 +125,43 @@ fun ReadingsScreen(
 @Composable
 private fun AccountScopeStrip(data: DashboardSnapshot) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp),
         ) {
-            Icon(Icons.Outlined.HomeWork, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.width(8.dp))
-            Column(Modifier.weight(1f)) {
-                Text(data.profile.address ?: "Текущий объект", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
-                Text(maskAccount(data.profile.accountNumber), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Outlined.HomeWork,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        data.profile.fullName ?: "Абонент",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        data.profile.address ?: "Адрес объекта не указан",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SuggestionChip(
+                    onClick = {},
+                    enabled = false,
+                    label = { Text(maskAccount(data.profile.accountNumber)) },
+                    icon = { Icon(Icons.Outlined.Badge, contentDescription = null, Modifier.size(16.dp)) },
+                )
+                SuggestionChip(
+                    onClick = {},
+                    enabled = false,
+                    label = { Text("Приборов: ${data.meters.size}") },
+                    icon = { Icon(Icons.Outlined.GasMeter, contentDescription = null, Modifier.size(16.dp)) },
+                )
             }
         }
     }
@@ -150,12 +178,21 @@ private fun SubmitPane(state: ReadingsUiState.Content, vm: ReadingsViewModel) {
         if (state.dashboard.meters.size > 1) {
             item {
                 SectionCard {
-                    Text("Прибор учёта", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Приборы учёта · ${state.dashboard.meters.size}",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        "Выберите прибор для передачи показаний. Каждый счётчик относится только к текущему объекту.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     state.dashboard.meters.forEach { item ->
-                        FilterChip(
+                        MeterChoice(
+                            meter = item,
                             selected = item.operationKey == state.selectedMeterKey,
                             onClick = { vm.selectMeter(item.operationKey) },
-                            label = { Text(listOfNotNull(item.name, item.serialNumber?.let { "№ $it" }).joinToString(" · ")) },
                         )
                     }
                 }
@@ -212,6 +249,58 @@ private fun SubmitPane(state: ReadingsUiState.Content, vm: ReadingsViewModel) {
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MeterChoice(
+    meter: GasMeter,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.large,
+        color = if (selected) {
+            MaterialTheme.colorScheme.secondaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainer
+        },
+        border = if (selected) {
+            androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+        } else {
+            null
+        },
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(11.dp),
+        ) {
+            Icon(
+                Icons.Outlined.GasMeter,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+            )
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(meter.name, fontWeight = FontWeight.SemiBold)
+                Text(
+                    listOfNotNull(
+                        meter.serialNumber?.let { "№ $it" },
+                        meter.lastReading?.let { "Последние: ${formatReading(it)}" },
+                    ).joinToString(" · ").ifBlank { "Данные прибора уточняются" },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (selected) {
+                Icon(
+                    Icons.Outlined.CheckCircle,
+                    contentDescription = "Выбранный прибор",
+                    tint = MaterialTheme.colorScheme.primary,
+                )
             }
         }
     }

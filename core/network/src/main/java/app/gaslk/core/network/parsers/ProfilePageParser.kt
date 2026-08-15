@@ -125,17 +125,26 @@ class ProfilePageParser {
     )
 
     private fun parseMeters(doc: Document, html: String): ParsedMeters {
+        // The backend may render several visually identical cards. Hidden equipment UUID inputs
+        // are the reliable boundary: using the visible name as a distinct key used to collapse
+        // multiple generic meters into a single item.
+        val markerCards = doc
+            .select("input[name=equipmUuid], *[data-equipmuuid]")
+            .mapNotNull(::meterCardForMarker)
+            .distinctBy { it.cssSelector() }
+
         val candidates = doc.getAllElements().filter { el ->
-            val t = ParserSupport.clean(el.text())
-            t.contains("Последние переданные показания", true) &&
-                (t.contains("Счетчик", true) || t.contains("Счётчик", true)) &&
-                t.length < 1800
+            val text = ParserSupport.clean(el.text())
+            text.contains("Последние переданные показания", true) &&
+                (text.contains("Счетчик", true) || text.contains("Счётчик", true)) &&
+                text.length < 1800
         }
-        val cards = candidates.filter { candidate ->
+        val fallbackCards = candidates.filter { candidate ->
             candidate.children().none { child ->
                 ParserSupport.clean(child.text()).contains("Последние переданные показания", true)
             }
-        }.ifEmpty { candidates.sortedBy { it.text().length }.take(1) }
+        }.distinctBy { it.cssSelector() }
+        val cards = markerCards.ifEmpty { fallbackCards }
 
         val meters = mutableListOf<GasMeter>()
         val contexts = linkedMapOf<String, RawMeterContext>()
@@ -147,8 +156,7 @@ class ProfilePageParser {
             val serial = extractMeterSerial(text)
             val verify = Regex("(?i)(?:следующ(?:ей|ая)\\s+поверк[^:]*:)\\s*(\\d{2}\\.\\d{2}\\.\\d{4})")
                 .find(text)?.groupValues?.get(1)
-            val last = Regex("(?i)Последние переданные показания\\s*:?\\s*([\\d., ]+)")
-                .find(text)?.groupValues?.get(1)
+            val last = parseLatestReading(card)
 
             val root = nearestOperationRoot(card)
             val equipmentUuid = namedValue(root, html, "equipmUuid") ?: namedValue(doc, html, "equipmUuid")
@@ -158,7 +166,7 @@ class ProfilePageParser {
                 name = name,
                 serialNumber = serial,
                 nextVerificationDate = ParserSupport.parseDate(verify),
-                lastReading = ParserSupport.parseDouble(last),
+                lastReading = last,
             )
             if (!equipmentUuid.isNullOrBlank()) {
                 contexts[operationKey] = RawMeterContext(
@@ -169,11 +177,91 @@ class ProfilePageParser {
             }
         }
 
-        return ParsedMeters(
-            meters = meters.distinctBy { it.serialNumber ?: it.name },
-            contexts = contexts,
-        )
+        return ParsedMeters(meters = meters, contexts = contexts)
     }
+
+    private fun meterCardForMarker(marker: Element): Element? {
+        var current = marker.parent()
+        repeat(7) {
+            val candidate = current ?: return@repeat
+            val text = ParserSupport.clean(candidate.text())
+            val markerCount = candidate
+                .select("input[name=equipmUuid], *[data-equipmuuid]")
+                .size
+            if (
+                markerCount == 1 &&
+                text.contains("Последние переданные показания", true) &&
+                text.length < 1800
+            ) {
+                return candidate
+            }
+            current = candidate.parent()
+        }
+        return null
+    }
+
+    private fun parseLatestReading(card: Element): Double? {
+        val label = "Последние переданные показания"
+        val labeledElements = card.getAllElements().filter {
+            ParserSupport.clean(it.ownText()).contains(label, ignoreCase = true)
+        }
+        labeledElements.forEach { element ->
+            val ownText = ParserSupport.clean(element.ownText())
+            val inlineTail = ownText.substringAfterIgnoreCase(label).trim(' ', ':')
+            parseReadingScalar(inlineTail)?.let { return it }
+
+            // Jsoup may concatenate adjacent inline nodes without a separator (for example,
+            // a period marker "23" followed by the actual reading "732"). Read the sibling
+            // nodes individually before falling back to flattened parent text.
+            val valueSiblings = generateSequence(element.nextElementSibling()) {
+                it.nextElementSibling()
+            }.takeWhile { sibling ->
+                !sibling.tagName().equals("input", ignoreCase = true) &&
+                    !ParserSupport.clean(sibling.ownText()).contains(label, ignoreCase = true)
+            }.take(6).toList()
+            valueSiblings.firstOrNull { sibling ->
+                sibling.tagName() in setOf("strong", "b") ||
+                    sibling.classNames().any { className ->
+                        className.contains("reading", ignoreCase = true) ||
+                            className.contains("value", ignoreCase = true) ||
+                            className.contains("pokaz", ignoreCase = true)
+                    }
+            }?.let { sibling ->
+                parseReadingScalar(sibling.ownText())?.let { return it }
+            }
+            valueSiblings.asSequence()
+                .mapNotNull { sibling -> parseReadingScalar(sibling.ownText()) }
+                .lastOrNull()
+                ?.let { return it }
+
+            val parentTail = ParserSupport.clean(element.parent()?.text())
+                .substringAfterIgnoreCase(label)
+                .take(80)
+            parseReadingScalar(parentTail)?.let { return it }
+        }
+
+        val flattenedTail = ParserSupport.clean(card.text())
+            .substringAfterIgnoreCase(label)
+            .take(80)
+        return parseReadingScalar(flattenedTail)
+    }
+
+    private fun String.substringAfterIgnoreCase(delimiter: String): String {
+        val index = indexOf(delimiter, ignoreCase = true)
+        return if (index < 0) "" else substring(index + delimiter.length)
+    }
+
+    /**
+     * Reading values are not grouped with thousands separators in the CHMNG form. If adjacent
+     * markup is flattened to "23 732", taking the last numeric token preserves the actual 732
+     * instead of joining unrelated DOM values into the fabricated 23732.
+     */
+    private fun parseReadingScalar(text: String?): Double? = Regex("[-+]?\\d+(?:[.,]\\d+)?")
+        .findAll(ParserSupport.clean(text))
+        .lastOrNull()
+        ?.value
+        ?.replace(',', '.')
+        ?.toDoubleOrNull()
 
     private fun nearestOperationRoot(element: Element): Element {
         var current: Element? = element
@@ -272,20 +360,43 @@ class ProfilePageParser {
 
     private fun parseReadings(doc: Document): List<MeterReading> {
         val table = ParserSupport.tableByHeading(doc, "История показаний")
-            ?: doc.select("table").firstOrNull { t ->
-                val s = ParserSupport.clean(t.text())
-                s.contains("Показание", true) && s.contains("Дата", true) && (s.contains("Счетчик", true) || s.contains("Счётчик", true))
+            ?: doc.select("table").firstOrNull { table ->
+                val text = ParserSupport.clean(table.text())
+                text.contains("Показание", true) && text.contains("Дата", true) &&
+                    (text.contains("Счетчик", true) || text.contains("Счётчик", true))
             }
             ?: return emptyList()
-        return ParserSupport.rows(table).drop(1).mapNotNull { row ->
-            if (row.size < 3) return@mapNotNull null
+
+        val rows = ParserSupport.rows(table)
+        if (rows.size < 2) return emptyList()
+        val headers = rows.first().map(::normalizeHeader)
+        fun indexOf(vararg needles: String): Int = headers.indexOfFirst { header ->
+            needles.any { needle -> header.contains(normalizeHeader(needle)) }
+        }
+
+        val meterIndex = indexOf("счетчик", "счётчик", "прибор", "модель").takeIf { it >= 0 }
+        val dateIndex = indexOf("дата", "период").takeIf { it >= 0 } ?: 1
+        val valueIndex = headers.indexOfFirst { header ->
+            header.contains("показан") && !header.contains("расход")
+        }.takeIf { it >= 0 } ?: 2
+        val consumptionIndex = indexOf("расход", "потреблен").takeIf { it >= 0 }
+        val statusIndex = indexOf("статус", "состояние").takeIf { it >= 0 }
+        val sourceIndex = indexOf("источник", "способ").takeIf { it >= 0 }
+
+        return rows.drop(1).mapNotNull { row ->
+            if (row.all { it.isBlank() }) return@mapNotNull null
+            val value = parseReadingScalar(row.getOrNull(valueIndex))
+            val date = ParserSupport.parseDate(row.getOrNull(dateIndex))
+            if (value == null && date == null) return@mapNotNull null
             MeterReading(
-                meterName = row[0],
-                date = ParserSupport.parseDate(row[1]),
-                value = ParserSupport.parseDouble(row[2]),
-                consumption = ParserSupport.parseDouble(row.getOrNull(3)),
-                status = row.getOrNull(4),
-                source = row.getOrNull(5),
+                meterName = meterIndex?.let(row::getOrNull)
+                    ?.takeIf { it.isNotBlank() }
+                    ?: "Счётчик газа",
+                date = date,
+                value = value,
+                consumption = consumptionIndex?.let(row::getOrNull)?.let(::parseReadingScalar),
+                status = statusIndex?.let(row::getOrNull),
+                source = sourceIndex?.let(row::getOrNull),
             )
         }
     }

@@ -12,6 +12,7 @@ import app.gaslk.core.model.ReadingValidationError
 import app.gaslk.core.network.*
 import app.gaslk.core.reminders.ReminderSettingsStore
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -44,13 +45,34 @@ class ReadingsViewModel @Inject constructor(
     private val readingGateway: ReadingGateway,
     private val authGateway: AuthGateway,
     private val reminderStore: ReminderSettingsStore,
+    private val accountScope: AccountSelectionContext,
 ) : ViewModel() {
     private val _state = MutableStateFlow<ReadingsUiState>(ReadingsUiState.Loading)
     val state = _state.asStateFlow()
     private val _effects = Channel<ReadingsEffect>(Channel.BUFFERED)
     val effects = _effects.receiveAsFlow()
+    private var loadJob: Job? = null
 
-    init { load() }
+    init {
+        load()
+        viewModelScope.launch {
+            accountScope.selection
+                .drop(1)
+                .distinctUntilChanged()
+                .collect { selected ->
+                    val displayedAccount = (_state.value as? ReadingsUiState.Content)
+                        ?.dashboard?.profile?.accountNumber
+                    if (
+                        !selected.accountNumber.isNullOrBlank() &&
+                        selected.accountNumber != displayedAccount
+                    ) {
+                        // Navigation keeps this ViewModel alive. A home-screen account switch must
+                        // therefore invalidate the retained readings snapshot and operation tokens.
+                        load(forceNetwork = true)
+                    }
+                }
+        }
+    }
 
     fun retry() = load(forceNetwork = true)
 
@@ -166,9 +188,11 @@ class ReadingsViewModel @Inject constructor(
         }
     }
 
-    private fun load(forceNetwork: Boolean = false) = viewModelScope.launch {
-        _state.value = ReadingsUiState.Loading
-        try {
+    private fun load(forceNetwork: Boolean = false) {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            _state.value = ReadingsUiState.Loading
+            try {
             val loaded = if (forceNetwork) repository.refreshNetwork(section = ProfileSection.READINGS)
             else repository.load(section = ProfileSection.READINGS)
             val data = loaded.snapshot
@@ -179,8 +203,9 @@ class ReadingsViewModel @Inject constructor(
             if (e is SessionExpiredException) {
                 authGateway.clearLocalSession()
                 _effects.send(ReadingsEffect.SessionExpired)
-            } else {
-                _state.value = ReadingsUiState.Error(mapLoadError(e))
+                } else {
+                    _state.value = ReadingsUiState.Error(mapLoadError(e))
+                }
             }
         }
     }
