@@ -74,12 +74,11 @@ class AccountGateway(
             if (!response.isSuccessful && response.code !in 300..399) throw BackendHttpException(response.code)
             if (html.contains("USER_PASSWORD", true) && html.contains("AUTH_FORM", true)) throw SessionExpiredException()
 
-            return when (val summary = AccountFormResponseClassifier.classify(html)) {
-                is AccountFormResponseSummary -> when (summary.ack) {
-                    AccountFormAck.REJECTED -> throw BackendOperationException(summary.message ?: "Операция отклонена сервером")
-                    AccountFormAck.SUCCESS -> AccountOperationResult(true, summary.message ?: successMessage)
-                    AccountFormAck.UNKNOWN -> AccountOperationResult(false, "Запрос отправлен; проверяем состояние лицевых счетов")
-                }
+            val summary = AccountFormResponseClassifier.classify(html)
+            return when (summary.ack) {
+                AccountFormAck.REJECTED -> throw BackendOperationException(summary.message ?: "Операция отклонена сервером")
+                AccountFormAck.SUCCESS -> AccountOperationResult(true, summary.message ?: successMessage)
+                AccountFormAck.UNKNOWN -> AccountOperationResult(false, "Запрос отправлен; проверяем состояние лицевых счетов")
             }
         }
     }
