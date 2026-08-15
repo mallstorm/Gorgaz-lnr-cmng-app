@@ -6,20 +6,38 @@ import java.time.LocalDate
 
 class ReminderDecisionTest {
     @Test
-    fun firstDayCreatesStartReminder() {
+    fun firstWindowCreatesStartReminder() {
         val date = LocalDate.of(2026, 8, 15)
         assertEquals(
             ReminderKind.PERIOD_START,
-            ReminderDecision.decide(date, true, false, 15, 23, null),
+            decide(date),
         )
     }
 
     @Test
-    fun followUpCreatesSecondReminder() {
+    fun delayedWorkerStillCreatesStartReminderBeforeFollowUpWindow() {
+        val date = LocalDate.of(2026, 8, 18)
+        assertEquals(
+            ReminderKind.PERIOD_START,
+            decide(date),
+        )
+    }
+
+    @Test
+    fun followUpWindowCreatesSecondReminder() {
         val date = LocalDate.of(2026, 8, 23)
         assertEquals(
             ReminderKind.FOLLOW_UP,
-            ReminderDecision.decide(date, true, false, 15, 23, null),
+            decide(date, periodStartSent = true),
+        )
+    }
+
+    @Test
+    fun lateWorkerOn25StillCreatesFollowUpReminder() {
+        val date = LocalDate.of(2026, 8, 25)
+        assertEquals(
+            ReminderKind.FOLLOW_UP,
+            decide(date, periodStartSent = true),
         )
     }
 
@@ -28,16 +46,16 @@ class ReminderDecisionTest {
         val date = LocalDate.of(2026, 8, 23)
         assertEquals(
             ReminderKind.NONE,
-            ReminderDecision.decide(date, true, true, 15, 23, null),
+            decide(date, submitted = true),
         )
     }
 
     @Test
-    fun duplicateSameDayIsSuppressed() {
-        val date = LocalDate.of(2026, 8, 15)
+    fun alreadyDeliveredKindIsSuppressed() {
+        val date = LocalDate.of(2026, 8, 23)
         assertEquals(
             ReminderKind.NONE,
-            ReminderDecision.decide(date, true, false, 15, 23, date.toString()),
+            decide(date, periodStartSent = true, followUpSent = true),
         )
     }
 
@@ -46,7 +64,22 @@ class ReminderDecisionTest {
         val date = LocalDate.of(2026, 8, 26)
         assertEquals(
             ReminderKind.NONE,
-            ReminderDecision.decide(date, true, false, 15, 23, null),
+            decide(date),
         )
     }
+
+    private fun decide(
+        date: LocalDate,
+        submitted: Boolean = false,
+        periodStartSent: Boolean = false,
+        followUpSent: Boolean = false,
+    ) = ReminderDecision.decide(
+        date = date,
+        enabled = true,
+        submittedThisMonth = submitted,
+        firstDay = 15,
+        followUpDay = 23,
+        periodStartSentThisMonth = periodStartSent,
+        followUpSentThisMonth = followUpSent,
+    )
 }
