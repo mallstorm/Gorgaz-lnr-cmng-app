@@ -99,9 +99,9 @@ private data class CachedDashboardDto(
     fun toModel()=GasMeter(operationKey,name,serialNumber,nextVerificationDate?.let { LocalDate.parse(it) },lastReading)
     companion object { fun from(v:GasMeter)=CachedMeter(v.operationKey,v.name,v.serialNumber,v.nextVerificationDate?.toString(),v.lastReading) }
 }
-@Serializable private data class CachedEquipment(val name:String,val type:String?,val verificationDate:String?) {
-    fun toModel()=GasEquipment(name,type,verificationDate?.let { LocalDate.parse(it) })
-    companion object { fun from(v:GasEquipment)=CachedEquipment(v.name,v.type,v.verificationDate?.toString()) }
+@Serializable private data class CachedEquipment(val name:String,val type:String?,val verificationDate:String?,val serialNumber:String? = null) {
+    fun toModel()=GasEquipment(name,type,verificationDate?.let { LocalDate.parse(it) },serialNumber)
+    companion object { fun from(v:GasEquipment)=CachedEquipment(v.name,v.type,v.verificationDate?.toString(),v.serialNumber) }
 }
 @Serializable private data class CachedReading(val meterName:String,val date:String?,val value:Double?,val consumption:Double?,val status:String?,val source:String?) {
     fun toModel()=MeterReading(meterName,date?.let { LocalDate.parse(it) },value,consumption,status,source)
