@@ -180,7 +180,7 @@ private fun UnlockScreen(onUnlock: () -> Unit, onLogout: () -> Unit) = Box(
             tint = MaterialTheme.colorScheme.primary,
         )
         Text(
-            "Газ ЛК заблокирован",
+            "ЧМНГ Луганск заблокирован",
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.SemiBold,
         )
@@ -300,7 +300,6 @@ private fun AppNavHost(
                 onProfile = { nav.navigate(PROFILE) },
                 onService = { nav.navigate(SERVICE) },
                 onEquipment = { nav.navigate(EQUIPMENT) },
-                onAnalytics = { nav.navigate(ANALYTICS) },
             )
         }
         composable(PAYMENTS) {
@@ -452,7 +451,6 @@ private fun MoreScreen(
     onProfile: () -> Unit,
     onService: () -> Unit,
     onEquipment: () -> Unit,
-    onAnalytics: () -> Unit,
 ) {
     Scaffold(topBar = { TopAppBar(title = { Text("Ещё") }) }) { padding ->
         BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
@@ -467,8 +465,7 @@ private fun MoreScreen(
             ) {
                 item { MenuRow("Профиль и объект", "Персональные данные и сведения об объекте", Icons.Outlined.Person, onProfile) }
                 item { MenuRow("Мои объекты", "Управление лицевыми счетами", Icons.Outlined.HomeWork, onAccounts) }
-                item { MenuRow("Оборудование", "Приборы, типы и сроки поверки", Icons.Outlined.Build, onEquipment) }
-                item { MenuRow("Расход газа", "История, среднее значение и динамика", Icons.Outlined.Speed, onAnalytics) }
+                item { MenuRow("Приборы учёта", "Счётчики и сроки поверки текущего объекта", Icons.Outlined.GasMeter, onEquipment) }
                 item { MenuRow("Центр обслуживания", "Телефоны и история обращений", Icons.Outlined.SupportAgent, onService) }
                 item { MenuRow("Оплата", "СБП / QR или банковская карта", Icons.Outlined.Payment, onPayments) }
                 item { MenuRow("Настройки", "Напоминания и безопасность", Icons.Outlined.Settings, onSettings) }
