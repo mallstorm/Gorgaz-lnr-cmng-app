@@ -1,10 +1,9 @@
-# Security — GasLK 0.7.0-alpha07
+# Security — GasLK 0.8.0-beta01
 
 ## Session
 
 - cleartext traffic запрещён;
-- password не сохраняется;
-- password удаляется из UI state после успешного login;
+- password не сохраняется и удаляется из UI state после успешного login;
 - CookieJar сохраняется только в AES/GCM ciphertext;
 - AES key создаётся в Android Keystore и не экспортируется;
 - logout очищает runtime operation context и cookies;
@@ -14,7 +13,29 @@
 
 `AccountSelectionContext` хранит текущий backend selector и номер ЛС **только в памяти процесса**. Selector не записывается в Room/DataStore/SharedPreferences и очищается при logout, подтверждённом session expiry и новом login.
 
-`DashboardRepository` автоматически применяет runtime selector ко всем account-sensitive section loads. При merge частичной HTML-секции snapshots с двумя различающимися известными номерами ЛС не объединяются. Это не даёт истории/квитанциям/аналитике одного объекта попасть в snapshot другого.
+`DashboardRepository` автоматически применяет runtime selector ко всем account-sensitive section loads. При merge частичной HTML-секции snapshots с двумя различающимися известными номерами ЛС не объединяются.
+
+## Mutation safety
+
+POST/mutation requests не имеют автоматического retry. HTTP 2xx сам по себе не считается подтверждением изменения.
+
+Для JSON-операций `/lk/response.php` используется explicit acknowledgement policy: `success/result/status` должен однозначно подтверждать успех. Ошибка или отказ переводятся в rejected; незнакомый ответ считается compatibility/unknown state.
+
+Если после отправки mutation возникает timeout, `IOException`, 5xx либо неоднозначный формат ответа, приложение исходит из того, что сервер **мог успеть выполнить запрос**. Повтор операции блокируется до свежего чтения server state. Это правило применяется к передаче показаний, e-receipt preference, управлению связанными ЛС и payment creation.
+
+Account add/delete/make-primary после запроса перепроверяются по свежему списку объектов. Переданные показания сверяются с обновлённым счётчиком/историей. E-receipt toggle сверяется с новым preference state.
+
+Payment creation разделён на read-only preparation и mutation phase. Неоднозначный результат mutation блокирует новую оплату до проверки баланса либо явного решения пользователя закрыть попытку. Изменение баланса не объявляется банковским подтверждением платежа.
+
+## Payment URL boundary
+
+Backend payment URL перед открытием проходит allow-policy:
+
+- разрешён публичный `https://` без embedded userinfo/credentials;
+- разрешён `sbp:` URI;
+- запрещены cleartext HTTP, localhost/`.local`, private/link-local/loopback raw IP и очевидные локальные IPv6 destinations.
+
+Приложение не принимает и не хранит реквизиты карты.
 
 ## Offline cache
 
@@ -34,35 +55,19 @@ DashboardSnapshot
 
 Для состояния напоминаний и отметки «показания переданы» raw номер ЛС не сохраняется. Используется усечённый SHA-256 fingerprint. Состояние доставки первого и повторного уведомления ведётся отдельно для каждого fingerprint и календарного месяца.
 
-Нажатие на reminder notification передаёт только фиксированную внутреннюю destination-константу `readings`; account number/token в `Intent` не помещаются. Если app-lock активен, destination выполняется только после локальной разблокировки/восстановления authenticated shell.
+Нажатие на reminder notification передаёт только фиксированную destination-константу `readings`; account number/token в `Intent` не помещаются. Если app-lock активен, destination выполняется только после локальной разблокировки/восстановления authenticated shell.
 
 ## Runtime operation secrets
 
-Следующие данные существуют только в памяти `OperationContextStore`:
-
-- `payToken`;
-- account/user UUID;
-- abonent UUID;
-- equipment UUID;
-- delete target id;
-- другие backend operation ids.
-
-Их запрещено передавать в Compose navigation routes, analytics и persistent cache.
+Следующие данные существуют только в памяти `OperationContextStore`: `payToken`, account/user UUID, abonent UUID, equipment UUID, delete target id и другие backend operation ids. Их запрещено передавать в Compose navigation routes, analytics и persistent cache.
 
 ## Safe UI errors
 
-Все сетевые feature ViewModel используют `UserFacingErrorMapper` либо фиксированные безопасные сообщения для session-expiry flow.
-
-В пользовательский UI запрещено выводить raw HTTP status/code, exception/socket/IP details, stack trace, response body, cookie/token/operation id и backend SQL/PHP/runtime error text.
+Все сетевые feature ViewModel используют безопасную пользовательскую copy. В UI запрещено выводить raw HTTP status/code, exception/socket/IP details, stack trace, response body, cookie/token/operation id и backend SQL/PHP/runtime error text.
 
 ## Backend page classification
 
-До domain parsing приложение отдельно распознаёт:
-
-- возврат login/auth form вместо profile page → backend session считается завершённой;
-- DDoS-Guard challenge → compatibility state, без попытки обхода anti-bot механизма.
-
-Неизвестная HTML-страница должна быть отвергнута как incompatible, если не содержит meaningful profile markers.
+До domain parsing приложение распознаёт возврат login/auth form как session expiry и DDoS-Guard challenge как compatibility state. Anti-bot механизм не обходится. Неизвестная HTML-страница отвергается, если не содержит meaningful profile markers.
 
 ## Network logging
 
@@ -70,7 +75,7 @@ Debug metrics могут содержать только method, path без que
 
 ## Receipts
 
-PDF загружаются через авторизованный OkHttp client только с разрешённого backend host и проверяются по PDF signature/content-type. Файлы находятся в private application cache и раздаются наружу только через временный FileProvider grant.
+PDF загружаются через авторизованный OkHttp client только с разрешённого backend host и проверяются по PDF signature/content-type. Persistent archive шифруется AES-GCM отдельным Android Keystore key; clear PDF существует только как transient view/share file через ограниченный FileProvider grant.
 
 ## CAPTCHA
 
@@ -89,28 +94,12 @@ Keystore восстанавливается только во временный
 
 ## Never commit
 
-- PCAP / PCAPNG;
-- SSLKEYLOGFILE;
-- credentials;
-- `PHPSESSID`;
-- `payToken`;
-- real UUID;
-- real account numbers;
-- ФИО/адрес;
-- real receipt PDF;
-- signing keystore/private keys;
-- signing passwords or Base64 keystore payload.
+PCAP/PCAPNG, SSLKEYLOGFILE, credentials, `PHPSESSID`, `payToken`, real UUID, реальные номера ЛС/ФИО/адреса/квитанции, signing keystore/private keys, signing passwords или Base64 keystore payload.
 
 ## Biometric app lock
 
-The optional lock uses Android BiometricPrompt / device credential. GasLK never receives biometric templates. It gates access to a restored session but does not replace backend authorization.
-
-## Receipt archive
-
-Downloaded receipt PDFs are AES-GCM encrypted with a separate Android Keystore key in internal storage. Clear PDFs are transient cache artifacts only.
+Optional lock uses Android BiometricPrompt/device credential. GasLK never receives biometric templates. It gates access to a restored session but does not replace backend authorization.
 
 ## Logout / expiry wipe
 
-Подтверждённый logout и подтверждённое истечение backend session удаляют cookies/runtime tokens, runtime account selector, encrypted Room snapshot, encrypted persistent receipt archive и transient receipt files. Обычный network outage этого не делает, чтобы offline-mode оставался доступен законному пользователю.
-
-`FileProvider` экспортирует только transient `cache/receipt_view/`; persistent `files/receipt_archive/` через provider не доступен.
+Подтверждённый logout и подтверждённое истечение backend session удаляют cookies/runtime tokens, runtime account selector, encrypted Room snapshot, encrypted receipt archive и transient receipt files. Обычный network outage этого не делает.
