@@ -60,7 +60,16 @@ fun ReceiptsScreen(onSessionEnded: () -> Unit, vm: ReceiptsViewModel = hiltViewM
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
-        topBar = { TopAppBar(title = { Text("Квитанции") }) },
+        topBar = {
+            TopAppBar(
+                title = { Text("Квитанции") },
+                actions = {
+                    IconButton(onClick = vm::retry) {
+                        Icon(Icons.Outlined.Refresh, contentDescription = "Обновить квитанции")
+                    }
+                },
+            )
+        },
     ) { padding ->
         when (val s = state) {
             ReceiptsUiState.Loading -> Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
@@ -73,17 +82,33 @@ fun ReceiptsScreen(onSessionEnded: () -> Unit, vm: ReceiptsViewModel = hiltViewM
                 if (s.offline) item {
                     Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
                         Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Outlined.CloudOff, null)
+                            Icon(Icons.Outlined.CloudOff, contentDescription = null)
                             Spacer(Modifier.width(10.dp))
                             Text("Офлайн-режим: список взят из защищённого кэша. Открыть можно только PDF, который уже был загружен на устройство.", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+                if (s.preferenceRequiresRefresh) item {
+                    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.errorContainer) {
+                        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer)
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("Проверьте состояние электронной квитанции", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onErrorContainer)
+                                Text("Предыдущее изменение не удалось перепроверить. Переключатель заблокирован до обновления данных.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
+                            }
+                            TextButton(onClick = vm::retry) { Text("Обновить") }
                         }
                     }
                 }
                 item {
                     Surface(shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = .55f)) {
                         Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Icon(Icons.Outlined.ReceiptLong, null, tint = MaterialTheme.colorScheme.primary)
-                            Column { Text("Электронный архив", fontWeight = FontWeight.SemiBold); Text("PDF загружается только через вашу авторизованную сессию. Локальная архивная копия хранится в зашифрованном виде; открытая PDF создаётся только временно для просмотра или отправки.", style = MaterialTheme.typography.bodySmall) }
+                            Icon(Icons.Outlined.ReceiptLong, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Column {
+                                Text("Электронный архив", fontWeight = FontWeight.SemiBold)
+                                Text("PDF загружается только через вашу авторизованную сессию. Локальная архивная копия хранится в зашифрованном виде; открытая PDF создаётся только временно для просмотра или отправки.", style = MaterialTheme.typography.bodySmall)
+                            }
                         }
                     }
                 }
@@ -91,7 +116,7 @@ fun ReceiptsScreen(onSessionEnded: () -> Unit, vm: ReceiptsViewModel = hiltViewM
                     item {
                         SectionCard {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Outlined.MarkEmailRead, null, tint = MaterialTheme.colorScheme.primary)
+                                Icon(Icons.Outlined.MarkEmailRead, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                 Spacer(Modifier.width(12.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text("Электронные квитанции", fontWeight = FontWeight.SemiBold)
@@ -101,15 +126,22 @@ fun ReceiptsScreen(onSessionEnded: () -> Unit, vm: ReceiptsViewModel = hiltViewM
                                 else Switch(
                                     checked = pref.enabled == true,
                                     onCheckedChange = vm::setElectronicReceiptEnabled,
-                                    enabled = !s.offline && pref.enabled != null,
+                                    enabled = !s.offline && pref.enabled != null && !s.preferenceRequiresRefresh,
                                 )
                             }
-                            Text("Настройка изменяется непосредственно в личном кабинете. В офлайн-режиме переключатель недоступен.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                if (s.preferenceRequiresRefresh) "Сначала обновите раздел, чтобы исключить повторное изменение с неизвестным результатом."
+                                else "Настройка изменяется непосредственно в личном кабинете. В офлайн-режиме переключатель недоступен.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     }
                 }
                 if (s.receipts.isEmpty()) item { SectionCard { Text("Квитанции пока не найдены.") } }
-                itemsIndexed(s.receipts, key = { _, r -> r.url }) { _, receipt -> ReceiptRow(receipt, s.busyUrl == receipt.url, receipt.url in s.archivedUrls, vm::open, vm::share) }
+                itemsIndexed(s.receipts, key = { _, r -> r.url }) { _, receipt ->
+                    ReceiptRow(receipt, s.busyUrl == receipt.url, receipt.url in s.archivedUrls, vm::open, vm::share)
+                }
             }
         }
     }
@@ -120,7 +152,7 @@ fun ReceiptsScreen(onSessionEnded: () -> Unit, vm: ReceiptsViewModel = hiltViewM
 @Composable
 private fun ReceiptRow(receipt: Receipt, busy: Boolean, archived: Boolean, open: (Receipt) -> Unit, share: (Receipt) -> Unit) = SectionCard {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Outlined.PictureAsPdf, null, tint = MaterialTheme.colorScheme.primary)
+        Icon(Icons.Outlined.PictureAsPdf, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(receipt.monthLabel, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -129,8 +161,16 @@ private fun ReceiptRow(receipt: Receipt, busy: Boolean, archived: Boolean, open:
         if (busy) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = { open(receipt) }, enabled = !busy) { Icon(Icons.Outlined.Visibility, null); Spacer(Modifier.width(6.dp)); Text("Открыть") }
-        OutlinedButton(onClick = { share(receipt) }, enabled = !busy) { Icon(Icons.Outlined.Share, null); Spacer(Modifier.width(6.dp)); Text("Поделиться") }
+        Button(onClick = { open(receipt) }, enabled = !busy) {
+            Icon(Icons.Outlined.Visibility, contentDescription = null)
+            Spacer(Modifier.width(6.dp))
+            Text("Открыть")
+        }
+        OutlinedButton(onClick = { share(receipt) }, enabled = !busy) {
+            Icon(Icons.Outlined.Share, contentDescription = null)
+            Spacer(Modifier.width(6.dp))
+            Text("Поделиться")
+        }
     }
 }
 
@@ -192,7 +232,7 @@ private suspend fun renderPage(file: File, index: Int): Bitmap? = withContext(Di
 @Composable
 private fun ErrorPane(message: String, retry: () -> Unit, modifier: Modifier = Modifier) = Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
     Column(Modifier.padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Icon(Icons.Outlined.CloudOff, null, Modifier.size(44.dp), tint = MaterialTheme.colorScheme.primary)
+        Icon(Icons.Outlined.CloudOff, contentDescription = null, modifier = Modifier.size(44.dp), tint = MaterialTheme.colorScheme.primary)
         Text(message)
         Button(onClick = retry) { Text("Повторить") }
     }
