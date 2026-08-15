@@ -37,6 +37,16 @@ class MeterPresentationResolverTest {
         assertEquals(321.0, result.single().lastReading ?: -1.0, 0.0)
     }
 
+    @Test fun modelFromSecondEquipmentColumnBecomesDisplayName() {
+        val result = MeterPresentationResolver.resolve(
+            meters = emptyList(),
+            equipment = listOf(GasEquipment("Счётчик газа", "VIZAR")),
+            readings = emptyList(),
+        )
+        assertEquals(1, result.size)
+        assertEquals("VIZAR", result.single().name)
+    }
+
     @Test fun readingHistoryIsLastSafeFallbackForCurrentSnapshot() {
         val result = MeterPresentationResolver.resolve(
             meters = emptyList(),
