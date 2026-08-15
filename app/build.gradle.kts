@@ -6,6 +6,17 @@ plugins {
     id("com.google.dagger.hilt.android")
 }
 
+val releaseKeystorePath = providers.environmentVariable("GASLK_KEYSTORE_PATH").orNull
+val releaseStorePassword = providers.environmentVariable("GASLK_STORE_PASSWORD").orNull
+val releaseKeyAlias = providers.environmentVariable("GASLK_KEY_ALIAS").orNull
+val releaseKeyPassword = providers.environmentVariable("GASLK_KEY_PASSWORD").orNull
+val releaseSigningReady = listOf(
+    releaseKeystorePath,
+    releaseStorePassword,
+    releaseKeyAlias,
+    releaseKeyPassword,
+).all { !it.isNullOrBlank() } && releaseKeystorePath?.let { file(it).isFile } == true
+
 android {
     namespace = "app.gaslk"
     compileSdk = 36
@@ -14,16 +25,32 @@ android {
         applicationId = "app.gaslk"
         minSdk = 28
         targetSdk = 36
-        versionCode = 5005
-        versionName = "0.5.0-alpha05"
+        versionCode = 6006
+        versionName = "0.6.0-alpha06"
     }
 
     buildFeatures { compose = true; buildConfig = true }
+
+    val releaseSigningConfig = if (releaseSigningReady) {
+        signingConfigs.create("release") {
+            storeFile = file(releaseKeystorePath!!)
+            storePassword = releaseStorePassword
+            keyAlias = releaseKeyAlias
+            keyPassword = releaseKeyPassword
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
+            enableV4Signing = true
+        }
+    } else {
+        null
+    }
 
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            signingConfig = releaseSigningConfig
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
