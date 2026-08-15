@@ -13,6 +13,7 @@ import androidx.core.content.ContextCompat
 import androidx.work.Worker
 import androidx.work.WorkerParameters
 import java.time.LocalDate
+import java.time.YearMonth
 
 class ReadingReminderWorker(
     appContext: Context,
@@ -23,13 +24,15 @@ class ReadingReminderWorker(
         val store = ReminderSettingsStore(applicationContext)
         val settings = store.get()
         val today = LocalDate.now()
+        val month = YearMonth.from(today)
         val kind = ReminderDecision.decide(
             date = today,
             enabled = settings.enabled,
-            submittedThisMonth = store.submittedCurrentThisMonth(),
+            submittedThisMonth = store.submittedCurrentThisMonth(month),
             firstDay = settings.firstDay,
             followUpDay = settings.followUpDay,
-            lastNotificationStamp = store.lastNotificationStampCurrent(),
+            periodStartSentThisMonth = store.reminderSentCurrent(ReminderKind.PERIOD_START, month),
+            followUpSentThisMonth = store.reminderSentCurrent(ReminderKind.FOLLOW_UP, month),
         )
         if (kind == ReminderKind.NONE) return Result.success()
 
@@ -45,7 +48,7 @@ class ReadingReminderWorker(
         }
 
         val text = when (kind) {
-            ReminderKind.PERIOD_START -> "Начался период передачи показаний газа: с 15 по 25 число."
+            ReminderKind.PERIOD_START -> "Идёт период передачи показаний газа: с 15 по 25 число."
             ReminderKind.FOLLOW_UP -> "Проверьте показания газа. До окончания рекомендуемого периода осталось несколько дней."
             ReminderKind.NONE -> return Result.success()
         }
@@ -60,7 +63,7 @@ class ReadingReminderWorker(
 
         readingContentIntent()?.let(builder::setContentIntent)
         NotificationManagerCompat.from(applicationContext).notify(NOTIFICATION_ID, builder.build())
-        store.setLastNotificationStampCurrent(today.toString())
+        store.markReminderSentCurrent(kind, month)
         return Result.success()
     }
 
