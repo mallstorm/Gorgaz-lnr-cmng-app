@@ -17,4 +17,19 @@ class ResponsePhpClientTest {
     fun throwIfErrorRejectsBackendError() {
         parser.throwIfError(Json.parseToJsonElement("""{"error":"Операция запрещена"}"""))
     }
+
+    @Test fun requireExplicitSuccessAcceptsPositiveAck() {
+        val summary = parser.requireExplicitSuccess(Json.parseToJsonElement("""{"result":"success"}"""))
+        assertEquals(MutationAck.SUCCESS, summary.ack)
+    }
+
+    @Test(expected = BackendOperationException::class)
+    fun requireExplicitSuccessRejectsExplicitError() {
+        parser.requireExplicitSuccess(Json.parseToJsonElement("""{"result":"error","message":"Отклонено"}"""))
+    }
+
+    @Test(expected = BackendCompatibilityException::class)
+    fun requireExplicitSuccessRejectsUnknownAck() {
+        parser.requireExplicitSuccess(Json.parseToJsonElement("""{"message":"Запрос обработан"}"""))
+    }
 }
