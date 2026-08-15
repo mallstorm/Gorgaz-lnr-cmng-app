@@ -3,6 +3,7 @@ package app.gaslk.core.data
 import app.gaslk.core.database.DashboardCacheStore
 import app.gaslk.core.model.DashboardSnapshot
 import app.gaslk.core.model.UserProfile
+import app.gaslk.core.network.AccountSelectionContext
 import app.gaslk.core.network.ProfileGateway
 import app.gaslk.core.network.ProfileSection
 import java.io.IOException
@@ -20,25 +21,46 @@ data class DashboardLoad(
 class DashboardRepository(
     private val gateway: ProfileGateway,
     private val cache: DashboardCacheStore,
+    private val accountScope: AccountSelectionContext,
 ) {
     suspend fun load(
         accountSelector: String? = null,
         section: ProfileSection? = null,
         allowCache: Boolean = true,
     ): DashboardLoad {
-        val cacheKey = accountSelector?.takeIf { it.isNotBlank() } ?: CURRENT_KEY
+        val effectiveSelector = accountSelector?.takeIf { it.isNotBlank() } ?: accountScope.currentSelector()
+        val cacheKey = effectiveSelector ?: CURRENT_KEY
         return try {
-            val fresh = gateway.loadDashboard(accountSelector, section)
+            val fresh = gateway.loadDashboard(effectiveSelector, section)
             val existing = cache.get(cacheKey)
-            val cacheValue = if (existing != null && section != null) merge(existing, fresh) else fresh
+            val cacheValue = if (
+                existing != null &&
+                section != null &&
+                sameAccount(existing, fresh)
+            ) {
+                merge(existing, fresh)
+            } else {
+                fresh
+            }
+
             cache.put(cacheKey, cacheValue)
-            if (accountSelector == null) cache.put(CURRENT_KEY, cacheValue)
+            fresh.profile.accountNumber?.takeIf { it.isNotBlank() }?.let { canonicalAccount ->
+                cache.put(canonicalAccount, cacheValue)
+            }
+            // CURRENT_KEY is only an alias to the latest explicitly resolved account snapshot.
+            cache.put(CURRENT_KEY, cacheValue)
+            accountScope.update(effectiveSelector, fresh)
             DashboardLoad(fresh, DashboardSource.Network)
         } catch (t: Throwable) {
             if (t is kotlinx.coroutines.CancellationException) throw t
             if (!allowCache || !isCacheEligible(t)) throw t
-            val cached = cache.get(cacheKey) ?: if (accountSelector == null) cache.latest() else null
-            if (cached != null) DashboardLoad(cached, DashboardSource.Cache) else throw t
+            val cached = cache.get(cacheKey) ?: if (effectiveSelector == null) cache.latest() else null
+            if (cached != null) {
+                accountScope.update(effectiveSelector, cached)
+                DashboardLoad(cached, DashboardSource.Cache)
+            } else {
+                throw t
+            }
         }
     }
 
@@ -46,6 +68,12 @@ class DashboardRepository(
         load(accountSelector, section, allowCache = false)
 
     suspend fun clearCache() = cache.clear()
+
+    private fun sameAccount(old: DashboardSnapshot, fresh: DashboardSnapshot): Boolean {
+        val oldNumber = old.profile.accountNumber?.takeIf { it.isNotBlank() }
+        val freshNumber = fresh.profile.accountNumber?.takeIf { it.isNotBlank() }
+        return oldNumber == null || freshNumber == null || oldNumber == freshNumber
+    }
 
     private fun merge(old: DashboardSnapshot, fresh: DashboardSnapshot): DashboardSnapshot = DashboardSnapshot(
         profile = mergeProfile(old.profile, fresh.profile),
