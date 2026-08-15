@@ -20,13 +20,10 @@ class ReadingGateway(
             put("payToken", JsonPrimitive(context.payToken))
         }
         val response = responseClient.post(payload)
-        responseClient.throwIfError(response)
-        val obj = response as? JsonObject ?: throw BackendCompatibilityException("Reading response is not an object")
-        val result = obj["result"]?.jsonPrimitive?.contentOrNull
-        val accepted = result.equals("success", ignoreCase = true) || obj["success"]?.jsonPrimitive?.booleanOrNull == true
+        responseClient.requireExplicitSuccess(response)
         return ReadingSubmitResult(
-            accepted = accepted,
-            message = responseClient.successMessage(response, if (accepted) "Показания переданы" else "Сервер не подтвердил передачу показаний"),
+            accepted = true,
+            message = responseClient.successMessage(response, "Показания приняты сервером"),
         )
     }
 
