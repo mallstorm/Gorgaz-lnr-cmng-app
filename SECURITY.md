@@ -1,4 +1,4 @@
-# Security — GasLK 0.4.0-alpha04
+# Security — GasLK 0.6.0-alpha06
 
 ## Session
 
@@ -7,7 +7,8 @@
 - password удаляется из UI state после успешного login;
 - CookieJar сохраняется только в AES/GCM ciphertext;
 - AES key создаётся в Android Keystore и не экспортируется;
-- logout очищает runtime operation context и cookies.
+- logout очищает runtime operation context и cookies;
+- optional local re-lock не уничтожает действующую backend PHP-сессию.
 
 ## Offline cache
 
@@ -42,6 +43,31 @@ Raw account number не используется как Room key.
 
 Их запрещено передавать в Compose navigation routes, analytics и persistent cache.
 
+## Safe UI errors
+
+Все сетевые feature ViewModel используют `UserFacingErrorMapper` либо фиксированные безопасные сообщения для session-expiry flow.
+
+В пользовательский UI запрещено выводить:
+
+- raw HTTP status/code;
+- exception class/message;
+- socket/IP detail;
+- stack trace;
+- response body;
+- cookie/token/operation id;
+- backend SQL/PHP/runtime error text.
+
+Feature-модуль может передать mapper только заранее определённую контекстную copy.
+
+## Backend page classification
+
+До domain parsing приложение отдельно распознаёт:
+
+- возврат login/auth form вместо profile page → backend session считается завершённой;
+- DDoS-Guard challenge → compatibility state, без попытки обхода anti-bot механизма.
+
+Неизвестная HTML-страница передаётся domain parser и должна быть отвергнута как incompatible, если не содержит meaningful profile markers.
+
 ## Network logging
 
 Debug metrics могут содержать только:
@@ -61,6 +87,17 @@ PDF загружаются через авторизованный OkHttp client
 
 CAPTCHA отображается пользователю как получено от сервера. Приложение не пытается обходить, автоматически распознавать или подменять CAPTCHA.
 
+## Release signing
+
+Release keystore/private key **никогда не хранится в Git**. Manual workflow `.github/workflows/android-release.yml` получает signing material только через GitHub encrypted repository secrets:
+
+- `GASLK_RELEASE_KEYSTORE_B64`;
+- `GASLK_STORE_PASSWORD`;
+- `GASLK_KEY_ALIAS`;
+- `GASLK_KEY_PASSWORD`.
+
+Keystore восстанавливается только во временный `$RUNNER_TEMP`, получает restrictive permissions и не публикуется как artifact. Итоговый release APK обязан пройти `apksigner verify` до публикации artifact.
+
 ## Never commit
 
 - PCAP / PCAPNG;
@@ -72,12 +109,15 @@ CAPTCHA отображается пользователю как получен�
 - real account numbers;
 - ФИО/адрес;
 - real receipt PDF;
-- signing keystore/private keys.
+- signing keystore/private keys;
+- signing passwords or Base64 keystore payload.
 
 ## Biometric app lock
+
 The optional lock uses Android BiometricPrompt / device credential. GasLK never receives biometric templates. It gates access to a restored session but does not replace backend authorization.
 
 ## Receipt archive
+
 Downloaded receipt PDFs are AES-GCM encrypted with a separate Android Keystore key in internal storage. Clear PDFs are transient cache artifacts only.
 
 ## Logout / expiry wipe
