@@ -1,4 +1,4 @@
-# Газ ЛК — 0.6.0-alpha06
+# Газ ЛК — 0.7.0-alpha07
 
 Нативный Android-клиент для существующего личного кабинета `https://luganskgaz.chmng.ru/lk/`.
 
@@ -8,9 +8,11 @@
 
 Приложение содержит реальный login/session layer, нативный dashboard, несколько лицевых счетов, показания и историю, отправку показаний, квитанции и нативный PDF viewer, protected PDF archive, payment-link flow, account management, регистрацию/CAPTCHA, восстановление доступа, e-receipt preference, encrypted offline cache, reminders, профиль/объект, центр обслуживания, историю обращений, оборудование и отдельную аналитику расхода.
 
-Alpha06 добавляет adaptive UI: на телефоне сохраняется нижняя навигация, а на широких экранах используется NavigationRail и ограниченная удобная ширина контента. Dashboard получил responsive quick actions и preview расхода. Экран «Расход газа» показывает 6/12/все периоды, среднее, максимум, сумму, последний расход, изменение к предыдущему периоду и график без попытки вычислять тариф или будущую стоимость.
+Alpha07 переводит проект из функционального alpha в этап device/UX validation. Выбранный объект теперь закрепляется в runtime-only account scope и автоматически применяется к account-sensitive repository calls, поэтому аналитика, показания, квитанции и платежные refresh не должны смешивать данные разных связанных ЛС. Offline merge дополнительно запрещает слияние snapshots с различающимися известными номерами ЛС.
 
-Оборудование теперь классифицируется по сроку поверки: просрочено / до 90 дней / в норме / дата отсутствует. Единый `UserFacingErrorMapper` используется во всех сетевых feature ViewModel и не выводит raw HTTP-коды, stack trace, socket detail или backend body. Transport-level classifier отдельно распознаёт возврат login-страницы и DDoS-Guard challenge до domain parser.
+Напоминания 15–25 стали устойчивыми к задержке WorkManager: первое и повторное уведомления срабатывают внутри своих окон, а не только в точную дату. Дедупликация ведётся отдельно для каждого связанного объекта по необратимому fingerprint, а нажатие на уведомление открывает нативный экран «Показания» после восстановления/разблокировки сессии.
+
+Accessibility pass добавляет семантику для графиков и навигации, экран настроек теперь прокручивается при больших шрифтах/малой высоте, а аналитика и показания явно показывают замаскированный текущий ЛС и объект.
 
 ## Модули
 
@@ -40,7 +42,9 @@ feature:service
 - пароль не сохраняется после успешного login;
 - cookies хранятся только как AES-GCM ciphertext с ключом Android Keystore;
 - `payToken`, UUID и другие operation IDs остаются runtime-only;
+- выбранный account selector также runtime-only и очищается при logout/session expiry/new login;
 - offline dashboard payload шифруется до записи в Room;
+- cache keys строятся через fingerprint, а не raw account number;
 - receipt PDFs хранятся в private archive в зашифрованном виде;
 - clear PDF создаётся только временно для просмотра/шаринга;
 - logout/session expiry очищают private cache/archive;
@@ -67,9 +71,9 @@ feature:service
 
 API 36 используется как воспроизводимый stable CI baseline. Переход на API 37 будет отдельным controlled upgrade после стабильной доступности SDK/совместимых зависимостей на hosted runners.
 
-Для обычной проверки используется `.github/workflows/android-ci.yml`. Для подписанной release-сборки добавлен отдельный manual-only `.github/workflows/android-release.yml`; он требует заранее настроенные GitHub Secrets и дополнительно проверяет итоговый APK через `apksigner`.
+Для обычной проверки используется `.github/workflows/android-ci.yml`. Для подписанной release-сборки есть отдельный manual-only `.github/workflows/android-release.yml`; он требует заранее настроенные GitHub Secrets и дополнительно проверяет итоговый APK через `apksigner`.
 
-См. `BUILDING.md`, `ARCHITECTURE.md`, `BACKEND_PROTOCOL.md`, `SECURITY.md`, `PASS_06_REPORT.md`.
+См. `BUILDING.md`, `ARCHITECTURE.md`, `BACKEND_PROTOCOL.md`, `SECURITY.md`, `PASS_07_REPORT.md`.
 
 ## Privacy
 
