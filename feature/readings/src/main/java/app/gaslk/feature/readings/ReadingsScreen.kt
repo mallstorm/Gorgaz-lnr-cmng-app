@@ -49,7 +49,16 @@ fun ReadingsScreen(
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
-        topBar = { TopAppBar(title = { Text("Показания") }) },
+        topBar = {
+            TopAppBar(
+                title = { Text("Показания") },
+                actions = {
+                    IconButton(onClick = vm::retry) {
+                        Icon(Icons.Outlined.Refresh, contentDescription = "Обновить показания")
+                    }
+                },
+            )
+        },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             PrimaryTabRow(selectedTabIndex = tab) {
@@ -67,9 +76,22 @@ fun ReadingsScreen(
                     if (s.offline) {
                         Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
                             Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Outlined.CloudOff, null)
+                                Icon(Icons.Outlined.CloudOff, contentDescription = null)
                                 Spacer(Modifier.width(8.dp))
                                 Text("Показаны сохранённые данные. Передача показаний доступна только после обновления из сети.", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                    if (s.requiresRefreshBeforeSubmit) {
+                        Surface(color = MaterialTheme.colorScheme.errorContainer) {
+                            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer)
+                                Spacer(Modifier.width(8.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text("Результат прошлой отправки нужно проверить", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onErrorContainer)
+                                    Text("Повторная передача заблокирована до обновления истории, чтобы не отправить одно значение дважды.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
+                                }
+                                TextButton(onClick = vm::retry) { Text("Обновить") }
                             }
                         }
                     }
@@ -84,7 +106,7 @@ fun ReadingsScreen(
     content?.pendingConfirmation?.let { request ->
         AlertDialog(
             onDismissRequest = vm::dismissConfirmation,
-            icon = { Icon(Icons.Outlined.FactCheck, null) },
+            icon = { Icon(Icons.Outlined.FactCheck, contentDescription = null) },
             title = { Text("Подтвердите показания") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -164,7 +186,7 @@ private fun SubmitPane(state: ReadingsUiState.Content, vm: ReadingsViewModel) {
                     }
                     Button(
                         onClick = vm::requestSubmit,
-                        enabled = !state.submitting && !state.offline,
+                        enabled = !state.submitting && !state.offline && !state.requiresRefreshBeforeSubmit,
                         modifier = Modifier.fillMaxWidth().height(52.dp),
                     ) {
                         if (state.submitting) {
@@ -173,9 +195,9 @@ private fun SubmitPane(state: ReadingsUiState.Content, vm: ReadingsViewModel) {
                                 strokeWidth = 2.dp,
                             )
                         } else {
-                            Icon(Icons.Outlined.Send, null)
+                            Icon(Icons.Outlined.Send, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
-                            Text("Передать показания")
+                            Text(if (state.requiresRefreshBeforeSubmit) "Сначала обновите данные" else "Передать показания")
                         }
                     }
                 }
@@ -183,7 +205,7 @@ private fun SubmitPane(state: ReadingsUiState.Content, vm: ReadingsViewModel) {
             item {
                 Surface(shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = .55f)) {
                     Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Icon(Icons.Outlined.CalendarMonth, null, tint = MaterialTheme.colorScheme.primary)
+                        Icon(Icons.Outlined.CalendarMonth, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Column {
                             Text("Период передачи", fontWeight = FontWeight.SemiBold)
                             Text("Сервис рекомендует передавать показания с 15-го по 25-е число месяца.", style = MaterialTheme.typography.bodySmall)
@@ -198,7 +220,7 @@ private fun SubmitPane(state: ReadingsUiState.Content, vm: ReadingsViewModel) {
 @Composable
 private fun MeterSummary(meter: GasMeter) = SectionCard {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Outlined.Speed, null, tint = MaterialTheme.colorScheme.primary)
+        Icon(Icons.Outlined.Speed, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.width(10.dp))
         Column {
             Text(meter.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
@@ -291,7 +313,7 @@ private fun ReadingCard(reading: MeterReading) = SectionCard {
 @Composable
 private fun ErrorPane(message: String, retry: () -> Unit) = Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
     Column(Modifier.padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Icon(Icons.Outlined.CloudOff, null, Modifier.size(44.dp), tint = MaterialTheme.colorScheme.primary)
+        Icon(Icons.Outlined.CloudOff, contentDescription = null, modifier = Modifier.size(44.dp), tint = MaterialTheme.colorScheme.primary)
         Text(message)
         Button(onClick = retry) { Text("Повторить") }
     }
