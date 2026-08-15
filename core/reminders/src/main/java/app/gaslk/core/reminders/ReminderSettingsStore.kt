@@ -30,7 +30,7 @@ class ReminderSettingsStore(context: Context) {
     }
 
     fun submittedCurrentThisMonth(): Boolean {
-        val fp = prefs.getString(KEY_CURRENT_ACCOUNT_FP, null)?.takeIf { it.isNotBlank() } ?: DEFAULT_FP
+        val fp = currentAccountFingerprint()
         return prefs.getString(submittedKey(fp), null) == YearMonth.now().toString()
     }
 
@@ -39,10 +39,18 @@ class ReminderSettingsStore(context: Context) {
         prefs.edit().putString(KEY_CURRENT_ACCOUNT_FP, fingerprint(accountKey)).apply()
     }
 
-    fun lastNotificationStamp(): String? = prefs.getString(KEY_LAST_NOTIFICATION, null)
-    fun setLastNotificationStamp(value: String) = prefs.edit().putString(KEY_LAST_NOTIFICATION, value).apply()
+    /** Notification de-duplication is account-scoped to avoid suppressing another linked object. */
+    fun lastNotificationStampCurrent(): String? =
+        prefs.getString(notificationKey(currentAccountFingerprint()), null)
+
+    fun setLastNotificationStampCurrent(value: String) =
+        prefs.edit().putString(notificationKey(currentAccountFingerprint()), value).apply()
+
+    private fun currentAccountFingerprint(): String =
+        prefs.getString(KEY_CURRENT_ACCOUNT_FP, null)?.takeIf { it.isNotBlank() } ?: DEFAULT_FP
 
     private fun submittedKey(fingerprint: String): String = "submitted_$fingerprint"
+    private fun notificationKey(fingerprint: String): String = "last_notification_$fingerprint"
 
     private fun fingerprint(value: String?): String {
         if (value.isNullOrBlank()) return DEFAULT_FP
@@ -54,7 +62,6 @@ class ReminderSettingsStore(context: Context) {
         const val KEY_ENABLED = "enabled"
         const val KEY_HOUR = "hour"
         const val KEY_CURRENT_ACCOUNT_FP = "current_account_fp"
-        const val KEY_LAST_NOTIFICATION = "last_notification"
         const val DEFAULT_FP = "default"
     }
 }
