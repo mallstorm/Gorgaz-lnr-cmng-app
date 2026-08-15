@@ -65,10 +65,15 @@ class EquipmentViewModel @Inject constructor(
             _state.value = EquipmentUiState.Loading
             try {
                 val loaded = if (forceNetwork) repository.refreshNetwork() else repository.load()
+                val snapshot = loaded.snapshot
                 _state.value = EquipmentUiState.Content(
-                    items = loaded.snapshot.meters,
-                    accountNumber = loaded.snapshot.profile.accountNumber,
-                    address = loaded.snapshot.profile.address,
+                    items = MeterPresentationResolver.resolve(
+                        meters = snapshot.meters,
+                        equipment = snapshot.equipment,
+                        readings = snapshot.readings,
+                    ),
+                    accountNumber = snapshot.profile.accountNumber,
+                    address = snapshot.profile.address,
                     offline = loaded.source is DashboardSource.Cache,
                 )
             } catch (error: Throwable) {
