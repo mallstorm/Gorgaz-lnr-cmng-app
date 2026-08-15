@@ -1,4 +1,4 @@
-# Building GasLK 0.8.0-beta01
+# Building ЧМНГ Луганск 0.8.1-beta02
 
 ## Toolchain
 
@@ -11,8 +11,6 @@
 - KSP 2.3.10.
 
 `minSdk 28`, `targetSdk 36`, `compileSdk 36`.
-
-API 36 закреплён как воспроизводимый stable CI baseline.
 
 ## Локальная debug-сборка
 
@@ -33,47 +31,34 @@ Debug APK: `app/build/outputs/apk/debug/app-debug.apk`.
 
 `.github/workflows/android-ci.yml` выполняет wrapper validation, unit tests и `:app:assembleDebug`, затем публикует APK и test reports. Workflow использует `concurrency` + `cancel-in-progress`.
 
-`.github/workflows/android-release.yml` запускается вручную и требует repository secrets:
+`.github/workflows/android-release.yml` запускается вручную и требует repository secrets для постоянного release keystore.
 
-- `GASLK_RELEASE_KEYSTORE_B64`;
-- `GASLK_STORE_PASSWORD`;
-- `GASLK_KEY_ALIAS`;
-- `GASLK_KEY_PASSWORD`.
+## Beta02 home smoke-test
 
-Signed workflow временно восстанавливает keystore в `$RUNNER_TEMP`, запускает tests + `assembleRelease`, проверяет APK через `apksigner verify`, считает SHA-256 и публикует APK/checksum/mapping.
+1. Проверить launcher name `ЧМНГ Луганск` и заголовок `ЧМНГ · Кабинет абонента`.
+2. Блок `Текущий объект` должен сохранить прежний спокойный дизайн; отдельной шестерни на карточке нет.
+3. Dropdown текущего объекта должен переключать ЛС и содержать `Управление объектами`.
+4. После переключения объекта проверить ФИО/адрес/ЛС в правой части финансовой карточки.
+5. Баланс, начислено, оплачено и кнопка `Оплатить` должны оставаться слева.
+6. Плиток `Показания / Квитанции / Объекты / Расход` на главной быть не должно.
+7. `Приборы учёта` должны показывать только `meters` выбранного объекта.
+8. Если у объекта N > 1 приборов, `Показать все N приборов учёта · текущий объект` разворачивает только этот список; после смены объекта список должен смениться.
+9. VIZAR должен получить dedicated local visual; неизвестная модель — generic meter visual.
+10. Просроченная/скорая поверка должна отображаться по `nextVerificationDate` текущего прибора.
+11. `Информация об объекте` не содержит дублирующий адрес; остаются площадь, проживающие и замаскированный ЛС.
+12. В `Ещё` пункт называется `Приборы учёта`; отдельного пункта `Расход газа` больше нет.
+13. Проверить узкий экран <350dp: карточка баланса корректно перестраивается вертикально и не обрезает ФИО/адрес.
+14. Проверить offline snapshot после выбора другого ЛС: приборы и данные абонента не должны смешиваться между объектами.
+15. Regression: reading/e-receipt/account/payment mutation policy beta01 остаётся без изменений.
 
-## Beta01 mutation smoke-test
-
-Mutation tests выполнять только на допустимых реальных данных и **не повторять запрос вслепую после timeout**.
-
-1. Login, session restore и выбранный ЛС должны работать как в alpha07.
-2. Передача показаний: после серверного acknowledgement приложение обновляет историю. Если refresh не подтвердил новое значение, UI предупреждает не отправлять его повторно.
-3. Имитировать потерю сети во время/сразу после submit: кнопка повторной передачи должна оставаться заблокированной до успешного refresh.
-4. E-receipt toggle: после изменения проверить, что обновлённый backend state совпадает с requested state. Неоднозначный результат блокирует повторный toggle до refresh.
-5. Add account: после формы новый ЛС должен реально появиться в свежем списке; только это считается окончательным подтверждением.
-6. Delete account: после формы удалённый ЛС должен исчезнуть из свежего списка.
-7. Make primary: свежий список должен пометить выбранный ЛС как основной.
-8. При timeout/5xx/unknown response любой account mutation должен заблокировать следующие изменения до refresh списка.
-9. Payment QR и Card: перед mutation выполняется fresh read. После получения URL новая оплата блокируется до возврата/проверки предыдущей попытки.
-10. При timeout/5xx после payment-create POST новая оплата должна быть заблокирована как ambiguous attempt.
-11. «Проверить ещё раз» только обновляет баланс и **не** создаёт второй payment request.
-12. «Закрыть попытку» требует отдельного предупреждения о риске двойной оплаты.
-13. Payment URL: проверить HTTPS flow и `sbp:` intent; HTTP/local/private destinations должны быть отклонены до открытия.
-14. Изменение баланса показывается как изменение данных ЛК, а не как банковский чек.
-15. Expired session во время любого mutation/read переводит приложение в повторную авторизацию; DDoS-Guard не обходится и показывается как compatibility state.
-16. Проверить offline cache, PDF archive, logout wipe, TalkBack и large-font regression из alpha07.
-
-## Beta → RC release gate
+## Beta02 → RC gate
 
 До `0.9.0-rc1` обязательны:
 
-- зелёный Android CI beta01;
-- beta APK установлен минимум на двух Android API generations;
-- реальные reading/e-receipt/account/payment flows проверены на устройстве;
-- ни один mutation не сообщает success без явного acknowledgement и/или post-state verification;
-- ambiguous mutation нельзя случайно повторить одним нажатием;
-- multi-account isolation проверена online/offline;
-- login/session expiry/DDoS-Guard/parser edge cases проверены;
-- receipt archive не оставляет clear PDF в persistent storage;
-- SQLite/Logcat inspection не раскрывает PII/tokens;
-- signed-release workflow проверен с постоянным release keystore перед RC.
+- зелёный Android CI beta02;
+- утверждённая главная проверена на реальном телефоне;
+- multi-account home scope проверен минимум на двух объектах;
+- приборы текущего объекта не смешиваются online/offline;
+- реальные reading/e-receipt/account/payment flows проверены;
+- session restore/expiry и DDoS-Guard edge cases проверены;
+- signed-release workflow проверен с постоянным release keystore.
