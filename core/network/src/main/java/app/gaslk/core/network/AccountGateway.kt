@@ -26,11 +26,11 @@ class AccountGateway(
             put("payToken", JsonPrimitive(token))
             put("updateChiefLK", JsonPrimitive("1"))
         })
-        responseClient.throwIfError(response)
-        return AccountOperationResult(true, responseClient.successMessage(response, "Основной лицевой счёт изменён"))
+        responseClient.requireExplicitSuccess(response)
+        return AccountOperationResult(true, responseClient.successMessage(response, "Запрос на изменение основного лицевого счёта принят"))
     }
 
-    /** Captured form contract. Requires a device smoke-test against the live backend before release. */
+    /** Captured form contract. Final success is verified by reloading the account list. */
     suspend fun attach(request: AccountAttachRequest): AccountOperationResult = withContext(Dispatchers.IO) {
         val context = operationContextStore.accounts()
         val userId = context?.userId ?: throw MissingOperationContextException("User id is unavailable")
@@ -42,10 +42,10 @@ class AccountGateway(
             .add("address", request.address)
             .add("numPU", request.verificationValue)
             .build()
-        postAccountForm(body, "Лицевой счёт добавлен")
+        postAccountForm(body, "Сервер подтвердил добавление лицевого счёта")
     }
 
-    /** Captured form contract. Requires a device smoke-test against the live backend before release. */
+    /** Captured form contract. Final success is verified by reloading the account list. */
     suspend fun delete(accountNumber: String): AccountOperationResult = withContext(Dispatchers.IO) {
         val context = operationContextStore.accounts()
             ?: throw MissingOperationContextException("Account operation context is unavailable")
@@ -55,7 +55,7 @@ class AccountGateway(
             .add("idLKforDelete", deleteTarget)
             .add("deleteAccount", "1")
             .build()
-        postAccountForm(body, "Лицевой счёт удалён")
+        postAccountForm(body, "Сервер подтвердил удаление лицевого счёта")
     }
 
     private fun postAccountForm(body: FormBody, successMessage: String): AccountOperationResult {
@@ -73,14 +73,14 @@ class AccountGateway(
             if (ChallengeDetector.isDdosGuardPage(html)) throw BackendCompatibilityException("DDoS-Guard challenge requires compatibility update")
             if (!response.isSuccessful && response.code !in 300..399) throw BackendHttpException(response.code)
             if (html.contains("USER_PASSWORD", true) && html.contains("AUTH_FORM", true)) throw SessionExpiredException()
-            val lower = html.lowercase()
-            val error = when {
-                "ошиб" in lower -> Regex("(?i)(?:ошибка|ошибки)[:\\s]+([^<]{3,160})").find(html)?.groupValues?.getOrNull(1)
-                "не найден" in lower -> "Лицевой счёт не найден или данные подтверждения не совпали"
-                else -> null
+
+            return when (val summary = AccountFormResponseClassifier.classify(html)) {
+                is AccountFormResponseSummary -> when (summary.ack) {
+                    AccountFormAck.REJECTED -> throw BackendOperationException(summary.message ?: "Операция отклонена сервером")
+                    AccountFormAck.SUCCESS -> AccountOperationResult(true, summary.message ?: successMessage)
+                    AccountFormAck.UNKNOWN -> AccountOperationResult(false, "Запрос отправлен; проверяем состояние лицевых счетов")
+                }
             }
-            if (!error.isNullOrBlank()) throw BackendOperationException(error)
-            return AccountOperationResult(true, successMessage)
         }
     }
 }
