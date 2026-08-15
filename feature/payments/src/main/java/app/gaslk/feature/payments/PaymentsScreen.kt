@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
@@ -33,13 +34,14 @@ fun PaymentsScreen(onSessionEnded: () -> Unit, onBack: () -> Unit = {}, vm: Paym
     val snackbar = remember { SnackbarHostState() }
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    var confirmAbandon by remember { mutableStateOf(false) }
 
     LaunchedEffect(vm) {
         vm.effects.collect { effect ->
             when (effect) {
                 is PaymentsEffect.OpenPayment -> {
                     val uri = Uri.parse(effect.url)
-                    if (uri.scheme.equals("http", true) || uri.scheme.equals("https", true)) {
+                    if (uri.scheme.equals("https", true)) {
                         CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, uri)
                     } else context.startActivity(Intent(Intent.ACTION_VIEW, uri))
                 }
@@ -51,7 +53,9 @@ fun PaymentsScreen(onSessionEnded: () -> Unit, onBack: () -> Unit = {}, vm: Paym
 
     DisposableEffect(lifecycleOwner, state) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME && (state as? PaymentsUiState.Content)?.paymentLaunched == true) vm.onReturnedFromPayment()
+            if (event == Lifecycle.Event.ON_RESUME && (state as? PaymentsUiState.Content)?.paymentLaunched == true) {
+                vm.onReturnedFromPayment()
+            }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
@@ -59,57 +63,119 @@ fun PaymentsScreen(onSessionEnded: () -> Unit, onBack: () -> Unit = {}, vm: Paym
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
-        topBar = { TopAppBar(title = { Text("Оплата") }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Outlined.ArrowBack, "Назад") } }) },
+        topBar = {
+            TopAppBar(
+                title = { Text("Оплата") },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Outlined.ArrowBack, "Назад") } },
+            )
+        },
     ) { padding ->
         when (val s = state) {
             PaymentsUiState.Loading -> Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             is PaymentsUiState.Error -> ErrorPane(s.message, vm::retry, Modifier.padding(padding))
-            is PaymentsUiState.Content -> Column(
-                Modifier.fillMaxSize().padding(padding).padding(18.dp),
+            is PaymentsUiState.Content -> LazyColumn(
+                modifier = Modifier.fillMaxSize().padding(padding),
+                contentPadding = PaddingValues(18.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                SectionCard {
-                    Text("Текущий баланс", style = MaterialTheme.typography.titleMedium)
-                    val amount = s.balance.headline?.rubles ?: 0.0
-                    val label = when (s.balance.headlineKind) {
-                        BalanceKind.DEBT -> "Задолженность"
-                        BalanceKind.OVERPAYMENT -> "Переплата"
-                        else -> "Баланс"
+                item {
+                    SectionCard {
+                        Text("Текущий баланс", style = MaterialTheme.typography.titleMedium)
+                        val amount = s.balance.headline?.rubles ?: 0.0
+                        val label = when (s.balance.headlineKind) {
+                            BalanceKind.DEBT -> "Задолженность"
+                            BalanceKind.OVERPAYMENT -> "Переплата"
+                            else -> "Баланс"
+                        }
+                        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(formatRub(amount), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
+                        s.accountNumber?.let { Text("ЛС ••••••••${it.takeLast(4)}", style = MaterialTheme.typography.bodySmall) }
                     }
-                    Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(formatRub(amount), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
-                    s.accountNumber?.let { Text("ЛС ••••••••${it.takeLast(4)}", style = MaterialTheme.typography.bodySmall) }
                 }
-                SectionCard {
-                    Text("Сумма", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                    OutlinedTextField(
-                        value = s.amount,
-                        onValueChange = vm::updateAmount,
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Сумма оплаты") },
-                        suffix = { Text("₽") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        singleLine = true,
-                        isError = s.validationError != null,
-                        supportingText = s.validationError?.let { text -> { Text(text) } },
-                    )
-                    Text("Способ оплаты", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    PaymentChoice("СБП / QR", "Открыть подтверждение в платёжном сервисе или банковском приложении", Icons.Outlined.QrCode2, s.method == PaymentMethod.QR) { vm.selectMethod(PaymentMethod.QR) }
-                    PaymentChoice("Банковская карта", "Реквизиты карты вводятся только на внешней защищённой платёжной странице", Icons.Outlined.CreditCard, s.method == PaymentMethod.CARD) { vm.selectMethod(PaymentMethod.CARD) }
-                    Button(onClick = vm::createPayment, enabled = !s.creating, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-                        if (s.creating) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                        else { Icon(Icons.Outlined.OpenInNew, null); Spacer(Modifier.width(8.dp)); Text("Перейти к оплате") }
+                item {
+                    SectionCard {
+                        Text("Сумма", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                        OutlinedTextField(
+                            value = s.amount,
+                            onValueChange = vm::updateAmount,
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Сумма оплаты") },
+                            suffix = { Text("₽") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            singleLine = true,
+                            isError = s.validationError != null,
+                            supportingText = s.validationError?.let { text -> { Text(text) } },
+                        )
+                        Text("Способ оплаты", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        PaymentChoice(
+                            "СБП / QR",
+                            "Открыть подтверждение в платёжном сервисе или банковском приложении",
+                            Icons.Outlined.QrCode2,
+                            s.method == PaymentMethod.QR,
+                        ) { vm.selectMethod(PaymentMethod.QR) }
+                        PaymentChoice(
+                            "Банковская карта",
+                            "Реквизиты карты вводятся только на внешней защищённой платёжной странице",
+                            Icons.Outlined.CreditCard,
+                            s.method == PaymentMethod.CARD,
+                        ) { vm.selectMethod(PaymentMethod.CARD) }
+                        Button(
+                            onClick = vm::createPayment,
+                            enabled = !s.creating && !s.verificationInProgress && !s.hasUnresolvedAttempt,
+                            modifier = Modifier.fillMaxWidth().height(52.dp),
+                        ) {
+                            if (s.creating) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                            else {
+                                Icon(Icons.Outlined.OpenInNew, contentDescription = null)
+                                Spacer(Modifier.width(8.dp))
+                                Text(if (s.hasUnresolvedAttempt) "Сначала проверьте прошлую оплату" else "Перейти к оплате")
+                            }
+                        }
+                        PaymentVerificationCard(
+                            status = s.verificationStatus,
+                            verificationInProgress = s.verificationInProgress,
+                            verifyAgain = vm::verifyAgain,
+                            abandon = { confirmAbandon = true },
+                        )
+                        Text(
+                            "Приложение не получает и не хранит реквизиты банковской карты. После возврата баланс перепроверяется на сервере. Изменение баланса не заменяет банковский чек.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
-                    PaymentVerificationCard(s.verificationStatus, vm::verifyAgain)
-                    Text("Приложение не получает и не хранит реквизиты банковской карты. После возврата баланс перепроверяется на сервере.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
     }
+
+    if (confirmAbandon) {
+        AlertDialog(
+            onDismissRequest = { confirmAbandon = false },
+            icon = { Icon(Icons.Outlined.WarningAmber, contentDescription = null) },
+            title = { Text("Закрыть проверку прошлой оплаты?") },
+            text = {
+                Text(
+                    "Делайте это только если вы самостоятельно убедились, что предыдущий платёж не будет завершён. Иначе создание нового платежа может привести к повторной оплате.",
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    confirmAbandon = false
+                    vm.abandonUnresolvedAttempt()
+                }) { Text("Закрыть проверку") }
+            },
+            dismissButton = { TextButton(onClick = { confirmAbandon = false }) { Text("Отмена") } },
+        )
+    }
 }
 
 @Composable
-private fun PaymentVerificationCard(status: PaymentVerificationStatus, verifyAgain: () -> Unit) {
+private fun PaymentVerificationCard(
+    status: PaymentVerificationStatus,
+    verificationInProgress: Boolean,
+    verifyAgain: () -> Unit,
+    abandon: () -> Unit,
+) {
     if (status == PaymentVerificationStatus.NONE) return
     val title: String
     val text: String
@@ -117,22 +183,22 @@ private fun PaymentVerificationCard(status: PaymentVerificationStatus, verifyAga
     when (status) {
         PaymentVerificationStatus.AWAITING_RETURN -> {
             title = "Ожидаем возврат"
-            text = "После завершения внешнего платежа приложение автоматически перепроверит баланс."
+            text = "После завершения внешнего платежа приложение автоматически перепроверит баланс. Новая оплата пока заблокирована."
             icon = Icons.Outlined.Schedule
         }
         PaymentVerificationStatus.BALANCE_CHANGED -> {
             title = "Баланс обновился"
-            text = "Сервер уже вернул изменённый баланс. Это подтверждает обновление данных личного кабинета, но не является банковской квитанцией."
+            text = "Сервер вернул изменённый баланс. Это подтверждает обновление данных личного кабинета, но не является банковской квитанцией."
             icon = Icons.Outlined.Verified
         }
         PaymentVerificationStatus.NOT_CONFIRMED -> {
             title = "Платёж пока не подтверждён балансом"
-            text = "Платёжный сервис вернул вас в приложение, но сервер личного кабинета ещё не показал изменение баланса."
+            text = "Платёжный сервис вернул вас в приложение, но личный кабинет ещё не показал изменение баланса. Новая оплата заблокирована от случайного дубля."
             icon = Icons.Outlined.HourglassTop
         }
         PaymentVerificationStatus.CHECK_FAILED -> {
             title = "Не удалось проверить"
-            text = "Статус платежа неизвестен. Не повторяйте оплату автоматически — сначала обновите баланс."
+            text = "Статус предыдущей оплаты неизвестен. Новая оплата заблокирована, пока вы не проверите баланс или явно не закроете эту попытку."
             icon = Icons.Outlined.ErrorOutline
         }
         PaymentVerificationStatus.NONE -> return
@@ -140,25 +206,51 @@ private fun PaymentVerificationCard(status: PaymentVerificationStatus, verifyAga
     Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.secondaryContainer) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(icon, null)
+                Icon(icon, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
                 Text(title, fontWeight = FontWeight.SemiBold)
             }
             Text(text, style = MaterialTheme.typography.bodySmall)
-            if (status == PaymentVerificationStatus.NOT_CONFIRMED || status == PaymentVerificationStatus.CHECK_FAILED) {
-                TextButton(onClick = verifyAgain) { Icon(Icons.Outlined.Refresh, null); Spacer(Modifier.width(6.dp)); Text("Проверить ещё раз") }
+            if (verificationInProgress) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Проверяем баланс…", style = MaterialTheme.typography.bodySmall)
+                }
+            } else if (status == PaymentVerificationStatus.NOT_CONFIRMED || status == PaymentVerificationStatus.CHECK_FAILED) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = verifyAgain) {
+                        Icon(Icons.Outlined.Refresh, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Проверить ещё раз")
+                    }
+                    TextButton(onClick = abandon) { Text("Закрыть попытку") }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun PaymentChoice(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector, selected: Boolean, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = MaterialTheme.shapes.large, color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer) {
+private fun PaymentChoice(
+    title: String,
+    subtitle: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.large,
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+    ) {
         Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) { Text(title, fontWeight = FontWeight.SemiBold); Text(subtitle, style = MaterialTheme.typography.bodySmall) }
+            Column(Modifier.weight(1f)) {
+                Text(title, fontWeight = FontWeight.SemiBold)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall)
+            }
             RadioButton(selected = selected, onClick = onClick)
         }
     }
@@ -167,7 +259,7 @@ private fun PaymentChoice(title: String, subtitle: String, icon: androidx.compos
 @Composable
 private fun ErrorPane(message: String, retry: () -> Unit, modifier: Modifier = Modifier) = Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
     Column(Modifier.padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Icon(Icons.Outlined.CloudOff, null, Modifier.size(44.dp), tint = MaterialTheme.colorScheme.primary)
+        Icon(Icons.Outlined.CloudOff, contentDescription = null, modifier = Modifier.size(44.dp), tint = MaterialTheme.colorScheme.primary)
         Text(message)
         Button(onClick = retry) { Text("Повторить") }
     }
