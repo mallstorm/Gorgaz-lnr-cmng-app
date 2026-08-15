@@ -29,9 +29,9 @@ class ReminderSettingsStore(context: Context) {
         prefs.edit().putString(submittedKey(fingerprint(accountKey)), YearMonth.now().toString()).apply()
     }
 
-    fun submittedCurrentThisMonth(): Boolean {
+    fun submittedCurrentThisMonth(month: YearMonth = YearMonth.now()): Boolean {
         val fp = currentAccountFingerprint()
-        return prefs.getString(submittedKey(fp), null) == YearMonth.now().toString()
+        return prefs.getString(submittedKey(fp), null) == month.toString()
     }
 
     /** Stores only a one-way fingerprint, never a raw account number. */
@@ -39,18 +39,25 @@ class ReminderSettingsStore(context: Context) {
         prefs.edit().putString(KEY_CURRENT_ACCOUNT_FP, fingerprint(accountKey)).apply()
     }
 
-    /** Notification de-duplication is account-scoped to avoid suppressing another linked object. */
-    fun lastNotificationStampCurrent(): String? =
-        prefs.getString(notificationKey(currentAccountFingerprint()), null)
+    fun reminderSentCurrent(kind: ReminderKind, month: YearMonth = YearMonth.now()): Boolean {
+        if (kind == ReminderKind.NONE) return false
+        return prefs.getString(reminderKey(currentAccountFingerprint(), kind), null) == month.toString()
+    }
 
-    fun setLastNotificationStampCurrent(value: String) =
-        prefs.edit().putString(notificationKey(currentAccountFingerprint()), value).apply()
+    /** De-duplication is per linked account and per reminder kind. */
+    fun markReminderSentCurrent(kind: ReminderKind, month: YearMonth = YearMonth.now()) {
+        if (kind == ReminderKind.NONE) return
+        prefs.edit()
+            .putString(reminderKey(currentAccountFingerprint(), kind), month.toString())
+            .apply()
+    }
 
     private fun currentAccountFingerprint(): String =
         prefs.getString(KEY_CURRENT_ACCOUNT_FP, null)?.takeIf { it.isNotBlank() } ?: DEFAULT_FP
 
     private fun submittedKey(fingerprint: String): String = "submitted_$fingerprint"
-    private fun notificationKey(fingerprint: String): String = "last_notification_$fingerprint"
+    private fun reminderKey(fingerprint: String, kind: ReminderKind): String =
+        "reminder_${kind.name.lowercase()}_$fingerprint"
 
     private fun fingerprint(value: String?): String {
         if (value.isNullOrBlank()) return DEFAULT_FP
