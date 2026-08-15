@@ -15,7 +15,6 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
-import java.io.IOException
 import javax.inject.Inject
 
 sealed interface ReadingsUiState {
@@ -151,14 +150,14 @@ class ReadingsViewModel @Inject constructor(
         null -> null
     }
 
-    private fun mapError(e: Throwable): String = when (e) {
-        is MissingOperationContextException -> "Сервис не предоставил данные, необходимые для передачи показаний. Обновите экран и попробуйте снова."
-        is BackendOperationException -> e.message ?: "Сервер отклонил передачу показаний."
-        is BackendCompatibilityException -> "Формат сервиса изменился. Требуется обновление приложения."
-        is BackendHttpException -> "Сервис временно недоступен (код ${e.status})."
-        is IOException -> "Нет подключения к сервису."
-        else -> "Не удалось передать показания."
-    }
+    private fun mapError(error: Throwable): String = UserFacingErrorMapper.message(
+        error = error,
+        fallback = "Не удалось передать показания.",
+        networkFallback = "Нет подключения к сервису. Подключитесь к интернету и повторите попытку.",
+        operationRejectedFallback = "Сервис не подтвердил передачу показаний. Проверьте историю перед повторной отправкой.",
+        compatibilityFallback = "Формат передачи показаний изменился. Требуется обновление приложения.",
+        missingContextFallback = "Сервис не предоставил параметры передачи показаний. Обновите экран и попробуйте снова.",
+    )
 
     private fun ReadingsUiState.Content.selectedMeter(): GasMeter? = dashboard.meters.firstOrNull { it.operationKey == selectedMeterKey }
     private fun format(value: Double): String = if (value % 1.0 == 0.0) value.toLong().toString() else value.toString().replace('.', ',')
