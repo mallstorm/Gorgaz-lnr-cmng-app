@@ -31,4 +31,6 @@ dependencies {
     implementation("com.google.dagger:hilt-android:2.60.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     ksp("com.google.dagger:hilt-compiler:2.60.1")
+
+    testImplementation("junit:junit:4.13.2")
 }
