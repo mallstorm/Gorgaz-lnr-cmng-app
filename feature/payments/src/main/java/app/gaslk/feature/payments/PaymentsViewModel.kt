@@ -11,7 +11,6 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
-import java.io.IOException
 import javax.inject.Inject
 
 enum class PaymentVerificationStatus { NONE, AWAITING_RETURN, BALANCE_CHANGED, NOT_CONFIRMED, CHECK_FAILED }
@@ -53,19 +52,19 @@ class PaymentsViewModel @Inject constructor(
     fun retry() = load()
 
     fun updateAmount(value: String) {
-        val s = _state.value as? PaymentsUiState.Content ?: return
+        val state = _state.value as? PaymentsUiState.Content ?: return
         val filtered = value.filter { it.isDigit() || it == ',' || it == '.' }.take(12)
-        _state.value = s.copy(amount = filtered, validationError = null, verificationStatus = PaymentVerificationStatus.NONE)
+        _state.value = state.copy(amount = filtered, validationError = null, verificationStatus = PaymentVerificationStatus.NONE)
     }
 
     fun selectMethod(method: PaymentMethod) {
-        val s = _state.value as? PaymentsUiState.Content ?: return
-        _state.value = s.copy(method = method)
+        val state = _state.value as? PaymentsUiState.Content ?: return
+        _state.value = state.copy(method = method)
     }
 
     fun createPayment() {
-        val s = _state.value as? PaymentsUiState.Content ?: return
-        val amount = s.amount.replace(',', '.').toDoubleOrNull()
+        val state = _state.value as? PaymentsUiState.Content ?: return
+        val amount = state.amount.replace(',', '.').toDoubleOrNull()
         val error = when {
             amount == null -> "Введите сумму оплаты"
             amount <= 0.0 -> "Сумма должна быть больше нуля"
@@ -73,17 +72,16 @@ class PaymentsViewModel @Inject constructor(
             else -> null
         }
         if (error != null) {
-            _state.value = s.copy(validationError = error)
+            _state.value = state.copy(validationError = error)
             return
         }
-        _state.value = s.copy(creating = true, validationError = null, verificationStatus = PaymentVerificationStatus.NONE)
+        _state.value = state.copy(creating = true, validationError = null, verificationStatus = PaymentVerificationStatus.NONE)
         viewModelScope.launch {
             try {
-                // Force a live profile refresh immediately before payment so runtime tokens cannot come from stale context.
                 val fresh = repository.refreshNetwork().snapshot
                 val baseline = fresh.balance.headline?.rubles
-                val link = paymentGateway.createPayment(PaymentRequest(amount!!, s.method))
-                _state.value = s.copy(
+                val link = paymentGateway.createPayment(PaymentRequest(amount!!, state.method))
+                _state.value = state.copy(
                     balance = fresh.balance,
                     accountNumber = fresh.profile.accountNumber,
                     creating = false,
@@ -98,23 +96,23 @@ class PaymentsViewModel @Inject constructor(
                     authGateway.clearLocalSession()
                     _effects.send(PaymentsEffect.SessionExpired)
                 } else {
-                    _state.value = s.copy(creating = false)
-                    _effects.send(PaymentsEffect.Message(mapError(e)))
+                    _state.value = state.copy(creating = false)
+                    _effects.send(PaymentsEffect.Message(mapPaymentError(e)))
                 }
             }
         }
     }
 
     fun onReturnedFromPayment() {
-        val s = _state.value as? PaymentsUiState.Content ?: return
-        if (!s.paymentLaunched) return
+        val state = _state.value as? PaymentsUiState.Content ?: return
+        if (!state.paymentLaunched) return
         viewModelScope.launch {
             try {
                 val data = repository.refreshNetwork().snapshot
-                val baseline = s.baselineBalance
+                val baseline = state.baselineBalance
                 val current = data.balance.headline?.rubles
                 val changed = baseline != null && current != null && kotlin.math.abs(current - baseline) >= 0.01
-                _state.value = s.copy(
+                _state.value = state.copy(
                     balance = data.balance,
                     accountNumber = data.profile.accountNumber,
                     paymentLaunched = false,
@@ -132,7 +130,7 @@ class PaymentsViewModel @Inject constructor(
                     authGateway.clearLocalSession()
                     _effects.send(PaymentsEffect.SessionExpired)
                 } else {
-                    _state.value = s.copy(paymentLaunched = false, verificationStatus = PaymentVerificationStatus.CHECK_FAILED)
+                    _state.value = state.copy(paymentLaunched = false, verificationStatus = PaymentVerificationStatus.CHECK_FAILED)
                     _effects.send(PaymentsEffect.Message("Не удалось перепроверить баланс. Это не означает, что платёж не выполнен; обновите данные позже."))
                 }
             }
@@ -140,8 +138,8 @@ class PaymentsViewModel @Inject constructor(
     }
 
     fun verifyAgain() {
-        val s = _state.value as? PaymentsUiState.Content ?: return
-        _state.value = s.copy(paymentLaunched = true)
+        val state = _state.value as? PaymentsUiState.Content ?: return
+        _state.value = state.copy(paymentLaunched = true)
         onReturnedFromPayment()
     }
 
@@ -158,16 +156,18 @@ class PaymentsViewModel @Inject constructor(
             if (e is SessionExpiredException) {
                 authGateway.clearLocalSession()
                 _effects.send(PaymentsEffect.SessionExpired)
-            } else _state.value = PaymentsUiState.Error(mapError(e))
+            } else {
+                _state.value = PaymentsUiState.Error(mapPaymentError(e))
+            }
         }
     }
 
-    private fun mapError(e: Throwable): String = when (e) {
-        is MissingOperationContextException -> "Сервис не предоставил параметры создания платежа. Обновите данные и попробуйте снова."
-        is BackendOperationException -> e.message ?: "Сервис отклонил создание платежа."
-        is BackendCompatibilityException -> "Платёжный протокол сервиса изменился. Требуется обновление приложения."
-        is BackendHttpException -> "Платёжный сервис временно недоступен (код ${e.status})."
-        is IOException -> "Нет подключения к сервису."
-        else -> "Не удалось создать платёж."
-    }
+    private fun mapPaymentError(error: Throwable): String = UserFacingErrorMapper.message(
+        error = error,
+        fallback = "Не удалось создать платёж.",
+        networkFallback = "Нет подключения к сервису. Платёж не был создан.",
+        operationRejectedFallback = "Платёжный сервис не подтвердил создание платежа. Повторите попытку позже.",
+        compatibilityFallback = "Платёжный протокол сервиса изменился. Требуется обновление приложения.",
+        missingContextFallback = "Сервис не предоставил параметры создания платежа. Обновите данные и попробуйте снова.",
+    )
 }
