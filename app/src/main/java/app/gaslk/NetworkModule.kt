@@ -35,6 +35,7 @@ object NetworkModule {
     @Provides @Singleton fun cookieJar(store: EncryptedStringStore, json: Json) = PersistentCookieJar(store, json)
     @Provides @Singleton fun sessionContext() = SessionContext()
     @Provides @Singleton fun operationContextStore() = OperationContextStore()
+    @Provides @Singleton fun accountSelectionContext() = AccountSelectionContext()
     @Provides @Singleton fun profileParser() = ProfilePageParser()
 
     @Provides @Singleton fun database(@ApplicationContext context: Context): GasLkDatabase =
@@ -78,7 +79,12 @@ object NetworkModule {
         operationContextStore: OperationContextStore,
     ) = ProfileGateway(client, parser, sessionContext, operationContextStore)
 
-    @Provides @Singleton fun dashboardRepository(gateway: ProfileGateway, cache: DashboardCacheStore) = DashboardRepository(gateway, cache)
+    @Provides @Singleton fun dashboardRepository(
+        gateway: ProfileGateway,
+        cache: DashboardCacheStore,
+        accountSelection: AccountSelectionContext,
+    ) = DashboardRepository(gateway, cache, accountSelection)
+
     @Provides @Singleton fun readingGateway(client: ResponsePhpClient, store: OperationContextStore) = ReadingGateway(client, store)
     @Provides @Singleton fun paymentGateway(client: ResponsePhpClient, store: OperationContextStore) = PaymentGateway(client, store)
     @Provides @Singleton fun receiptGateway(client: OkHttpClient) = ReceiptGateway(client)
@@ -91,5 +97,6 @@ object NetworkModule {
         biometric: BiometricSettingsStore,
         dashboardCache: DashboardCacheStore,
         privateFiles: PrivateFilesCleaner,
-    ) = SessionCoordinator(cookieJar, auth, profile, biometric, dashboardCache, privateFiles)
+        accountSelection: AccountSelectionContext,
+    ) = SessionCoordinator(cookieJar, auth, profile, biometric, dashboardCache, privateFiles, accountSelection)
 }
