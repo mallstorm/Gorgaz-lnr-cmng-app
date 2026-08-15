@@ -5,12 +5,15 @@ import androidx.lifecycle.viewModelScope
 import app.gaslk.core.data.DashboardRepository
 import app.gaslk.core.data.DashboardSource
 import app.gaslk.core.model.DashboardSnapshot
-import app.gaslk.core.network.*
+import app.gaslk.core.network.AuthGateway
+import app.gaslk.core.network.SessionExpiredException
+import app.gaslk.core.network.UserFacingErrorMapper
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
-import java.io.IOException
 import javax.inject.Inject
 
 sealed interface ProfileUiState {
@@ -18,6 +21,7 @@ sealed interface ProfileUiState {
     data class Content(val snapshot: DashboardSnapshot, val offline: Boolean) : ProfileUiState
     data class Error(val message: String) : ProfileUiState
 }
+
 sealed interface ProfileEffect { data object SessionExpired : ProfileEffect }
 
 @HiltViewModel
@@ -29,22 +33,30 @@ class ProfileViewModel @Inject constructor(
     val state = _state.asStateFlow()
     private val _effects = Channel<ProfileEffect>(Channel.BUFFERED)
     val effects = _effects.receiveAsFlow()
+
     init { load() }
-    fun retry() = load(true)
+    fun retry() = load(force = true)
+
     private fun load(force: Boolean = false) = viewModelScope.launch {
         _state.value = ProfileUiState.Loading
         try {
             val result = if (force) repository.refreshNetwork() else repository.load()
             _state.value = ProfileUiState.Content(result.snapshot, result.source is DashboardSource.Cache)
-        } catch (t: Throwable) {
-            if (t is kotlinx.coroutines.CancellationException) throw t
-            if (t is SessionExpiredException) { authGateway.clearLocalSession(); _effects.send(ProfileEffect.SessionExpired) }
-            else _state.value = ProfileUiState.Error(when (t) {
-                is IOException -> "Нет подключения к сервису и нет сохранённых данных профиля."
-                is BackendCompatibilityException -> "Формат профиля на сервере изменился. Требуется обновление приложения."
-                is BackendHttpException -> "Сервис временно недоступен (код ${t.status})."
-                else -> "Не удалось загрузить профиль."
-            })
+        } catch (error: Throwable) {
+            if (error is kotlinx.coroutines.CancellationException) throw error
+            if (error is SessionExpiredException) {
+                authGateway.clearLocalSession()
+                _effects.send(ProfileEffect.SessionExpired)
+            } else {
+                _state.value = ProfileUiState.Error(
+                    UserFacingErrorMapper.message(
+                        error = error,
+                        fallback = "Не удалось загрузить профиль.",
+                        networkFallback = "Нет подключения к сервису и нет сохранённых данных профиля.",
+                        compatibilityFallback = "Формат профиля на сервере изменился. Требуется обновление приложения.",
+                    ),
+                )
+            }
         }
     }
 }
