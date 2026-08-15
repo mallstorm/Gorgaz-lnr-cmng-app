@@ -23,13 +23,18 @@ object MeterPresentationResolver {
         val equipmentMeters = equipment
             .filter(::looksLikeMeter)
             .mapIndexed { index, item ->
+                val displayName = displayName(item)
                 val latest = readings
-                    .filter { it.meterName.equals(item.name, ignoreCase = true) }
+                    .filter {
+                        it.meterName.equals(displayName, ignoreCase = true) ||
+                            it.meterName.equals(item.name, ignoreCase = true) ||
+                            it.meterName.equals(item.type.orEmpty(), ignoreCase = true)
+                    }
                     .maxByOrNull { it.date ?: java.time.LocalDate.MIN }
 
                 GasMeter(
                     operationKey = "display-equipment-$index",
-                    name = item.name.ifBlank { "Счётчик газа" },
+                    name = displayName,
                     serialNumber = extractSerial(item.name, item.type),
                     nextVerificationDate = item.verificationDate,
                     lastReading = latest?.value,
@@ -63,7 +68,27 @@ object MeterPresentationResolver {
             "газомер",
             "meter",
             "vizar",
+            "визар",
         ).any(text::contains)
+    }
+
+    private fun displayName(item: GasEquipment): String {
+        val name = item.name.trim()
+        val type = item.type.orEmpty().trim()
+        val genericName = name.contains("счётчик", true) ||
+            name.contains("счетчик", true) ||
+            name.equals("прибор учета", true) ||
+            name.equals("прибор учёта", true)
+        val typeLooksLikeModel = type.isNotBlank() &&
+            !type.contains("счётчик", true) &&
+            !type.contains("счетчик", true) &&
+            type.length <= 48
+        return when {
+            genericName && typeLooksLikeModel -> type
+            name.isNotBlank() -> name
+            type.isNotBlank() -> type
+            else -> "Счётчик газа"
+        }
     }
 
     private fun extractSerial(name: String, type: String?): String? {
