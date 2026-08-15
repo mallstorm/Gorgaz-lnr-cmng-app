@@ -28,6 +28,7 @@ class SessionCoordinator(
     private val biometricSettings: BiometricSettingsStore,
     private val dashboardCache: DashboardCacheStore,
     private val privateFiles: PrivateFilesCleaner,
+    private val accountSelection: AccountSelectionContext,
 ) {
     private val _state = MutableStateFlow<AppSessionState>(AppSessionState.Booting)
     val state = _state.asStateFlow()
@@ -35,6 +36,7 @@ class SessionCoordinator(
 
     suspend fun bootstrap() {
         if (!cookieJar.hasCookiesFor()) {
+            accountSelection.clear()
             _state.value = AppSessionState.Guest
             return
         }
@@ -48,6 +50,7 @@ class SessionCoordinator(
     suspend fun onBiometricUnlocked() {
         backgroundedAtMillis = null
         if (!cookieJar.hasCookiesFor()) {
+            accountSelection.clear()
             _state.value = AppSessionState.Guest
             return
         }
@@ -56,6 +59,8 @@ class SessionCoordinator(
 
     fun onAuthenticated() {
         backgroundedAtMillis = null
+        // A fresh login must not inherit a selector from a previous account in the same process.
+        accountSelection.clear()
         _state.value = AppSessionState.Authenticated
     }
 
@@ -101,8 +106,13 @@ class SessionCoordinator(
                     "Формат личного кабинета изменился или сервис запросил дополнительную проверку.",
                 )
                 is IOException -> _state.value = AppSessionState.AuthenticatedOffline
-                is BackendHttpException -> if (t.status >= 500) _state.value = AppSessionState.AuthenticatedOffline
-                    else _state.value = AppSessionState.CompatibilityError("Сервис вернул код ${t.status} при проверке сессии.")
+                is BackendHttpException -> if (t.status >= 500) {
+                    _state.value = AppSessionState.AuthenticatedOffline
+                } else {
+                    _state.value = AppSessionState.CompatibilityError(
+                        "Сервис не смог подтвердить сохранённую сессию.",
+                    )
+                }
                 else -> _state.value = AppSessionState.AuthenticatedOffline
             }
         }
@@ -112,6 +122,7 @@ class SessionCoordinator(
 
     suspend fun onLoggedOut() {
         backgroundedAtMillis = null
+        accountSelection.clear()
         authGateway.clearLocalSession()
         clearPrivateData()
         _state.value = AppSessionState.Guest
@@ -119,6 +130,7 @@ class SessionCoordinator(
 
     private suspend fun expire() {
         backgroundedAtMillis = null
+        accountSelection.clear()
         authGateway.clearLocalSession()
         clearPrivateData()
         _state.value = AppSessionState.Expired
