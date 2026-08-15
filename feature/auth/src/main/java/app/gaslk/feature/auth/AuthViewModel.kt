@@ -2,12 +2,15 @@ package app.gaslk.feature.auth
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import app.gaslk.core.network.*
+import app.gaslk.core.network.AuthGateway
+import app.gaslk.core.network.UserFacingErrorMapper
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.io.IOException
 import javax.inject.Inject
 
 enum class AuthMode { LOGIN, REGISTER, RECOVER }
@@ -42,11 +45,11 @@ class AuthViewModel @Inject constructor(private val gateway: AuthGateway) : View
         if (mode == AuthMode.REGISTER) refreshCaptcha()
     }
 
-    fun setLogin(v: String) = _state.update { it.copy(login = v, error = null, info = null) }
-    fun setPassword(v: String) = _state.update { it.copy(password = v, error = null) }
-    fun setPasswordRetype(v: String) = _state.update { it.copy(passwordRetype = v, error = null) }
-    fun setCaptchaWord(v: String) = _state.update { it.copy(captchaWord = v.take(16), error = null) }
-    fun setConsent(v: Boolean) = _state.update { it.copy(consent = v, error = null) }
+    fun setLogin(value: String) = _state.update { it.copy(login = value, error = null, info = null) }
+    fun setPassword(value: String) = _state.update { it.copy(password = value, error = null) }
+    fun setPasswordRetype(value: String) = _state.update { it.copy(passwordRetype = value, error = null) }
+    fun setCaptchaWord(value: String) = _state.update { it.copy(captchaWord = value.take(16), error = null) }
+    fun setConsent(value: Boolean) = _state.update { it.copy(consent = value, error = null) }
     fun togglePassword() = _state.update { it.copy(passwordVisible = !it.passwordVisible) }
 
     fun refreshCaptcha() {
@@ -57,9 +60,9 @@ class AuthViewModel @Inject constructor(private val gateway: AuthGateway) : View
             try {
                 val challenge = gateway.loadRegistrationCaptcha()
                 _state.update { it.copy(captchaLoading = false, captchaCode = challenge.code, captchaBytes = challenge.imageBytes, captchaWord = "") }
-            } catch (e: Throwable) {
-                if (e is kotlinx.coroutines.CancellationException) throw e
-                _state.update { it.copy(captchaLoading = false, error = mapError(e)) }
+            } catch (error: Throwable) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                _state.update { it.copy(captchaLoading = false, error = mapError(error)) }
             }
         }
     }
@@ -71,45 +74,52 @@ class AuthViewModel @Inject constructor(private val gateway: AuthGateway) : View
     }
 
     private fun submitLogin() {
-        val s = _state.value
-        if (s.submitting) return
-        if (s.login.isBlank() || s.password.isBlank()) {
+        val state = _state.value
+        if (state.submitting) return
+        if (state.login.isBlank() || state.password.isBlank()) {
             _state.update { it.copy(error = "Введите логин и пароль") }
             return
         }
         viewModelScope.launch {
             _state.update { it.copy(submitting = true, error = null, info = null) }
             try {
-                gateway.login(s.login, s.password)
+                gateway.login(state.login, state.password)
                 _state.update { it.copy(password = "", submitting = false) }
                 _effects.send(AuthEffect.Authenticated)
-            } catch (e: Throwable) {
-                if (e is kotlinx.coroutines.CancellationException) throw e
-                _state.update { it.copy(submitting = false, error = mapError(e)) }
+            } catch (error: Throwable) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                _state.update { it.copy(submitting = false, error = mapError(error)) }
             }
         }
     }
 
     private fun submitRegistration() {
-        val s = _state.value
-        val error = when {
-            s.login.isBlank() -> "Укажите e-mail"
-            !s.login.contains('@') -> "Проверьте e-mail"
-            s.password.length < 6 -> "Пароль должен содержать не менее 6 символов"
-            s.password != s.passwordRetype -> "Пароли не совпадают"
-            s.captchaCode.isNullOrBlank() || s.captchaBytes == null -> "Обновите CAPTCHA"
-            s.captchaWord.isBlank() -> "Введите код с картинки"
-            !s.consent -> "Для регистрации необходимо согласие на обработку персональных данных"
+        val state = _state.value
+        val validation = when {
+            state.login.isBlank() -> "Укажите e-mail"
+            !state.login.contains('@') -> "Проверьте e-mail"
+            state.password.length < 6 -> "Пароль должен содержать не менее 6 символов"
+            state.password != state.passwordRetype -> "Пароли не совпадают"
+            state.captchaCode.isNullOrBlank() || state.captchaBytes == null -> "Обновите CAPTCHA"
+            state.captchaWord.isBlank() -> "Введите код с картинки"
+            !state.consent -> "Для регистрации необходимо согласие на обработку персональных данных"
             else -> null
         }
-        if (error != null) {
-            _state.update { it.copy(error = error) }
+        if (validation != null) {
+            _state.update { it.copy(error = validation) }
             return
         }
         viewModelScope.launch {
             _state.update { it.copy(submitting = true, error = null, info = null) }
             try {
-                val result = gateway.register(s.login, s.password, s.passwordRetype, s.captchaCode!!, s.captchaWord, s.consent)
+                val result = gateway.register(
+                    state.login,
+                    state.password,
+                    state.passwordRetype,
+                    state.captchaCode!!,
+                    state.captchaWord,
+                    state.consent,
+                )
                 _state.update {
                     it.copy(
                         mode = AuthMode.LOGIN,
@@ -120,38 +130,38 @@ class AuthViewModel @Inject constructor(private val gateway: AuthGateway) : View
                         info = result.message,
                     )
                 }
-            } catch (e: Throwable) {
-                if (e is kotlinx.coroutines.CancellationException) throw e
-                _state.update { it.copy(submitting = false, error = mapError(e)) }
+            } catch (error: Throwable) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                _state.update { it.copy(submitting = false, error = mapError(error)) }
                 refreshCaptcha()
             }
         }
     }
 
     private fun submitRecovery() {
-        val s = _state.value
-        if (s.login.isBlank() || !s.login.contains('@')) {
+        val state = _state.value
+        if (state.login.isBlank() || !state.login.contains('@')) {
             _state.update { it.copy(error = "Укажите e-mail аккаунта") }
             return
         }
         viewModelScope.launch {
             _state.update { it.copy(submitting = true, error = null, info = null) }
             try {
-                val result = gateway.recoverPassword(s.login)
+                val result = gateway.recoverPassword(state.login)
                 _state.update { it.copy(submitting = false, mode = AuthMode.LOGIN, info = result.message) }
-            } catch (e: Throwable) {
-                if (e is kotlinx.coroutines.CancellationException) throw e
-                _state.update { it.copy(submitting = false, error = mapError(e)) }
+            } catch (error: Throwable) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                _state.update { it.copy(submitting = false, error = mapError(error)) }
             }
         }
     }
 
-    private fun mapError(e: Throwable): String = when (e) {
-        is AuthenticationRejectedException -> e.message ?: "Неверный логин или пароль"
-        is BackendOperationException -> e.message ?: "Сервис отклонил операцию"
-        is BackendCompatibilityException -> "Сервис запросил дополнительную проверку или изменил формат. Нужна совместимость новой версии."
-        is BackendHttpException -> "Сервис временно недоступен (код ${e.status})."
-        is IOException -> "Нет соединения с сервисом. Проверьте интернет."
-        else -> "Не удалось выполнить операцию."
-    }
+    private fun mapError(error: Throwable): String = UserFacingErrorMapper.message(
+        error = error,
+        fallback = "Не удалось выполнить операцию авторизации.",
+        networkFallback = "Нет соединения с сервисом. Проверьте интернет и повторите попытку.",
+        operationRejectedFallback = "Сервис не подтвердил операцию. Проверьте введённые данные и повторите попытку.",
+        compatibilityFallback = "Сервис запросил дополнительную проверку или изменил формат. Требуется обновление приложения.",
+        authenticationFallback = "Не удалось выполнить вход. Проверьте логин и пароль.",
+    )
 }
