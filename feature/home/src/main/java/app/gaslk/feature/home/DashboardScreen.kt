@@ -2,7 +2,10 @@ package app.gaslk.feature.home
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -12,9 +15,15 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -31,15 +40,15 @@ import java.util.Locale
 fun DashboardScreen(
     onSessionEnded: () -> Unit,
     onLoggedOut: () -> Unit = onSessionEnded,
-    onOpenReadings: () -> Unit = {},
     onOpenReceipts: () -> Unit = {},
     onOpenPayments: () -> Unit = {},
     onOpenAccounts: () -> Unit = {},
-    onOpenAnalytics: () -> Unit = {},
+    onOpenEquipment: () -> Unit = {},
     vm: HomeViewModel = hiltViewModel(),
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     var accountMenu by remember { mutableStateOf(false) }
+
     LaunchedEffect(vm) {
         vm.effects.collect { effect ->
             when (effect) {
@@ -53,7 +62,7 @@ fun DashboardScreen(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text("Газ · Личный кабинет", fontWeight = FontWeight.SemiBold) },
+                title = { Text("ЧМНГ · Кабинет абонента", fontWeight = FontWeight.SemiBold) },
                 actions = {
                     IconButton(onClick = vm::refresh) { Icon(Icons.Outlined.Refresh, "Обновить") }
                     IconButton(onClick = vm::logout) { Icon(Icons.Outlined.Logout, "Выйти") }
@@ -62,8 +71,13 @@ fun DashboardScreen(
         },
     ) { padding ->
         when (val current = state) {
-            HomeUiState.Loading -> Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            HomeUiState.Loading -> Box(
+                Modifier.fillMaxSize().padding(padding),
+                contentAlignment = Alignment.Center,
+            ) { CircularProgressIndicator() }
+
             is HomeUiState.Error -> ErrorPane(current.message, vm::refresh, Modifier.padding(padding))
+
             is HomeUiState.Content -> BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
                 val wide = maxWidth >= 760.dp
                 LazyColumn(
@@ -75,29 +89,29 @@ fun DashboardScreen(
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     if (current.offline) item { OfflineBanner(current.data.fetchedAtEpochMillis) }
+
                     item {
                         AccountSelector(
-                            current.data,
-                            accountMenu,
-                            { accountMenu = it },
-                            { selector ->
+                            data = current.data,
+                            expanded = accountMenu,
+                            setExpanded = { accountMenu = it },
+                            select = { selector ->
                                 accountMenu = false
                                 vm.selectAccount(selector)
                             },
-                            onOpenAccounts,
+                            manage = onOpenAccounts,
                         )
                     }
-                    item { BalanceHero(current.data.balance, onOpenPayments) }
-                    item { QuickActions(onOpenReadings, onOpenReceipts, onOpenAccounts, onOpenAnalytics, wide) }
-                    current.data.meters.firstOrNull()?.let { meter ->
-                        item { MeterCard(meter, current.data.readings.firstOrNull(), onOpenReadings) }
-                    }
-                    val insights = ConsumptionInsightsCalculator.calculate(current.data.readings.sortedByDescending { it.date })
-                    if (insights != null) item { ConsumptionPreview(insights, onOpenAnalytics) }
-                    if (current.data.receipts.isNotEmpty()) item { ReceiptCard(current.data.receipts.first(), onOpenReceipts) }
-                    if (current.data.equipment.isNotEmpty()) item { EquipmentCard(current.data.equipment) }
-                    current.data.serviceCenter?.let { item { ServiceCard(it) } }
+
+                    item { SubscriberBalanceHero(current.data, onOpenPayments) }
+                    item { MeteringDevicesCard(current.data.meters, onOpenEquipment) }
                     item { ObjectCard(current.data.profile) }
+
+                    if (current.data.receipts.isNotEmpty()) {
+                        item { ReceiptCard(current.data.receipts.first(), onOpenReceipts) }
+                    }
+                    current.data.serviceCenter?.let { service -> item { ServiceCard(service) } }
+
                     if (current.refreshing) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
                 }
             }
@@ -118,47 +132,11 @@ private fun OfflineBanner(fetchedAt: Long) {
             Spacer(Modifier.width(10.dp))
             Column {
                 Text("Офлайн-данные", fontWeight = FontWeight.SemiBold)
-                Text("Показана сохранённая копия от $stamp. Операции отправки требуют интернет.", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    "Показана сохранённая копия от $stamp. Операции отправки требуют интернет.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
-        }
-    }
-}
-
-@Composable
-private fun QuickActions(
-    readings: () -> Unit,
-    receipts: () -> Unit,
-    accounts: () -> Unit,
-    analytics: () -> Unit,
-    wide: Boolean,
-) {
-    if (wide) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            ActionTile("Показания", Icons.Outlined.Speed, readings, Modifier.weight(1f))
-            ActionTile("Квитанции", Icons.Outlined.ReceiptLong, receipts, Modifier.weight(1f))
-            ActionTile("Объекты", Icons.Outlined.HomeWork, accounts, Modifier.weight(1f))
-            ActionTile("Расход", Icons.Outlined.History, analytics, Modifier.weight(1f))
-        }
-    } else {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                ActionTile("Показания", Icons.Outlined.Speed, readings, Modifier.weight(1f))
-                ActionTile("Квитанции", Icons.Outlined.ReceiptLong, receipts, Modifier.weight(1f))
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                ActionTile("Объекты", Icons.Outlined.HomeWork, accounts, Modifier.weight(1f))
-                ActionTile("Расход", Icons.Outlined.History, analytics, Modifier.weight(1f))
-            }
-        }
-    }
-}
-
-@Composable
-private fun ActionTile(title: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit, modifier: Modifier) {
-    Surface(onClick = onClick, modifier = modifier, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
-        Column(Modifier.padding(horizontal = 10.dp, vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
-            Text(title, style = MaterialTheme.typography.labelLarge)
         }
     }
 }
@@ -171,23 +149,40 @@ private fun AccountSelector(
     select: (String) -> Unit,
     manage: () -> Unit,
 ) {
-    val current = data.accounts.firstOrNull { it.isCurrent } ?: data.accounts.firstOrNull { it.number == data.profile.accountNumber }
+    val current = data.accounts.firstOrNull { it.isCurrent }
+        ?: data.accounts.firstOrNull { it.number == data.profile.accountNumber }
+
     Box {
-        Surface(onClick = { if (data.accounts.isNotEmpty()) setExpanded(true) }, shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Surface(
+            onClick = { if (data.accounts.isNotEmpty()) setExpanded(true) },
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.Home, null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(current?.label ?: "Текущий объект", fontWeight = FontWeight.SemiBold)
-                    Text(maskAccount(current?.number ?: data.profile.accountNumber), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Текущий объект", fontWeight = FontWeight.SemiBold)
+                    Text(
+                        maskAccount(current?.number ?: data.profile.accountNumber),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
                 if (data.accounts.isNotEmpty()) Icon(Icons.Outlined.ExpandMore, null)
             }
         }
+
         DropdownMenu(expanded = expanded, onDismissRequest = { setExpanded(false) }) {
             data.accounts.forEach { account ->
                 DropdownMenuItem(
-                    text = { Column { Text(account.label ?: "Лицевой счёт"); Text(maskAccount(account.number), style = MaterialTheme.typography.bodySmall) } },
+                    text = {
+                        Column {
+                            Text(account.label ?: "Лицевой счёт")
+                            Text(maskAccount(account.number), style = MaterialTheme.typography.bodySmall)
+                        }
+                    },
                     onClick = { select(account.selector) },
                     leadingIcon = { if (account.isCurrent) Icon(Icons.Outlined.CheckCircle, null) },
                 )
@@ -205,86 +200,268 @@ private fun AccountSelector(
 }
 
 @Composable
-private fun BalanceHero(balance: Balance, onPay: () -> Unit) {
+private fun SubscriberBalanceHero(data: DashboardSnapshot, onPay: () -> Unit) {
+    val shape = RoundedCornerShape(28.dp)
+    val gradient = Brush.linearGradient(
+        colors = listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary),
+    )
+
+    BoxWithConstraints(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(gradient),
+    ) {
+        FlameWatermark(
+            Modifier
+                .align(Alignment.CenterEnd)
+                .fillMaxHeight()
+                .width(180.dp)
+                .padding(12.dp),
+        )
+
+        if (maxWidth < 350.dp) {
+            Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                FinancePane(data.balance, onPay, Modifier.fillMaxWidth())
+                HorizontalDivider(color = Color.White.copy(alpha = .22f))
+                SubscriberPane(data.profile, Modifier.fillMaxWidth())
+            }
+        } else {
+            Row(
+                Modifier.fillMaxWidth().padding(20.dp),
+                horizontalArrangement = Arrangement.spacedBy(18.dp),
+            ) {
+                FinancePane(data.balance, onPay, Modifier.weight(.47f))
+                VerticalDivider(
+                    modifier = Modifier.fillMaxHeight().width(1.dp),
+                    color = Color.White.copy(alpha = .24f),
+                )
+                SubscriberPane(data.profile, Modifier.weight(.53f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun FinancePane(balance: Balance, onPay: () -> Unit, modifier: Modifier = Modifier) {
     val amount = balance.headline?.rubles ?: 0.0
     val title = when (balance.headlineKind) {
         BalanceKind.DEBT -> "Задолженность"
         BalanceKind.OVERPAYMENT -> "Переплата"
         else -> "Баланс"
     }
-    Box(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary)), RoundedCornerShape(28.dp)).padding(22.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(title, color = MaterialTheme.colorScheme.onPrimary.copy(alpha = .86f))
-            Text(formatRub(amount), style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold)
-            Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                balance.accrued?.let { MiniStat("Начислено", formatRub(it.rubles)) }
-                balance.paid?.let { MiniStat("Оплачено", formatRub(it.rubles)) }
-            }
-            Button(
-                onClick = onPay,
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.onPrimary, contentColor = MaterialTheme.colorScheme.primary),
-            ) { Icon(Icons.Outlined.Payment, null); Spacer(Modifier.width(8.dp)); Text("Оплатить") }
+
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(title, color = Color.White.copy(alpha = .86f), style = MaterialTheme.typography.titleMedium)
+        Text(
+            formatRub(amount),
+            style = MaterialTheme.typography.displaySmall,
+            color = Color.White,
+            fontWeight = FontWeight.Bold,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+            balance.accrued?.let { MiniStat("Начислено", formatRub(it.rubles)) }
+            balance.paid?.let { MiniStat("Оплачено", formatRub(it.rubles)) }
         }
+        Button(
+            onClick = onPay,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = Color.White,
+                contentColor = MaterialTheme.colorScheme.primary,
+            ),
+        ) {
+            Icon(Icons.Outlined.Payment, null)
+            Spacer(Modifier.width(8.dp))
+            Text("Оплатить")
+        }
+    }
+}
+
+@Composable
+private fun SubscriberPane(profile: UserProfile, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Surface(
+            shape = MaterialTheme.shapes.extraLarge,
+            color = Color.White.copy(alpha = .13f),
+        ) {
+            Text(
+                "Абонент",
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                color = Color.White.copy(alpha = .9f),
+                style = MaterialTheme.typography.labelLarge,
+            )
+        }
+
+        Text(
+            profile.fullName?.takeIf { it.isNotBlank() } ?: "Данные абонента",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            color = Color.White,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+        )
+
+        Text("Лицевой счёт", color = Color.White.copy(alpha = .68f), style = MaterialTheme.typography.bodySmall)
+        Text(maskAccount(profile.accountNumber), color = Color.White, fontWeight = FontWeight.Medium)
+
+        profile.address?.takeIf { it.isNotBlank() }?.let { address ->
+            Spacer(Modifier.height(2.dp))
+            Text("Объект", color = Color.White.copy(alpha = .68f), style = MaterialTheme.typography.bodySmall)
+            Text(
+                address,
+                color = Color.White,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun FlameWatermark(modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        val path = Path().apply {
+            moveTo(w * .53f, h * .92f)
+            cubicTo(w * .30f, h * .76f, w * .31f, h * .54f, w * .48f, h * .35f)
+            cubicTo(w * .58f, h * .23f, w * .62f, h * .13f, w * .59f, h * .05f)
+            cubicTo(w * .87f, h * .24f, w * .95f, h * .48f, w * .82f, h * .65f)
+            cubicTo(w * .75f, h * .75f, w * .73f, h * .85f, w * .79f, h * .92f)
+        }
+        drawPath(path, color = Color.White.copy(alpha = .16f), style = Stroke(width = 1.7.dp.toPx()))
+
+        val inner = Path().apply {
+            moveTo(w * .60f, h * .91f)
+            cubicTo(w * .48f, h * .80f, w * .50f, h * .67f, w * .60f, h * .56f)
+            cubicTo(w * .66f, h * .50f, w * .70f, h * .42f, w * .68f, h * .34f)
+            cubicTo(w * .82f, h * .48f, w * .83f, h * .67f, w * .73f, h * .78f)
+            cubicTo(w * .68f, h * .84f, w * .66f, h * .88f, w * .69f, h * .92f)
+        }
+        drawPath(inner, color = Color.White.copy(alpha = .13f), style = Stroke(width = 1.4.dp.toPx()))
     }
 }
 
 @Composable
 private fun MiniStat(label: String, value: String) {
     Column {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimary.copy(alpha = .7f))
-        Text(value, color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.SemiBold)
+        Text(label, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = .70f))
+        Text(value, color = Color.White, fontWeight = FontWeight.SemiBold)
     }
 }
 
 @Composable
-private fun MeterCard(meter: GasMeter, latest: MeterReading?, onOpen: () -> Unit) = SectionCard {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Outlined.Speed, null, tint = MaterialTheme.colorScheme.primary)
-        Spacer(Modifier.width(10.dp))
-        Text("Счётчик", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+private fun MeteringDevicesCard(meters: List<GasMeter>, onOpen: () -> Unit) = SectionCard {
+    val today = remember { LocalDate.now() }
+    val overdue = remember(meters, today) {
+        meters.count { meter -> meter.nextVerificationDate?.isBefore(today) == true }
     }
-    Text(meter.name, style = MaterialTheme.typography.headlineSmall)
-    meter.serialNumber?.let { Text("№ $it", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+
+    Text("Приборы учёта", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text("Всего ${meters.size}", style = MaterialTheme.typography.bodySmall)
+        if (overdue > 0) {
+            Text("Просрочено поверок $overdue", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        }
+    }
+
+    if (meters.isEmpty()) {
+        Text(
+            "Для текущего объекта приборы учёта не найдены.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        return@SectionCard
+    }
+
     HorizontalDivider()
-    LabelValueRow("Последние показания", meter.lastReading?.let(::formatReading) ?: "—")
-    meter.nextVerificationDate?.let { LabelValueRow("Следующая поверка", it.format(DateTimeFormatter.ofPattern("dd.MM.yyyy"))) }
-    latest?.consumption?.let { LabelValueRow("Последний расход", formatReading(it)) }
-    Button(onClick = onOpen, modifier = Modifier.fillMaxWidth()) {
-        Icon(Icons.Outlined.Send, null)
-        Spacer(Modifier.width(8.dp))
-        Text("Передать показания")
+    MeterRow(meters.first(), today, onOpen)
+
+    if (meters.size > 1) {
+        HorizontalDivider()
+        TextButton(onClick = onOpen, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+            Text("Показать все ${meters.size} прибора учёта · текущий объект")
+        }
     }
 }
 
 @Composable
-private fun ConsumptionPreview(insights: ConsumptionInsights, onOpen: () -> Unit) = SectionCard {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Outlined.History, null, tint = MaterialTheme.colorScheme.primary)
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text("Расход газа", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-            Text("По ${insights.samples} периодам истории", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun MeterRow(meter: GasMeter, today: LocalDate, onOpen: () -> Unit) {
+    val verificationDate = meter.nextVerificationDate
+    val overdue = verificationDate?.isBefore(today) == true
+    val dueSoon = verificationDate != null && !overdue && !verificationDate.isAfter(today.plusDays(90))
+    val visual = MeterVisualCatalog.resolve(meter.name)
+    val drawable = when (visual) {
+        MeterVisualKind.VIZAR -> R.drawable.ic_meter_vizar
+        MeterVisualKind.GENERIC -> R.drawable.ic_meter_generic
+    }
+
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpen)
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Surface(
+            modifier = Modifier.size(78.dp),
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+        ) {
+            Image(
+                painter = painterResource(drawable),
+                contentDescription = "Прибор учёта ${meter.name}",
+                modifier = Modifier.padding(8.dp),
+            )
+        }
+        Spacer(Modifier.width(14.dp))
+
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(meter.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text("Счётчик газа", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            meter.serialNumber?.takeIf { it.isNotBlank() }?.let {
+                Text("№ $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+
+        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            when {
+                overdue -> StatusBadge("Просрочена поверка", MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.onErrorContainer)
+                dueSoon -> StatusBadge("Поверка скоро", MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer)
+                verificationDate != null -> StatusBadge("Поверка в норме", MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer)
+            }
+            verificationDate?.let {
+                Text(
+                    "Поверка до ${it.format(DateTimeFormatter.ofPattern("dd.MM.yyyy"))}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Icon(Icons.Outlined.ChevronRight, contentDescription = "Открыть приборы учёта")
         }
     }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        Column(Modifier.weight(1f)) {
-            Text("Последний", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(insights.latest?.let(::formatReading) ?: "—", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        }
-        Column(Modifier.weight(1f)) {
-            Text("Средний", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(formatReading(insights.average), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+}
+
+@Composable
+private fun StatusBadge(label: String, container: Color, content: Color) {
+    Surface(shape = MaterialTheme.shapes.extraLarge, color = container) {
+        Row(
+            Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Icon(Icons.Outlined.Schedule, null, Modifier.size(16.dp), tint = content)
+            Text(label, style = MaterialTheme.typography.labelMedium, color = content)
         }
     }
-    insights.changePercent?.let { change ->
-        val direction = when {
-            change > 0.05 -> "↑"
-            change < -0.05 -> "↓"
-            else -> "→"
-        }
-        Text("$direction ${String.format(Locale("ru", "RU"), "%+.1f%%", change)} к предыдущему периоду", color = MaterialTheme.colorScheme.primary)
-    }
-    TextButton(onClick = onOpen) { Text("Открыть аналитику") }
+}
+
+@Composable
+private fun ObjectCard(profile: UserProfile) = SectionCard {
+    Text("Информация об объекте", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+    profile.totalAreaM2?.let { LabelValueRow("Площадь", "${it.toString().replace('.', ',')} м²") }
+    profile.residentsCount?.let { LabelValueRow("Проживающих", "$it") }
+    profile.accountNumber?.let { LabelValueRow("Лицевой счёт", maskAccount(it)) }
 }
 
 @Composable
@@ -302,28 +479,6 @@ private fun ReceiptCard(receipt: Receipt, onOpen: () -> Unit) = SectionCard {
         Icon(Icons.Outlined.Visibility, null)
         Spacer(Modifier.width(8.dp))
         Text("Открыть квитанции")
-    }
-}
-
-@Composable
-private fun EquipmentCard(items: List<GasEquipment>) = SectionCard {
-    val today = remember { LocalDate.now() }
-    val summary = remember(items, today) { EquipmentVerificationCalculator.summarize(items, today) }
-    Text("Оборудование", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Всего ${summary.total}", style = MaterialTheme.typography.bodySmall)
-        if (summary.overdue > 0) Text("Просрочено ${summary.overdue}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-        if (summary.dueSoon > 0) Text("Скоро ${summary.dueSoon}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
-    }
-    items.take(3).forEach { equipment ->
-        Column {
-            Text(equipment.name, fontWeight = FontWeight.Medium)
-            Text(
-                listOfNotNull(equipment.type, equipment.verificationDate?.let { "поверка ${it.format(DateTimeFormatter.ofPattern("dd.MM.yyyy"))}" }).joinToString(" · ").ifBlank { "Данные без срока поверки" },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
     }
 }
 
@@ -352,23 +507,23 @@ private fun ServiceCard(service: ServiceCenter) {
 }
 
 @Composable
-private fun ObjectCard(profile: UserProfile) = SectionCard {
-    Text("Информация об объекте", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-    profile.accountNumber?.let { LabelValueRow("Лицевой счёт", maskAccount(it)) }
-    profile.totalAreaM2?.let { LabelValueRow("Площадь", "${it.toString().replace('.', ',')} м²") }
-    profile.residentsCount?.let { LabelValueRow("Проживающих", "$it") }
-    profile.address?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-}
-
-@Composable
-private fun ErrorPane(message: String, retry: () -> Unit, modifier: Modifier = Modifier) = Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.padding(28.dp)) {
+private fun ErrorPane(message: String, retry: () -> Unit, modifier: Modifier = Modifier) = Box(
+    modifier.fillMaxSize(),
+    contentAlignment = Alignment.Center,
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = Modifier.padding(28.dp),
+    ) {
         Icon(Icons.Outlined.CloudOff, null, Modifier.size(44.dp), tint = MaterialTheme.colorScheme.primary)
         Text(message, style = MaterialTheme.typography.titleMedium)
         Button(onClick = retry) { Text("Повторить") }
     }
 }
 
-private fun maskAccount(value: String?): String = value?.let { if (it.length <= 4) it else "••••••••${it.takeLast(4)}" } ?: "ЛС не определён"
+private fun maskAccount(value: String?): String = value?.let {
+    if (it.length <= 4) it else "••••••••${it.takeLast(4)}"
+} ?: "ЛС не определён"
+
 private fun formatRub(value: Double): String = NumberFormat.getCurrencyInstance(Locale("ru", "RU")).format(value)
-private fun formatReading(value: Double): String = if (value % 1.0 == 0.0) "${value.toLong()} м³" else "${value.toString().replace('.', ',')} м³"
