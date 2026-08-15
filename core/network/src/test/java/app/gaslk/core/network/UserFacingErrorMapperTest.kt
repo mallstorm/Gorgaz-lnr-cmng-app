@@ -1,5 +1,6 @@
 package app.gaslk.core.network
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -25,5 +26,25 @@ class UserFacingErrorMapperTest {
     fun sessionExpiryHasDedicatedMessage() {
         val text = UserFacingErrorMapper.message(SessionExpiredException())
         assertTrue(text.contains("Сессия завершилась"))
+    }
+
+    @Test
+    fun contextualOperationCopyDoesNotRenderBackendMessage() {
+        val text = UserFacingErrorMapper.message(
+            BackendOperationException("SQLSTATE backend detail"),
+            operationRejectedFallback = "Сервис не принял показания.",
+        )
+        assertEquals("Сервис не принял показания.", text)
+        assertFalse(text.contains("SQLSTATE"))
+    }
+
+    @Test
+    fun contextualNetworkCopyDoesNotRenderIoDetail() {
+        val text = UserFacingErrorMapper.message(
+            IOException("failed to connect 10.0.0.1"),
+            networkFallback = "Квитанция не сохранена и сейчас недоступна без сети.",
+        )
+        assertEquals("Квитанция не сохранена и сейчас недоступна без сети.", text)
+        assertFalse(text.contains("10.0.0.1"))
     }
 }
