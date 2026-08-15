@@ -207,19 +207,24 @@ class ProfilePageParser {
         }
         labeledElements.forEach { element ->
             val ownText = ParserSupport.clean(element.ownText())
-            val inlineTail = ownText.substringAfter(label, "", ignoreCase = true).trim(' ', ':')
+            val inlineTail = ownText.substringAfterIgnoreCase(label).trim(' ', ':')
             parseReadingScalar(inlineTail)?.let { return it }
 
             val parentTail = ParserSupport.clean(element.parent()?.text())
-                .substringAfter(label, "", ignoreCase = true)
+                .substringAfterIgnoreCase(label)
                 .take(80)
             parseReadingScalar(parentTail)?.let { return it }
         }
 
         val flattenedTail = ParserSupport.clean(card.text())
-            .substringAfter(label, "", ignoreCase = true)
+            .substringAfterIgnoreCase(label)
             .take(80)
         return parseReadingScalar(flattenedTail)
+    }
+
+    private fun String.substringAfterIgnoreCase(delimiter: String): String {
+        val index = indexOf(delimiter, ignoreCase = true)
+        return if (index < 0) "" else substring(index + delimiter.length)
     }
 
     /**
