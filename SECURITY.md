@@ -1,4 +1,4 @@
-# Security — GasLK 0.6.0-alpha06
+# Security — GasLK 0.7.0-alpha07
 
 ## Session
 
@@ -9,6 +9,12 @@
 - AES key создаётся в Android Keystore и не экспортируется;
 - logout очищает runtime operation context и cookies;
 - optional local re-lock не уничтожает действующую backend PHP-сессию.
+
+## Selected account scope
+
+`AccountSelectionContext` хранит текущий backend selector и номер ЛС **только в памяти процесса**. Selector не записывается в Room/DataStore/SharedPreferences и очищается при logout, подтверждённом session expiry и новом login.
+
+`DashboardRepository` автоматически применяет runtime selector ко всем account-sensitive section loads. При merge частичной HTML-секции snapshots с двумя различающимися известными номерами ЛС не объединяются. Это не даёт истории/квитанциям/аналитике одного объекта попасть в snapshot другого.
 
 ## Offline cache
 
@@ -22,13 +28,13 @@ DashboardSnapshot
  → Room
 ```
 
-В SQLite открытым текстом остаются только техническое время snapshot и SHA-256 fingerprint cache key.
-
-Raw account number не используется как Room key.
+В SQLite открытым текстом остаются только техническое время snapshot и SHA-256 fingerprint cache key. Raw account number не используется как Room key.
 
 ## Reminder preferences
 
-Для отметки «показания переданы в этом месяце» номер ЛС не сохраняется. Используется усечённый SHA-256 fingerprint.
+Для состояния напоминаний и отметки «показания переданы» raw номер ЛС не сохраняется. Используется усечённый SHA-256 fingerprint. Состояние доставки первого и повторного уведомления ведётся отдельно для каждого fingerprint и календарного месяца.
+
+Нажатие на reminder notification передаёт только фиксированную внутреннюю destination-константу `readings`; account number/token в `Intent` не помещаются. Если app-lock активен, destination выполняется только после локальной разблокировки/восстановления authenticated shell.
 
 ## Runtime operation secrets
 
@@ -47,17 +53,7 @@ Raw account number не используется как Room key.
 
 Все сетевые feature ViewModel используют `UserFacingErrorMapper` либо фиксированные безопасные сообщения для session-expiry flow.
 
-В пользовательский UI запрещено выводить:
-
-- raw HTTP status/code;
-- exception class/message;
-- socket/IP detail;
-- stack trace;
-- response body;
-- cookie/token/operation id;
-- backend SQL/PHP/runtime error text.
-
-Feature-модуль может передать mapper только заранее определённую контекстную copy.
+В пользовательский UI запрещено выводить raw HTTP status/code, exception/socket/IP details, stack trace, response body, cookie/token/operation id и backend SQL/PHP/runtime error text.
 
 ## Backend page classification
 
@@ -66,18 +62,11 @@ Feature-модуль может передать mapper только заран�
 - возврат login/auth form вместо profile page → backend session считается завершённой;
 - DDoS-Guard challenge → compatibility state, без попытки обхода anti-bot механизма.
 
-Неизвестная HTML-страница передаётся domain parser и должна быть отвергнута как incompatible, если не содержит meaningful profile markers.
+Неизвестная HTML-страница должна быть отвергнута как incompatible, если не содержит meaningful profile markers.
 
 ## Network logging
 
-Debug metrics могут содержать только:
-
-- method;
-- path без query secrets;
-- HTTP status;
-- duration.
-
-Не логировать body, cookies или payment URL.
+Debug metrics могут содержать только method, path без query secrets, HTTP status и duration. Не логировать body, cookies или payment URL.
 
 ## Receipts
 
@@ -96,7 +85,7 @@ Release keystore/private key **никогда не хранится в Git**. Ma
 - `GASLK_KEY_ALIAS`;
 - `GASLK_KEY_PASSWORD`.
 
-Keystore восстанавливается только во временный `$RUNNER_TEMP`, получает restrictive permissions и не публикуется как artifact. Итоговый release APK обязан пройти `apksigner verify` до публикации artifact.
+Keystore восстанавливается только во временный `$RUNNER_TEMP` и не публикуется как artifact. Итоговый release APK обязан пройти `apksigner verify`.
 
 ## Never commit
 
@@ -122,6 +111,6 @@ Downloaded receipt PDFs are AES-GCM encrypted with a separate Android Keystore k
 
 ## Logout / expiry wipe
 
-Подтверждённый logout и подтверждённое истечение backend session удаляют не только cookies/runtime tokens, но и encrypted Room snapshot, encrypted persistent receipt archive и transient receipt files. Обычный network outage этого не делает, чтобы offline-mode оставался доступен законному пользователю.
+Подтверждённый logout и подтверждённое истечение backend session удаляют cookies/runtime tokens, runtime account selector, encrypted Room snapshot, encrypted persistent receipt archive и transient receipt files. Обычный network outage этого не делает, чтобы offline-mode оставался доступен законному пользователю.
 
 `FileProvider` экспортирует только transient `cache/receipt_view/`; persistent `files/receipt_archive/` через provider не доступен.
