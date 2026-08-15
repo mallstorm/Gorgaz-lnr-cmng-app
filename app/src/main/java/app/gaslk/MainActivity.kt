@@ -1,19 +1,23 @@
 package app.gaslk
 
+import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.biometric.BiometricPrompt
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -23,6 +27,7 @@ import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.*
 import app.gaslk.core.designsystem.GasTheme
+import app.gaslk.core.reminders.ReminderNavigation
 import app.gaslk.core.security.DeviceUnlockPolicy
 import app.gaslk.core.session.AppSessionState
 import app.gaslk.feature.accounts.AccountsScreen
@@ -37,6 +42,7 @@ import app.gaslk.feature.receipts.ReceiptsScreen
 import app.gaslk.feature.service.ServiceScreen
 import app.gaslk.feature.settings.SettingsScreen
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.flow.MutableStateFlow
 
 private const val HOME = "home"
 private const val READINGS = "readings"
@@ -53,16 +59,25 @@ private const val ANALYTICS = "analytics"
 @AndroidEntryPoint
 class MainActivity : FragmentActivity() {
     private val vm: AppViewModel by viewModels()
+    private val notificationTarget = MutableStateFlow<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        consumeNavigationIntent(intent)
         enableEdgeToEdge()
         setContent {
             GasTheme {
                 val state by vm.sessionState.collectAsStateWithLifecycle()
-                Root(state)
+                val target by notificationTarget.collectAsStateWithLifecycle()
+                Root(state, target)
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        consumeNavigationIntent(intent)
     }
 
     override fun onStart() {
@@ -75,8 +90,16 @@ class MainActivity : FragmentActivity() {
         super.onStop()
     }
 
+    private fun consumeNavigationIntent(intent: Intent?) {
+        val target = intent?.getStringExtra(ReminderNavigation.EXTRA_TARGET)
+        if (target == ReminderNavigation.TARGET_READINGS) {
+            notificationTarget.value = target
+        }
+        intent?.removeExtra(ReminderNavigation.EXTRA_TARGET)
+    }
+
     @Composable
-    private fun Root(state: AppSessionState) {
+    private fun Root(state: AppSessionState, launchTarget: String?) {
         when (state) {
             AppSessionState.Booting,
             AppSessionState.Validating -> FullLoading("Проверяем сессию…")
@@ -93,6 +116,8 @@ class MainActivity : FragmentActivity() {
             AppSessionState.AuthenticatedOffline -> AuthenticatedShell(
                 onSessionEnded = vm::sessionExpired,
                 onLoggedOut = vm::loggedOut,
+                launchTarget = launchTarget,
+                onLaunchTargetConsumed = { notificationTarget.value = null },
             )
 
             is AppSessionState.CompatibilityError -> CompatibilityPane(
@@ -134,7 +159,7 @@ private fun FullLoading(text: String) = Box(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        CircularProgressIndicator()
+        CircularProgressIndicator(Modifier.semantics { contentDescription = text })
         Text(text)
     }
 }
@@ -188,11 +213,25 @@ private fun CompatibilityPane(message: String, retry: () -> Unit, logout: () -> 
 }
 
 @Composable
-private fun AuthenticatedShell(onSessionEnded: () -> Unit, onLoggedOut: () -> Unit) {
+private fun AuthenticatedShell(
+    onSessionEnded: () -> Unit,
+    onLoggedOut: () -> Unit,
+    launchTarget: String?,
+    onLaunchTargetConsumed: () -> Unit,
+) {
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
     val main = setOf(HOME, READINGS, RECEIPTS, MORE)
+
+    LaunchedEffect(launchTarget) {
+        if (launchTarget != null) {
+            if (launchTarget == ReminderNavigation.TARGET_READINGS) {
+                nav.navigateMain(READINGS)
+            }
+            onLaunchTargetConsumed()
+        }
+    }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val expanded = maxWidth >= 840.dp
@@ -337,9 +376,9 @@ private fun RailItem(
     NavigationRailItem(
         selected = current == target,
         onClick = { nav.navigateMain(target) },
-        icon = { Icon(icon, contentDescription = label) },
+        icon = { Icon(icon, contentDescription = null) },
         label = { Text(label) },
-        alwaysShowLabel = false,
+        alwaysShowLabel = true,
     )
 }
 
@@ -374,7 +413,12 @@ private fun RowScope.BottomItem(
     Column(
         modifier = Modifier
             .weight(1f)
-            .clickable { nav.navigateMain(target) }
+            .selectable(
+                selected = selected,
+                role = Role.Tab,
+                onClick = { nav.navigateMain(target) },
+            )
+            .semantics { contentDescription = label }
             .padding(horizontal = 4.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(3.dp),
@@ -385,7 +429,7 @@ private fun RowScope.BottomItem(
         ) {
             Icon(
                 imageVector = icon,
-                contentDescription = label,
+                contentDescription = null,
                 tint = contentColor,
                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp),
             )
@@ -411,18 +455,24 @@ private fun MoreScreen(
     onAnalytics: () -> Unit,
 ) {
     Scaffold(topBar = { TopAppBar(title = { Text("Ещё") }) }) { padding ->
-        androidx.compose.foundation.lazy.LazyColumn(
-            Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(18.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            item { MenuRow("Профиль и объект", "Персональные данные и сведения об объекте", Icons.Outlined.Person, onProfile) }
-            item { MenuRow("Мои объекты", "Управление лицевыми счетами", Icons.Outlined.HomeWork, onAccounts) }
-            item { MenuRow("Оборудование", "Приборы, типы и сроки поверки", Icons.Outlined.Build, onEquipment) }
-            item { MenuRow("Расход газа", "История, среднее значение и динамика", Icons.Outlined.Speed, onAnalytics) }
-            item { MenuRow("Центр обслуживания", "Телефоны и история обращений", Icons.Outlined.SupportAgent, onService) }
-            item { MenuRow("Оплата", "СБП / QR или банковская карта", Icons.Outlined.Payment, onPayments) }
-            item { MenuRow("Настройки", "Напоминания и безопасность", Icons.Outlined.Settings, onSettings) }
+        BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
+            val wide = maxWidth >= 760.dp
+            androidx.compose.foundation.lazy.LazyColumn(
+                Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(if (wide) 0.86f else 1f)
+                    .align(Alignment.TopCenter),
+                contentPadding = PaddingValues(18.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                item { MenuRow("Профиль и объект", "Персональные данные и сведения об объекте", Icons.Outlined.Person, onProfile) }
+                item { MenuRow("Мои объекты", "Управление лицевыми счетами", Icons.Outlined.HomeWork, onAccounts) }
+                item { MenuRow("Оборудование", "Приборы, типы и сроки поверки", Icons.Outlined.Build, onEquipment) }
+                item { MenuRow("Расход газа", "История, среднее значение и динамика", Icons.Outlined.Speed, onAnalytics) }
+                item { MenuRow("Центр обслуживания", "Телефоны и история обращений", Icons.Outlined.SupportAgent, onService) }
+                item { MenuRow("Оплата", "СБП / QR или банковская карта", Icons.Outlined.Payment, onPayments) }
+                item { MenuRow("Настройки", "Напоминания и безопасность", Icons.Outlined.Settings, onSettings) }
+            }
         }
     }
 }
