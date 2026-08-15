@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.6.0-alpha06 — 2026-08-15
+
+- adaptive authenticated shell: bottom navigation на телефоне и NavigationRail на ширине 840dp+;
+- responsive dashboard с ограниченной шириной контента на больших экранах;
+- быстрые действия dashboard расширены до показаний / квитанций / объектов / аналитики;
+- новый нативный экран «Расход газа» с периодами 6 / 12 / всё время;
+- summary расхода: среднее, последний период, максимум, сумма и изменение к предыдущему периоду;
+- график динамики расхода без вычисления тарифов, стоимости или прогноза;
+- экран оборудования получил статусы поверки: просрочено / до 90 дней / в норме / без даты;
+- добавлена чистая `EquipmentVerificationCalculator` и unit tests;
+- `UserFacingErrorMapper` расширен контекстной безопасной copy и подключён ко всем сетевым feature ViewModel;
+- raw HTTP-коды/backend exception messages больше не должны попадать в пользовательский UI;
+- добавлен `BackendPageClassifier` для возврата login-страницы и DDoS-Guard challenge до domain parser;
+- добавлены regression fixtures/tests для login-page и anti-bot состояний;
+- добавлен manual-only signed release workflow с GitHub Secrets, `apksigner verify` и SHA-256;
+- release signing material не хранится в репозитории;
+- versionCode 6006 / versionName 0.6.0-alpha06.
+
 ## 0.5.0-alpha05 — 2026-08-15
 
 - первый крупный GitHub-native проход поверх подтверждённого зелёного CI baseline;
