@@ -4,7 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.gaslk.core.data.DashboardRepository
 import app.gaslk.core.model.AccountAttachRequest
+import app.gaslk.core.model.AccountOperationResult
 import app.gaslk.core.model.AccountRef
+import app.gaslk.core.model.DashboardSnapshot
 import app.gaslk.core.network.*
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
@@ -70,9 +72,14 @@ class AccountsViewModel @Inject constructor(
             _state.value = state.copy(validationError = error)
             return
         }
-        execute("Не удалось добавить лицевой счёт") {
-            accountGateway.attach(AccountAttachRequest(state.newAccount, state.newAddress.trim(), state.verification.trim())).message
-        }
+        val target = state.newAccount
+        executeVerified(
+            fallback = "Не удалось добавить лицевой счёт",
+            operation = { accountGateway.attach(AccountAttachRequest(target, state.newAddress.trim(), state.verification.trim())) },
+            verify = { AccountMutationVerifier.attached(it.accounts, target) },
+            confirmedMessage = "Лицевой счёт добавлен и появился в списке объектов.",
+            pendingMessage = "Запрос отправлен, но новый лицевой счёт пока не появился в списке. Обновите данные позже перед повторной попыткой.",
+        )
     }
 
     fun confirmDelete() {
@@ -83,40 +90,77 @@ class AccountsViewModel @Inject constructor(
             viewModelScope.launch { _effects.send(AccountsEffect.Message("Сначала назначьте другой лицевой счёт основным.")) }
             return
         }
-        execute("Не удалось удалить лицевой счёт") { accountGateway.delete(account.number).message }
+        executeVerified(
+            fallback = "Не удалось удалить лицевой счёт",
+            operation = { accountGateway.delete(account.number) },
+            verify = { AccountMutationVerifier.deleted(it.accounts, account.number) },
+            confirmedMessage = "Лицевой счёт удалён и больше не отображается в списке объектов.",
+            pendingMessage = "Запрос на удаление отправлен, но лицевой счёт пока остаётся в списке. Обновите данные позже перед повтором.",
+        )
     }
 
     fun confirmPrimary() {
         val state = _state.value as? AccountsUiState.Content ?: return
         val account = state.pendingPrimary ?: return
-        execute("Не удалось изменить основной лицевой счёт") { accountGateway.makePrimary(account.number).message }
+        executeVerified(
+            fallback = "Не удалось изменить основной лицевой счёт",
+            operation = { accountGateway.makePrimary(account.number) },
+            verify = { AccountMutationVerifier.primary(it.accounts, account.number) },
+            confirmedMessage = "Основной лицевой счёт изменён и подтверждён обновлённым списком.",
+            pendingMessage = "Сервер принял запрос, но новый основной лицевой счёт пока не отражён в списке. Обновите данные позже.",
+        )
     }
 
-    private fun execute(fallback: String, block: suspend () -> String) {
-        val state = _state.value as? AccountsUiState.Content ?: return
-        if (state.busy) return
-        _state.value = state.copy(busy = true, pendingDelete = null, pendingPrimary = null)
+    private fun executeVerified(
+        fallback: String,
+        operation: suspend () -> AccountOperationResult,
+        verify: (DashboardSnapshot) -> Boolean,
+        confirmedMessage: String,
+        pendingMessage: String,
+    ) {
+        val initial = _state.value as? AccountsUiState.Content ?: return
+        if (initial.busy) return
+        _state.value = initial.copy(busy = true, pendingDelete = null, pendingPrimary = null)
         viewModelScope.launch {
-            try {
-                val message = block()
-                _effects.send(AccountsEffect.Message(message))
-                reloadAfterOperation()
+            val serverResult = try {
+                operation()
             } catch (e: Throwable) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 if (e is SessionExpiredException) {
                     authGateway.clearLocalSession()
                     _effects.send(AccountsEffect.SessionExpired)
                 } else {
-                    _state.value = state.copy(busy = false, pendingDelete = null, pendingPrimary = null)
-                    _effects.send(AccountsEffect.Message(mapError(e, fallback)))
+                    _state.value = initial.copy(busy = false, pendingDelete = null, pendingPrimary = null)
+                    _effects.send(AccountsEffect.Message(mapMutationError(e, fallback)))
+                }
+                return@launch
+            }
+
+            try {
+                val snapshot = repository.refreshNetwork(section = ProfileSection.ACCOUNTS).snapshot
+                _state.value = AccountsUiState.Content(snapshot.accounts, snapshot.profile.accountNumber)
+                _effects.send(
+                    AccountsEffect.Message(
+                        if (verify(snapshot)) confirmedMessage
+                        else if (serverResult.success) pendingMessage
+                        else pendingMessage,
+                    ),
+                )
+            } catch (e: Throwable) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                if (e is SessionExpiredException) {
+                    authGateway.clearLocalSession()
+                    _effects.send(AccountsEffect.SessionExpired)
+                } else {
+                    _state.value = initial.copy(busy = false, pendingDelete = null, pendingPrimary = null)
+                    _effects.send(
+                        AccountsEffect.Message(
+                            "Запрос был отправлен серверу, но перепроверить список объектов не удалось. Не повторяйте операцию сразу — сначала обновите список позже.",
+                        ),
+                    )
                 }
             }
         }
-    }
-
-    private suspend fun reloadAfterOperation() {
-        val data = repository.refreshNetwork(section = ProfileSection.ACCOUNTS).snapshot
-        _state.value = AccountsUiState.Content(data.accounts, data.profile.accountNumber)
     }
 
     private fun load() = viewModelScope.launch {
@@ -130,7 +174,7 @@ class AccountsViewModel @Inject constructor(
                 authGateway.clearLocalSession()
                 _effects.send(AccountsEffect.SessionExpired)
             } else {
-                _state.value = AccountsUiState.Error(mapError(e, "Не удалось загрузить лицевые счета"))
+                _state.value = AccountsUiState.Error(mapLoadError(e))
             }
         }
     }
@@ -140,12 +184,19 @@ class AccountsViewModel @Inject constructor(
         if (!state.busy) _state.value = block(state)
     }
 
-    private fun mapError(error: Throwable, fallback: String): String = UserFacingErrorMapper.message(
+    private fun mapMutationError(error: Throwable, fallback: String): String = UserFacingErrorMapper.message(
         error = error,
         fallback = fallback,
-        networkFallback = "Нет подключения к сервису. Изменения лицевых счетов не выполнены.",
-        operationRejectedFallback = "Сервис не подтвердил изменение лицевого счёта.",
+        networkFallback = "Связь с сервисом прервалась во время изменения. Результат запроса неизвестен; сначала обновите список объектов и только потом решайте, нужно ли повторять операцию.",
+        operationRejectedFallback = "Сервис отклонил изменение лицевого счёта. Данные не были подтверждены сервером.",
         compatibilityFallback = "Формат управления лицевыми счетами изменился. Требуется обновление приложения.",
         missingContextFallback = "Сервис не предоставил параметры управления лицевыми счетами. Обновите данные и повторите попытку.",
+    )
+
+    private fun mapLoadError(error: Throwable): String = UserFacingErrorMapper.message(
+        error = error,
+        fallback = "Не удалось загрузить лицевые счета.",
+        networkFallback = "Нет подключения к сервису. Подключитесь к интернету и обновите список объектов.",
+        compatibilityFallback = "Формат раздела лицевых счетов изменился. Требуется обновление приложения.",
     )
 }
