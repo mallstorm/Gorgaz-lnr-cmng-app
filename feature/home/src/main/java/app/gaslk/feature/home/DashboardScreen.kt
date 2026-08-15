@@ -22,6 +22,7 @@ import app.gaslk.core.designsystem.LabelValueRow
 import app.gaslk.core.designsystem.SectionCard
 import app.gaslk.core.model.*
 import java.text.NumberFormat
+import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -34,6 +35,7 @@ fun DashboardScreen(
     onOpenReceipts: () -> Unit = {},
     onOpenPayments: () -> Unit = {},
     onOpenAccounts: () -> Unit = {},
+    onOpenAnalytics: () -> Unit = {},
     vm: HomeViewModel = hiltViewModel(),
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
@@ -59,31 +61,45 @@ fun DashboardScreen(
             )
         },
     ) { padding ->
-        when (val s = state) {
+        when (val current = state) {
             HomeUiState.Loading -> Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-            is HomeUiState.Error -> ErrorPane(s.message, vm::refresh, Modifier.padding(padding))
-            is HomeUiState.Content -> LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(padding),
-                contentPadding = PaddingValues(18.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                if (s.offline) item {
-                    OfflineBanner(s.data.fetchedAtEpochMillis)
+            is HomeUiState.Error -> ErrorPane(current.message, vm::refresh, Modifier.padding(padding))
+            is HomeUiState.Content -> BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
+                val wide = maxWidth >= 760.dp
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(if (wide) 0.9f else 1f)
+                        .align(Alignment.TopCenter),
+                    contentPadding = PaddingValues(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    if (current.offline) item { OfflineBanner(current.data.fetchedAtEpochMillis) }
+                    item {
+                        AccountSelector(
+                            current.data,
+                            accountMenu,
+                            { accountMenu = it },
+                            { selector ->
+                                accountMenu = false
+                                vm.selectAccount(selector)
+                            },
+                            onOpenAccounts,
+                        )
+                    }
+                    item { BalanceHero(current.data.balance, onOpenPayments) }
+                    item { QuickActions(onOpenReadings, onOpenReceipts, onOpenAccounts, onOpenAnalytics, wide) }
+                    current.data.meters.firstOrNull()?.let { meter ->
+                        item { MeterCard(meter, current.data.readings.firstOrNull(), onOpenReadings) }
+                    }
+                    val insights = ConsumptionInsightsCalculator.calculate(current.data.readings.sortedByDescending { it.date })
+                    if (insights != null) item { ConsumptionPreview(insights, onOpenAnalytics) }
+                    if (current.data.receipts.isNotEmpty()) item { ReceiptCard(current.data.receipts.first(), onOpenReceipts) }
+                    if (current.data.equipment.isNotEmpty()) item { EquipmentCard(current.data.equipment) }
+                    current.data.serviceCenter?.let { item { ServiceCard(it) } }
+                    item { ObjectCard(current.data.profile) }
+                    if (current.refreshing) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
                 }
-                item {
-                    AccountSelector(s.data, accountMenu, { accountMenu = it }, { selector ->
-                        accountMenu = false
-                        vm.selectAccount(selector)
-                    }, onOpenAccounts)
-                }
-                item { BalanceHero(s.data.balance, onOpenPayments) }
-                item { QuickActions(onOpenReadings, onOpenReceipts, onOpenAccounts) }
-                s.data.meters.firstOrNull()?.let { meter -> item { MeterCard(meter, s.data.readings.firstOrNull(), onOpenReadings) } }
-                if (s.data.receipts.isNotEmpty()) item { ReceiptCard(s.data.receipts.first(), onOpenReceipts) }
-                if (s.data.equipment.isNotEmpty()) item { EquipmentCard(s.data.equipment) }
-                s.data.serviceCenter?.let { item { ServiceCard(it) } }
-                item { ObjectCard(s.data.profile) }
-                if (s.refreshing) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
             }
         }
     }
@@ -109,11 +125,31 @@ private fun OfflineBanner(fetchedAt: Long) {
 }
 
 @Composable
-private fun QuickActions(readings: () -> Unit, receipts: () -> Unit, accounts: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        ActionTile("Показания", Icons.Outlined.Speed, readings, Modifier.weight(1f))
-        ActionTile("Квитанции", Icons.Outlined.ReceiptLong, receipts, Modifier.weight(1f))
-        ActionTile("Объекты", Icons.Outlined.HomeWork, accounts, Modifier.weight(1f))
+private fun QuickActions(
+    readings: () -> Unit,
+    receipts: () -> Unit,
+    accounts: () -> Unit,
+    analytics: () -> Unit,
+    wide: Boolean,
+) {
+    if (wide) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            ActionTile("Показания", Icons.Outlined.Speed, readings, Modifier.weight(1f))
+            ActionTile("Квитанции", Icons.Outlined.ReceiptLong, receipts, Modifier.weight(1f))
+            ActionTile("Объекты", Icons.Outlined.HomeWork, accounts, Modifier.weight(1f))
+            ActionTile("Расход", Icons.Outlined.History, analytics, Modifier.weight(1f))
+        }
+    } else {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                ActionTile("Показания", Icons.Outlined.Speed, readings, Modifier.weight(1f))
+                ActionTile("Квитанции", Icons.Outlined.ReceiptLong, receipts, Modifier.weight(1f))
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                ActionTile("Объекты", Icons.Outlined.HomeWork, accounts, Modifier.weight(1f))
+                ActionTile("Расход", Icons.Outlined.History, analytics, Modifier.weight(1f))
+            }
+        }
     }
 }
 
@@ -192,35 +228,98 @@ private fun BalanceHero(balance: Balance, onPay: () -> Unit) {
     }
 }
 
-@Composable private fun MiniStat(label: String, value: String) { Column { Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimary.copy(alpha = .7f)); Text(value, color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.SemiBold) } }
+@Composable
+private fun MiniStat(label: String, value: String) {
+    Column {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimary.copy(alpha = .7f))
+        Text(value, color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.SemiBold)
+    }
+}
 
 @Composable
 private fun MeterCard(meter: GasMeter, latest: MeterReading?, onOpen: () -> Unit) = SectionCard {
-    Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Outlined.Speed, null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(10.dp)); Text("Счётчик", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Outlined.Speed, null, tint = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.width(10.dp))
+        Text("Счётчик", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+    }
     Text(meter.name, style = MaterialTheme.typography.headlineSmall)
     meter.serialNumber?.let { Text("№ $it", color = MaterialTheme.colorScheme.onSurfaceVariant) }
     HorizontalDivider()
     LabelValueRow("Последние показания", meter.lastReading?.let(::formatReading) ?: "—")
     meter.nextVerificationDate?.let { LabelValueRow("Следующая поверка", it.format(DateTimeFormatter.ofPattern("dd.MM.yyyy"))) }
     latest?.consumption?.let { LabelValueRow("Последний расход", formatReading(it)) }
-    Button(onClick = onOpen, modifier = Modifier.fillMaxWidth()) { Icon(Icons.Outlined.Send, null); Spacer(Modifier.width(8.dp)); Text("Передать показания") }
+    Button(onClick = onOpen, modifier = Modifier.fillMaxWidth()) {
+        Icon(Icons.Outlined.Send, null)
+        Spacer(Modifier.width(8.dp))
+        Text("Передать показания")
+    }
 }
 
 @Composable
-private fun ReceiptCard(r: Receipt, onOpen: () -> Unit) = SectionCard {
-    Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Outlined.ReceiptLong, null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(10.dp)); Column { Text("Последняя квитанция", style = MaterialTheme.typography.titleMedium); Text(r.monthLabel, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold) } }
+private fun ConsumptionPreview(insights: ConsumptionInsights, onOpen: () -> Unit) = SectionCard {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Outlined.History, null, tint = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text("Расход газа", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            Text("По ${insights.samples} периодам истории", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text("Последний", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(insights.latest?.let(::formatReading) ?: "—", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        }
+        Column(Modifier.weight(1f)) {
+            Text("Средний", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(formatReading(insights.average), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        }
+    }
+    insights.changePercent?.let { change ->
+        val direction = when {
+            change > 0.05 -> "↑"
+            change < -0.05 -> "↓"
+            else -> "→"
+        }
+        Text("$direction ${String.format(Locale("ru", "RU"), "%+.1f%%", change)} к предыдущему периоду", color = MaterialTheme.colorScheme.primary)
+    }
+    TextButton(onClick = onOpen) { Text("Открыть аналитику") }
+}
+
+@Composable
+private fun ReceiptCard(receipt: Receipt, onOpen: () -> Unit) = SectionCard {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Outlined.ReceiptLong, null, tint = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.width(10.dp))
+        Column {
+            Text("Последняя квитанция", style = MaterialTheme.typography.titleMedium)
+            Text(receipt.monthLabel, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+        }
+    }
     Text("PDF-квитанция доступна", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    TextButton(onClick = onOpen) { Icon(Icons.Outlined.Visibility, null); Spacer(Modifier.width(8.dp)); Text("Открыть квитанции") }
+    TextButton(onClick = onOpen) {
+        Icon(Icons.Outlined.Visibility, null)
+        Spacer(Modifier.width(8.dp))
+        Text("Открыть квитанции")
+    }
 }
 
 @Composable
 private fun EquipmentCard(items: List<GasEquipment>) = SectionCard {
+    val today = remember { LocalDate.now() }
+    val summary = remember(items, today) { EquipmentVerificationCalculator.summarize(items, today) }
     Text("Оборудование", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-    items.take(4).forEach { e ->
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Всего ${summary.total}", style = MaterialTheme.typography.bodySmall)
+        if (summary.overdue > 0) Text("Просрочено ${summary.overdue}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        if (summary.dueSoon > 0) Text("Скоро ${summary.dueSoon}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
+    }
+    items.take(3).forEach { equipment ->
         Column {
-            Text(e.name, fontWeight = FontWeight.Medium)
+            Text(equipment.name, fontWeight = FontWeight.Medium)
             Text(
-                listOfNotNull(e.type, e.verificationDate?.let { "поверка ${it.format(DateTimeFormatter.ofPattern("dd.MM.yyyy"))}" }).joinToString(" · ").ifBlank { "Данные без срока поверки" },
+                listOfNotNull(equipment.type, equipment.verificationDate?.let { "поверка ${it.format(DateTimeFormatter.ofPattern("dd.MM.yyyy"))}" }).joinToString(" · ").ifBlank { "Данные без срока поверки" },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -229,28 +328,36 @@ private fun EquipmentCard(items: List<GasEquipment>) = SectionCard {
 }
 
 @Composable
-private fun ServiceCard(s: ServiceCenter) {
+private fun ServiceCard(service: ServiceCenter) {
     val context = LocalContext.current
     SectionCard {
-        Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Outlined.SupportAgent, null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(10.dp)); Text("Центр обслуживания", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold) }
-        Text(s.name)
-        if (s.phones.isNotEmpty()) {
-            Text(s.phones.joinToString(" · "), color = MaterialTheme.colorScheme.primary)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.SupportAgent, null, tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(10.dp))
+            Text("Центр обслуживания", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+        }
+        Text(service.name)
+        if (service.phones.isNotEmpty()) {
+            Text(service.phones.joinToString(" · "), color = MaterialTheme.colorScheme.primary)
             TextButton(onClick = {
-                val normalized = s.phones.first().replace(Regex("[^+\\d]"), "")
+                val normalized = service.phones.first().replace(Regex("[^+\\d]"), "")
                 context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$normalized")))
-            }) { Icon(Icons.Outlined.Call, null); Spacer(Modifier.width(8.dp)); Text("Позвонить") }
+            }) {
+                Icon(Icons.Outlined.Call, null)
+                Spacer(Modifier.width(8.dp))
+                Text("Позвонить")
+            }
         }
     }
 }
 
 @Composable
-private fun ObjectCard(p: UserProfile) = SectionCard {
+private fun ObjectCard(profile: UserProfile) = SectionCard {
     Text("Информация об объекте", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-    p.accountNumber?.let { LabelValueRow("Лицевой счёт", maskAccount(it)) }
-    p.totalAreaM2?.let { LabelValueRow("Площадь", "${it.toString().replace('.', ',')} м²") }
-    p.residentsCount?.let { LabelValueRow("Проживающих", "$it") }
-    p.address?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+    profile.accountNumber?.let { LabelValueRow("Лицевой счёт", maskAccount(it)) }
+    profile.totalAreaM2?.let { LabelValueRow("Площадь", "${it.toString().replace('.', ',')} м²") }
+    profile.residentsCount?.let { LabelValueRow("Проживающих", "$it") }
+    profile.address?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
 }
 
 @Composable
@@ -262,6 +369,6 @@ private fun ErrorPane(message: String, retry: () -> Unit, modifier: Modifier = M
     }
 }
 
-private fun maskAccount(v: String?): String = v?.let { if (it.length <= 4) it else "••••••••${it.takeLast(4)}" } ?: "ЛС не определён"
-private fun formatRub(v: Double): String = NumberFormat.getCurrencyInstance(Locale("ru", "RU")).format(v)
-private fun formatReading(v: Double): String = if (v % 1.0 == 0.0) "${v.toLong()} м³" else "${v.toString().replace('.', ',')} м³"
+private fun maskAccount(value: String?): String = value?.let { if (it.length <= 4) it else "••••••••${it.takeLast(4)}" } ?: "ЛС не определён"
+private fun formatRub(value: Double): String = NumberFormat.getCurrencyInstance(Locale("ru", "RU")).format(value)
+private fun formatReading(value: Double): String = if (value % 1.0 == 0.0) "${value.toLong()} м³" else "${value.toString().replace('.', ',')} м³"
