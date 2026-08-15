@@ -11,6 +11,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import java.io.IOException
 import javax.inject.Inject
 
 enum class PaymentVerificationStatus { NONE, AWAITING_RETURN, BALANCE_CHANGED, NOT_CONFIRMED, CHECK_FAILED }
@@ -81,28 +82,50 @@ class PaymentsViewModel @Inject constructor(
         }
 
         val amount = state.amount.replace(',', '.').toDoubleOrNull()
-        val error = when {
+        val validation = when {
             amount == null -> "Введите сумму оплаты"
             amount <= 0.0 -> "Сумма должна быть больше нуля"
             amount > 5_000_000.0 -> "Проверьте сумму оплаты"
             else -> null
         }
-        if (error != null) {
-            _state.value = state.copy(validationError = error)
+        if (validation != null) {
+            _state.value = state.copy(validationError = validation)
             return
         }
         _state.value = state.copy(creating = true, validationError = null)
+
         viewModelScope.launch {
+            // Phase 1 is a read only. If it fails, no payment creation request has been sent.
+            val fresh = try {
+                repository.refreshNetwork().snapshot
+            } catch (e: Throwable) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                if (e is SessionExpiredException) {
+                    authGateway.clearLocalSession()
+                    _effects.send(PaymentsEffect.SessionExpired)
+                } else {
+                    _state.value = state.copy(creating = false)
+                    _effects.send(PaymentsEffect.Message(mapPreparationError(e)))
+                }
+                return@launch
+            }
+
+            val baseline = fresh.balance.headline?.rubles
+            val prepared = state.copy(
+                balance = fresh.balance,
+                accountNumber = fresh.profile.accountNumber,
+                creating = true,
+                baselineBalance = baseline,
+            )
+            _state.value = prepared
+
+            // Phase 2 mutates server state. Network/5xx/compatibility failure after this point can be
+            // ambiguous, so a new payment is blocked until the user verifies or explicitly closes it.
             try {
-                val fresh = repository.refreshNetwork().snapshot
-                val baseline = fresh.balance.headline?.rubles
                 val link = paymentGateway.createPayment(PaymentRequest(amount!!, state.method))
-                _state.value = state.copy(
-                    balance = fresh.balance,
-                    accountNumber = fresh.profile.accountNumber,
+                _state.value = prepared.copy(
                     creating = false,
                     paymentLaunched = true,
-                    baselineBalance = baseline,
                     verificationStatus = PaymentVerificationStatus.AWAITING_RETURN,
                 )
                 _effects.send(PaymentsEffect.OpenPayment(link.url))
@@ -112,8 +135,14 @@ class PaymentsViewModel @Inject constructor(
                     authGateway.clearLocalSession()
                     _effects.send(PaymentsEffect.SessionExpired)
                 } else {
-                    _state.value = state.copy(creating = false)
-                    _effects.send(PaymentsEffect.Message(mapPaymentCreationError(e)))
+                    val uncertain = isUncertainCreation(e)
+                    _state.value = prepared.copy(
+                        creating = false,
+                        paymentLaunched = false,
+                        verificationStatus = if (uncertain) PaymentVerificationStatus.CHECK_FAILED else PaymentVerificationStatus.NONE,
+                        baselineBalance = if (uncertain) baseline else null,
+                    )
+                    _effects.send(PaymentsEffect.Message(mapPaymentCreationError(e, uncertain)))
                 }
             }
         }
@@ -122,15 +151,17 @@ class PaymentsViewModel @Inject constructor(
     fun onReturnedFromPayment() {
         val state = _state.value as? PaymentsUiState.Content ?: return
         if (!state.paymentLaunched || state.verificationInProgress) return
-        _state.value = state.copy(paymentLaunched = false, verificationInProgress = true)
-        verifyBalance(state.copy(paymentLaunched = false, verificationInProgress = true))
+        val source = state.copy(paymentLaunched = false, verificationInProgress = true)
+        _state.value = source
+        verifyBalance(source)
     }
 
     fun verifyAgain() {
         val state = _state.value as? PaymentsUiState.Content ?: return
         if (state.verificationInProgress || state.verificationStatus == PaymentVerificationStatus.NONE) return
-        _state.value = state.copy(paymentLaunched = false, verificationInProgress = true)
-        verifyBalance(state.copy(paymentLaunched = false, verificationInProgress = true))
+        val source = state.copy(paymentLaunched = false, verificationInProgress = true)
+        _state.value = source
+        verifyBalance(source)
     }
 
     /** Called only after an explicit user confirmation in UI. */
@@ -200,14 +231,30 @@ class PaymentsViewModel @Inject constructor(
         }
     }
 
-    private fun mapPaymentCreationError(error: Throwable): String = UserFacingErrorMapper.message(
+    private fun isUncertainCreation(error: Throwable): Boolean = error is IOException ||
+        error is BackendCompatibilityException ||
+        (error is BackendHttpException && error.status >= 500)
+
+    private fun mapPreparationError(error: Throwable): String = UserFacingErrorMapper.message(
         error = error,
-        fallback = "Не удалось получить подтверждённую ссылку на оплату.",
-        networkFallback = "Связь прервалась при создании платежа. Платёжная ссылка не получена, а результат запроса неизвестен; обновите баланс перед новой попыткой.",
-        operationRejectedFallback = "Платёжный сервис не подтвердил создание платежа. Повторите попытку позже.",
-        compatibilityFallback = "Платёжный протокол или ссылка сервиса не прошли проверку безопасности. Требуется обновление приложения.",
-        missingContextFallback = "Сервис не предоставил параметры создания платежа. Обновите данные и попробуйте снова.",
+        fallback = "Не удалось обновить данные перед оплатой.",
+        networkFallback = "Нет подключения к сервису. Запрос на создание платежа не отправлялся.",
+        compatibilityFallback = "Не удалось получить актуальные параметры оплаты. Запрос на создание платежа не отправлялся.",
     )
+
+    private fun mapPaymentCreationError(error: Throwable, uncertain: Boolean): String {
+        if (uncertain) {
+            return "Запрос на создание платежа был отправлен, но подтверждённая ссылка не получена. Результат неизвестен; новая оплата заблокирована до проверки баланса или явного закрытия попытки."
+        }
+        return UserFacingErrorMapper.message(
+            error = error,
+            fallback = "Не удалось получить подтверждённую ссылку на оплату.",
+            networkFallback = "Не удалось получить платёжную ссылку.",
+            operationRejectedFallback = "Платёжный сервис отклонил создание платежа.",
+            compatibilityFallback = "Платёжный протокол или ссылка сервиса не прошли проверку безопасности. Требуется обновление приложения.",
+            missingContextFallback = "Сервис не предоставил параметры создания платежа. Обновите данные и попробуйте снова.",
+        )
+    }
 
     private fun mapLoadError(error: Throwable): String = UserFacingErrorMapper.message(
         error = error,
