@@ -35,6 +35,8 @@ data class GasEquipment(
     val name: String,
     val type: String? = null,
     val verificationDate: LocalDate? = null,
+    /** Factory / meter serial number when the backend exposes it in the equipment table. */
+    val serialNumber: String? = null,
 )
 
 data class MeterReading(
