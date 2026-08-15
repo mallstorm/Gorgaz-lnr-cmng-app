@@ -1,4 +1,4 @@
-# Газ ЛК — 0.5.0-alpha05
+# Газ ЛК — 0.6.0-alpha06
 
 Нативный Android-клиент для существующего личного кабинета `https://luganskgaz.chmng.ru/lk/`.
 
@@ -6,9 +6,11 @@
 
 ## Текущее состояние
 
-Приложение содержит реальный login/session layer, нативный dashboard, несколько лицевых счетов, показания и историю, отправку показаний, квитанции и нативный PDF viewer, protected PDF archive, payment-link flow, account management, регистрацию/CAPTCHA, восстановление доступа, e-receipt preference, encrypted offline cache, reminders, профиль/объект, центр обслуживания и историю обращений.
+Приложение содержит реальный login/session layer, нативный dashboard, несколько лицевых счетов, показания и историю, отправку показаний, квитанции и нативный PDF viewer, protected PDF archive, payment-link flow, account management, регистрацию/CAPTCHA, восстановление доступа, e-receipt preference, encrypted offline cache, reminders, профиль/объект, центр обслуживания, историю обращений, оборудование и отдельную аналитику расхода.
 
-Alpha05 добавляет повторную локальную блокировку чувствительного интерфейса после ухода в фон с настраиваемым таймаутом, отдельный нативный экран оборудования, централизованный безопасный ErrorMapper и тестируемый слой аналитики расхода. Серверная сессия при локальной re-lock блокировке сохраняется.
+Alpha06 добавляет adaptive UI: на телефоне сохраняется нижняя навигация, а на широких экранах используется NavigationRail и ограниченная удобная ширина контента. Dashboard получил responsive quick actions и preview расхода. Экран «Расход газа» показывает 6/12/все периоды, среднее, максимум, сумму, последний расход, изменение к предыдущему периоду и график без попытки вычислять тариф или будущую стоимость.
+
+Оборудование теперь классифицируется по сроку поверки: просрочено / до 90 дней / в норме / дата отсутствует. Единый `UserFacingErrorMapper` используется во всех сетевых feature ViewModel и не выводит raw HTTP-коды, stack trace, socket detail или backend body. Transport-level classifier отдельно распознаёт возврат login-страницы и DDoS-Guard challenge до domain parser.
 
 ## Модули
 
@@ -43,7 +45,9 @@ feature:service
 - clear PDF создаётся только временно для просмотра/шаринга;
 - logout/session expiry очищают private cache/archive;
 - локальная re-lock блокировка не уничтожает PHP-сессию и не хранит biometric templates;
-- release network logging не содержит body/cookies/tokens.
+- UI error copy не раскрывает raw backend details;
+- release network logging не содержит body/cookies/tokens;
+- release keystore/private key не хранится в репозитории и передаётся manual GitHub Actions workflow только через encrypted repository secrets.
 
 ## Build baseline
 
@@ -63,8 +67,10 @@ feature:service
 
 API 36 используется как воспроизводимый stable CI baseline. Переход на API 37 будет отдельным controlled upgrade после стабильной доступности SDK/совместимых зависимостей на hosted runners.
 
-См. `BUILDING.md`, `ARCHITECTURE.md`, `BACKEND_PROTOCOL.md`, `SECURITY.md`, `PASS_05_REPORT.md`.
+Для обычной проверки используется `.github/workflows/android-ci.yml`. Для подписанной release-сборки добавлен отдельный manual-only `.github/workflows/android-release.yml`; он требует заранее настроенные GitHub Secrets и дополнительно проверяет итоговый APK через `apksigner`.
+
+См. `BUILDING.md`, `ARCHITECTURE.md`, `BACKEND_PROTOCOL.md`, `SECURITY.md`, `PASS_06_REPORT.md`.
 
 ## Privacy
 
-В проект не входят исходный PCAP, SSLKEYLOGFILE, реальные пароли/cookies/tokens, реальные ФИО/адреса/номера ЛС и реальные квитанции.
+В проект не входят исходный PCAP, SSLKEYLOGFILE, реальные пароли/cookies/tokens, реальные ФИО/адреса/номера ЛС, реальные квитанции или signing key material.
