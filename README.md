@@ -1,4 +1,4 @@
-# Газ ЛК — 0.8.0-beta01
+# ЧМНГ Луганск — 0.8.1-beta02
 
 Нативный Android-клиент для существующего личного кабинета `https://luganskgaz.chmng.ru/lk/`.
 
@@ -6,15 +6,24 @@
 
 ## Текущее состояние
 
-Приложение содержит реальный login/session layer, нативный dashboard, несколько лицевых счетов, показания и историю, отправку показаний, квитанции и нативный PDF viewer, protected PDF archive, payment-link flow, account management, регистрацию/CAPTCHA, восстановление доступа, e-receipt preference, encrypted offline cache, reminders, профиль/объект, центр обслуживания, историю обращений, оборудование и аналитику расхода.
+Приложение содержит реальный login/session layer, несколько лицевых счетов, передачу и историю показаний, квитанции/PDF, payment-link flow, account management, регистрацию/CAPTCHA, восстановление доступа, e-receipt preference, encrypted offline cache, reminders, профиль/объект, центр обслуживания, приборы учёта и аналитику расхода.
 
-Beta01 — проход backend/production stabilization. Критичные mutating flows больше не считают HTTP 2xx или отсутствие поля `error` доказательством успеха. JSON-операции `/lk/response.php` требуют явного положительного acknowledgement, а server-rendered add/delete account form классифицируется отдельно и затем перепроверяется свежим списком объектов.
+Beta02 реализует утверждённую главную страницу без смены общего дизайн-языка приложения:
 
-Передача показаний, электронная квитанция и управление связанными ЛС используют post-mutation verification. Если соединение оборвалось после отправки либо сервер вернул неоднозначный ответ, приложение не предлагает слепой повтор: операция блокируется до свежего чтения серверного состояния. Это снижает риск двойной передачи показаний и повторных account mutations.
+- заголовок главной: `ЧМНГ · Кабинет абонента`;
+- launcher/app name: `ЧМНГ Луганск`;
+- спокойный существующий блок `Текущий объект` сохранён без отдельной шестерни; управление объектами остаётся внутри dropdown;
+- главная финансовая карточка разделена на баланс/оплату слева и сведения об абоненте справа;
+- справа показываются ФИО, замаскированный ЛС и адрес текущего объекта, на фоне используется лёгкий векторный контур пламени;
+- плитки-дубли `Показания / Квитанции / Объекты / Расход` удалены с главной;
+- `Оборудование` заменено на `Приборы учёта` и строится только из `meters` текущего account-scoped snapshot;
+- при нескольких счётчиках кнопка `Показать все N приборов учёта · текущий объект` разворачивает только приборы выбранного адреса;
+- модельный `MeterVisualCatalog` позволяет назначать локальную иллюстрацию по названию прибора; для VIZAR добавлена отдельная иллюстрация, для неизвестных моделей используется нейтральный fallback;
+- секция `Информация об объекте` сохранена, но строка адреса удалена как дубль; остаются площадь, проживающие и замаскированный ЛС;
+- отдельный экран `Приборы учёта` также переведён на `GasMeter` текущего выбранного объекта;
+- пункт `Расход газа` удалён из меню `Ещё`: история и диаграмма расхода остаются в разделе `Показания`.
 
-Payment flow разделён на безопасную read-only подготовку и mutating создание платежа. После отправки create-payment request неоднозначный timeout/5xx блокирует создание второго платежа до проверки баланса или явного подтверждения пользователем. Возвращаемая сервером ссылка проходит security policy: HTTPS без встроенных credentials и локальных/private hosts либо `sbp:` URI. Изменение баланса считается только подтверждением обновления личного кабинета и не выдаётся за банковский чек.
-
-Alpha07 multi-account isolation, encrypted offline cache, accessibility, notification deep-link и runtime-only account scope сохранены.
+Backend/mutation hardening из beta01 сохранён: POST автоматически не повторяется, неоднозначный результат требует server-state verification, payment URL проходит security policy, а selected account scope остаётся runtime-only.
 
 ## Модули
 
@@ -39,24 +48,18 @@ feature:profile
 feature:service
 ```
 
-## Основные security boundaries
+## Security boundaries
 
 - пароль не сохраняется после успешного login;
 - cookies хранятся только как AES-GCM ciphertext с ключом Android Keystore;
-- `payToken`, UUID и другие operation IDs остаются runtime-only;
-- выбранный account selector также runtime-only и очищается при logout/session expiry/new login;
-- offline dashboard payload шифруется до записи в Room;
-- cache keys строятся через fingerprint, а не raw account number;
-- receipt PDFs хранятся в private archive в зашифрованном виде;
-- clear PDF создаётся только временно для просмотра/шаринга;
-- logout/session expiry очищают private cache/archive;
-- локальная re-lock блокировка не уничтожает PHP-сессию и не хранит biometric templates;
+- `payToken`, UUID и operation IDs остаются runtime-only;
+- selected account selector runtime-only и очищается при logout/session expiry/new login;
+- offline dashboard payload шифруется до Room;
+- receipt PDFs хранятся в protected archive;
 - POST/mutation requests автоматически не повторяются;
-- неоднозначный результат mutation требует server-state verification перед повтором;
-- payment URL проверяется до передачи Custom Tab/банковскому приложению;
+- payment URL проверяется до открытия;
 - UI error copy не раскрывает raw backend details;
-- release network logging не содержит body/cookies/tokens;
-- release keystore/private key не хранится в репозитории и передаётся manual GitHub Actions workflow только через encrypted repository secrets.
+- release keystore/private key не хранится в Git.
 
 ## Build baseline
 
@@ -65,20 +68,16 @@ feature:service
 - CI: JDK 21
 - Kotlin / Compose plugin 2.3.21
 - KSP 2.3.10
-- compileSdk 36
-- targetSdk 36
+- compileSdk / targetSdk 36
 - minSdk 28
 - Build Tools 36.0.0
 - Compose BOM 2026.06.00
 - Room 2.8.4
 - WorkManager 2.11.2
-- AndroidX Biometric 1.1.0
 
-API 36 используется как воспроизводимый stable CI baseline. Переход на API 37 выполняется отдельным controlled upgrade после стабильной доступности SDK и совместимых зависимостей на hosted runners.
+Для debug CI используется `.github/workflows/android-ci.yml`. Для подписанной release-сборки есть manual-only `.github/workflows/android-release.yml`.
 
-Для обычной проверки используется `.github/workflows/android-ci.yml`. Для подписанной release-сборки есть отдельный manual-only `.github/workflows/android-release.yml`; он требует заранее настроенные GitHub Secrets и проверяет итоговый APK через `apksigner`.
-
-См. `BUILDING.md`, `ARCHITECTURE.md`, `BACKEND_PROTOCOL.md`, `SECURITY.md`, `PASS_08_REPORT.md`.
+См. `BUILDING.md`, `ARCHITECTURE.md`, `BACKEND_PROTOCOL.md`, `SECURITY.md`, `PASS_09_REPORT.md`.
 
 ## Privacy
 
