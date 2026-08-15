@@ -22,6 +22,18 @@ class MutationResponseClassifierTest {
     }
 
     @Test
+    fun booleanResultIsAccepted() {
+        val result = MutationResponseClassifier.classify(json.parseToJsonElement("""{"result":true}"""))
+        assertEquals(MutationAck.SUCCESS, result.ack)
+    }
+
+    @Test
+    fun explicitStatusIsAccepted() {
+        val result = MutationResponseClassifier.classify(json.parseToJsonElement("""{"status":"ok"}"""))
+        assertEquals(MutationAck.SUCCESS, result.ack)
+    }
+
+    @Test
     fun errorFieldIsRejected() {
         val result = MutationResponseClassifier.classify(json.parseToJsonElement("""{"error":"bad request"}"""))
         assertEquals(MutationAck.REJECTED, result.ack)
