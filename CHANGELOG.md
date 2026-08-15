@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.8.0-beta01 — 2026-08-15
+
+- первый beta-проход: backend/production stabilization без изменения подтверждённого server contract;
+- `/lk/response.php` mutations требуют явного positive acknowledgement; HTTP 2xx без подтверждения больше не считается успехом;
+- добавлены `MutationResponseClassifier` и regression tests для success/rejected/unknown JSON replies;
+- передача показаний после acknowledgement перепроверяется свежей историей/состоянием счётчика;
+- при timeout/неоднозначном ответе повторная передача показаний блокируется до refresh, чтобы исключить дубль;
+- e-receipt toggle после mutation перепроверяется свежим receipts state и блокируется до refresh при неизвестном результате;
+- add/delete/make-primary ЛС теперь подтверждаются свежим account list, а server-rendered form reply классифицируется отдельно;
+- account mutations получают verification gate после timeout/5xx/неоднозначного ответа;
+- payment create разделён на read-only preparation и mutating phase;
+- после неоднозначного create-payment result новая оплата блокируется до проверки баланса либо явного пользовательского закрытия попытки;
+- payment URL проходит policy: HTTPS без embedded credentials/private-local host либо `sbp:` URI;
+- изменение баланса не выдаётся за банковский чек;
+- добавлены `AccountMutationVerifier`, `ReadingMutationVerifier`, `MutationFailurePolicy`, `PaymentLinkPolicy` и unit tests;
+- versionCode 8001 / versionName 0.8.0-beta01.
+
 ## 0.7.0-alpha07 — 2026-08-15
 
 - runtime-only `AccountSelectionContext` закрепляет выбранный объект между account-sensitive экранами;
