@@ -1,14 +1,18 @@
 package app.gaslk.feature.home
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -18,7 +22,7 @@ import androidx.lifecycle.viewModelScope
 import app.gaslk.core.data.DashboardRepository
 import app.gaslk.core.data.DashboardSource
 import app.gaslk.core.designsystem.SectionCard
-import app.gaslk.core.model.*
+import app.gaslk.core.model.GasMeter
 import app.gaslk.core.network.AuthGateway
 import app.gaslk.core.network.SessionExpiredException
 import app.gaslk.core.network.UserFacingErrorMapper
@@ -32,7 +36,12 @@ import javax.inject.Inject
 
 sealed interface EquipmentUiState {
     data object Loading : EquipmentUiState
-    data class Content(val items: List<GasEquipment>, val offline: Boolean) : EquipmentUiState
+    data class Content(
+        val items: List<GasMeter>,
+        val accountNumber: String?,
+        val address: String?,
+        val offline: Boolean,
+    ) : EquipmentUiState
     data class Error(val message: String) : EquipmentUiState
 }
 
@@ -57,7 +66,9 @@ class EquipmentViewModel @Inject constructor(
             try {
                 val loaded = if (forceNetwork) repository.refreshNetwork() else repository.load()
                 _state.value = EquipmentUiState.Content(
-                    items = loaded.snapshot.equipment,
+                    items = loaded.snapshot.meters,
+                    accountNumber = loaded.snapshot.profile.accountNumber,
+                    address = loaded.snapshot.profile.address,
                     offline = loaded.source is DashboardSource.Cache,
                 )
             } catch (error: Throwable) {
@@ -69,9 +80,9 @@ class EquipmentViewModel @Inject constructor(
                     _state.value = EquipmentUiState.Error(
                         UserFacingErrorMapper.message(
                             error = error,
-                            fallback = "Не удалось загрузить сведения об оборудовании.",
-                            networkFallback = "Нет подключения к сервису и нет сохранённых сведений об оборудовании.",
-                            compatibilityFallback = "Формат сведений об оборудовании изменился. Требуется обновление приложения.",
+                            fallback = "Не удалось загрузить приборы учёта.",
+                            networkFallback = "Нет подключения к сервису и нет сохранённых сведений о приборах учёта.",
+                            compatibilityFallback = "Формат сведений о приборах учёта изменился. Требуется обновление приложения.",
                         ),
                     )
                 }
@@ -96,7 +107,7 @@ fun EquipmentScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Оборудование") },
+                title = { Text("Приборы учёта") },
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.Outlined.ArrowBack, contentDescription = "Назад") }
                 },
@@ -122,7 +133,15 @@ fun EquipmentScreen(
 private fun EquipmentContent(state: EquipmentUiState.Content, modifier: Modifier = Modifier) {
     val formatter = remember { DateTimeFormatter.ofPattern("dd.MM.yyyy") }
     val today = remember { LocalDate.now() }
-    val summary = remember(state.items, today) { EquipmentVerificationCalculator.summarize(state.items, today) }
+    val overdue = remember(state.items, today) {
+        state.items.count { it.nextVerificationDate?.isBefore(today) == true }
+    }
+    val dueSoon = remember(state.items, today) {
+        state.items.count {
+            val date = it.nextVerificationDate
+            date != null && !date.isBefore(today) && !date.isAfter(today.plusDays(90))
+        }
+    }
 
     BoxWithConstraints(modifier.fillMaxSize()) {
         val wide = maxWidth >= 760.dp
@@ -140,25 +159,37 @@ private fun EquipmentContent(state: EquipmentUiState.Content, modifier: Modifier
                         Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Outlined.CloudOff, contentDescription = null)
                             Spacer(Modifier.width(10.dp))
-                            Text("Показаны сохранённые сведения об оборудовании.", style = MaterialTheme.typography.bodySmall)
+                            Text("Показаны сохранённые сведения о приборах текущего объекта.", style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
             }
 
-            item { EquipmentSummary(summary, formatter, wide) }
+            item {
+                SectionCard {
+                    Text("Текущий объект", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    state.address?.takeIf { it.isNotBlank() }?.let { Text(it) }
+                    state.accountNumber?.let { Text(maskAccount(it), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    HorizontalDivider()
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        SummaryChip("Всего", state.items.size, MaterialTheme.colorScheme.secondaryContainer, Modifier.weight(1f))
+                        SummaryChip("Просрочено", overdue, MaterialTheme.colorScheme.errorContainer, Modifier.weight(1f))
+                        SummaryChip("До 90 дней", dueSoon, MaterialTheme.colorScheme.tertiaryContainer, Modifier.weight(1f))
+                    }
+                }
+            }
 
             if (state.items.isEmpty()) {
-                item { SectionCard { Text("Сервис пока не вернул сведения об установленном оборудовании.") } }
+                item { SectionCard { Text("Для текущего объекта приборы учёта не найдены.") } }
             } else {
-                items(state.items, key = { "${it.name}-${it.type}-${it.verificationDate}" }) { item ->
-                    EquipmentCard(item, formatter, today)
+                items(state.items, key = { it.operationKey }) { meter ->
+                    MeterDetailsCard(meter, formatter, today)
                 }
             }
 
             item {
                 Text(
-                    "Статус поверки рассчитывается только по дате, которую вернул личный кабинет. Если дата отсутствует, приложение не пытается её угадывать.",
+                    "Здесь отображаются только приборы выбранного объекта. Смена объекта в верхнем переключателе главной страницы меняет и этот список.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
@@ -169,117 +200,80 @@ private fun EquipmentContent(state: EquipmentUiState.Content, modifier: Modifier
 }
 
 @Composable
-private fun EquipmentSummary(
-    summary: EquipmentVerificationSummary,
-    formatter: DateTimeFormatter,
-    wide: Boolean,
-) = SectionCard {
+private fun SummaryChip(label: String, value: Int, color: Color, modifier: Modifier = Modifier) {
+    Surface(modifier = modifier, shape = MaterialTheme.shapes.medium, color = color) {
+        Column(Modifier.padding(10.dp)) {
+            Text(value.toString(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text(label, style = MaterialTheme.typography.labelSmall)
+        }
+    }
+}
+
+@Composable
+private fun MeterDetailsCard(meter: GasMeter, formatter: DateTimeFormatter, today: LocalDate) = SectionCard {
+    val date = meter.nextVerificationDate
+    val overdue = date?.isBefore(today) == true
+    val dueSoon = date != null && !overdue && !date.isAfter(today.plusDays(90))
+    val drawable = when (MeterVisualCatalog.resolve(meter.name)) {
+        MeterVisualKind.VIZAR -> R.drawable.ic_meter_vizar
+        MeterVisualKind.GENERIC -> R.drawable.ic_meter_generic
+    }
+
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.Outlined.Build, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text("Состояние оборудования", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-            Text("Установлено: ${summary.total}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Surface(
+            modifier = Modifier.size(84.dp),
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+        ) {
+            Image(
+                painter = painterResource(drawable),
+                contentDescription = "Прибор учёта ${meter.name}",
+                modifier = Modifier.padding(8.dp),
+            )
         }
-        summary.nextVerification?.let {
-            Column(horizontalAlignment = Alignment.End) {
-                Text("Ближайшая поверка", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(it.format(formatter), fontWeight = FontWeight.SemiBold)
-            }
-        }
-    }
-
-    HorizontalDivider()
-
-    if (wide) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            StatusStat("Просрочено", summary.overdue, VerificationStatus.OVERDUE, Modifier.weight(1f))
-            StatusStat("До 90 дней", summary.dueSoon, VerificationStatus.DUE_SOON, Modifier.weight(1f))
-            StatusStat("В норме", summary.valid, VerificationStatus.VALID, Modifier.weight(1f))
-            StatusStat("Без даты", summary.unknown, VerificationStatus.UNKNOWN, Modifier.weight(1f))
-        }
-    } else {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatusStat("Просрочено", summary.overdue, VerificationStatus.OVERDUE, Modifier.weight(1f))
-            StatusStat("До 90 дней", summary.dueSoon, VerificationStatus.DUE_SOON, Modifier.weight(1f))
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatusStat("В норме", summary.valid, VerificationStatus.VALID, Modifier.weight(1f))
-            StatusStat("Без даты", summary.unknown, VerificationStatus.UNKNOWN, Modifier.weight(1f))
-        }
-    }
-}
-
-@Composable
-private fun StatusStat(label: String, value: Int, status: VerificationStatus, modifier: Modifier = Modifier) {
-    val container = when (status) {
-        VerificationStatus.OVERDUE -> MaterialTheme.colorScheme.errorContainer
-        VerificationStatus.DUE_SOON -> MaterialTheme.colorScheme.tertiaryContainer
-        VerificationStatus.VALID -> MaterialTheme.colorScheme.secondaryContainer
-        VerificationStatus.UNKNOWN -> MaterialTheme.colorScheme.surfaceContainerHighest
-    }
-    val content = when (status) {
-        VerificationStatus.OVERDUE -> MaterialTheme.colorScheme.onErrorContainer
-        VerificationStatus.DUE_SOON -> MaterialTheme.colorScheme.onTertiaryContainer
-        VerificationStatus.VALID -> MaterialTheme.colorScheme.onSecondaryContainer
-        VerificationStatus.UNKNOWN -> MaterialTheme.colorScheme.onSurfaceVariant
-    }
-    Surface(modifier = modifier, shape = MaterialTheme.shapes.medium, color = container) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(value.toString(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = content)
-            Text(label, style = MaterialTheme.typography.labelSmall, color = content)
-        }
-    }
-}
-
-@Composable
-private fun EquipmentCard(item: GasEquipment, formatter: DateTimeFormatter, today: LocalDate) = SectionCard {
-    val status = EquipmentVerificationCalculator.status(item.verificationDate, today)
-    Row(verticalAlignment = Alignment.Top) {
-        Icon(Icons.Outlined.GasMeter, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(item.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            item.type?.takeIf { it.isNotBlank() }?.let {
-                Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            Text(meter.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            Text("Счётчик газа", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            meter.serialNumber?.takeIf { it.isNotBlank() }?.let { Text("№ $it", style = MaterialTheme.typography.bodySmall) }
         }
-        VerificationBadge(status)
+        VerificationBadge(overdue, dueSoon)
     }
 
     HorizontalDivider()
-    when (status) {
-        VerificationStatus.UNKNOWN -> Text("Дата поверки не указана", style = MaterialTheme.typography.bodyMedium)
-        VerificationStatus.OVERDUE -> Text(
-            "Срок поверки: ${item.verificationDate?.format(formatter)}",
-            color = MaterialTheme.colorScheme.error,
-            fontWeight = FontWeight.SemiBold,
-        )
-        VerificationStatus.DUE_SOON -> Text(
-            "Поверка требуется до ${item.verificationDate?.format(formatter)}",
-            color = MaterialTheme.colorScheme.tertiary,
-            fontWeight = FontWeight.Medium,
-        )
-        VerificationStatus.VALID -> Text("Следующая поверка: ${item.verificationDate?.format(formatter)}")
+    meter.lastReading?.let { Text("Последние показания: ${formatReading(it)}") }
+    when {
+        date == null -> Text("Дата следующей поверки не указана", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        overdue -> Text("Поверка просрочена с ${date.format(formatter)}", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
+        dueSoon -> Text("Поверка требуется до ${date.format(formatter)}", color = MaterialTheme.colorScheme.tertiary, fontWeight = FontWeight.SemiBold)
+        else -> Text("Следующая поверка: ${date.format(formatter)}")
     }
 }
 
 @Composable
-private fun VerificationBadge(status: VerificationStatus) {
-    val label = when (status) {
-        VerificationStatus.UNKNOWN -> "Без даты"
-        VerificationStatus.OVERDUE -> "Просрочено"
-        VerificationStatus.DUE_SOON -> "Скоро"
-        VerificationStatus.VALID -> "В норме"
-    }
-    val container = when (status) {
-        VerificationStatus.OVERDUE -> MaterialTheme.colorScheme.errorContainer
-        VerificationStatus.DUE_SOON -> MaterialTheme.colorScheme.tertiaryContainer
-        VerificationStatus.VALID -> MaterialTheme.colorScheme.secondaryContainer
-        VerificationStatus.UNKNOWN -> MaterialTheme.colorScheme.surfaceContainerHighest
+private fun VerificationBadge(overdue: Boolean, dueSoon: Boolean) {
+    val label: String
+    val container: Color
+    val content: Color
+    when {
+        overdue -> {
+            label = "Просрочено"
+            container = MaterialTheme.colorScheme.errorContainer
+            content = MaterialTheme.colorScheme.onErrorContainer
+        }
+        dueSoon -> {
+            label = "Скоро"
+            container = MaterialTheme.colorScheme.tertiaryContainer
+            content = MaterialTheme.colorScheme.onTertiaryContainer
+        }
+        else -> {
+            label = "В норме"
+            container = MaterialTheme.colorScheme.secondaryContainer
+            content = MaterialTheme.colorScheme.onSecondaryContainer
+        }
     }
     Surface(shape = MaterialTheme.shapes.extraLarge, color = container) {
-        Text(label, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium)
+        Text(label, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium, color = content)
     }
 }
 
@@ -293,8 +287,11 @@ private fun EquipmentError(message: String, retry: () -> Unit, modifier: Modifie
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Icon(Icons.Outlined.BuildCircle, contentDescription = null, modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
+        Icon(Icons.Outlined.GasMeter, contentDescription = null, modifier = Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
         Text(message)
         Button(onClick = retry) { Text("Повторить") }
     }
 }
+
+private fun maskAccount(value: String): String = if (value.length <= 4) value else "••••••••${value.takeLast(4)}"
+private fun formatReading(value: Double): String = if (value % 1.0 == 0.0) "${value.toLong()} м³" else "${value.toString().replace('.', ',')} м³"
