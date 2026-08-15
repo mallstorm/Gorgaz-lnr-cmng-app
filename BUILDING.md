@@ -1,4 +1,4 @@
-# Building GasLK 0.7.0-alpha07
+# Building GasLK 0.8.0-beta01
 
 ## Toolchain
 
@@ -12,13 +12,9 @@
 
 `minSdk 28`, `targetSdk 36`, `compileSdk 36`.
 
-API 36 закреплён как воспроизводимый stable CI baseline. Переход на API 37 выполняется отдельным controlled upgrade после стабильной доступности SDK и совместимых AndroidX-линий на hosted runners.
+API 36 закреплён как воспроизводимый stable CI baseline.
 
 ## Локальная debug-сборка
-
-Репозиторий содержит проверенный Gradle Wrapper 9.5.0.
-
-Linux/macOS:
 
 ```bash
 chmod +x gradlew
@@ -31,62 +27,53 @@ Windows:
 .\gradlew.bat --no-daemon test :app:assembleDebug
 ```
 
-Debug APK:
+Debug APK: `app/build/outputs/apk/debug/app-debug.apk`.
 
-```text
-app/build/outputs/apk/debug/app-debug.apk
-```
+## GitHub Actions
 
-## GitHub Actions: debug CI
+`.github/workflows/android-ci.yml` выполняет wrapper validation, unit tests и `:app:assembleDebug`, затем публикует APK и test reports. Workflow использует `concurrency` + `cancel-in-progress`.
 
-`.github/workflows/android-ci.yml` выполняет checkout, JDK 21, Android SDK 36/Build Tools 36.0.0, Gradle Wrapper validation, `test :app:assembleDebug` и публикует APK/test reports.
-
-Workflow использует `concurrency` + `cancel-in-progress`, поэтому устаревший запуск той же ветки отменяется при новом push.
-
-## GitHub Actions: signed release
-
-`.github/workflows/android-release.yml` запускается **только вручную** через `workflow_dispatch`. Keystore в репозиторий не добавляется.
-
-Repository secrets:
+`.github/workflows/android-release.yml` запускается вручную и требует repository secrets:
 
 - `GASLK_RELEASE_KEYSTORE_B64`;
 - `GASLK_STORE_PASSWORD`;
 - `GASLK_KEY_ALIAS`;
 - `GASLK_KEY_PASSWORD`.
 
-Workflow временно восстанавливает keystore в `$RUNNER_TEMP`, выполняет `test :app:assembleRelease`, проверяет APK через `apksigner verify`, считает SHA-256 и публикует APK/checksum/mapping. Без полного набора secrets workflow завершается до release build.
+Signed workflow временно восстанавливает keystore в `$RUNNER_TEMP`, запускает tests + `assembleRelease`, проверяет APK через `apksigner verify`, считает SHA-256 и публикует APK/checksum/mapping.
 
-## Alpha07 smoke-test
+## Beta01 mutation smoke-test
 
-1. Clean install и login существующего аккаунта.
-2. Перезапустить приложение и проверить восстановление сессии/re-lock.
-3. При нескольких ЛС переключить объект A → B.
-4. После переключения открыть «Расход газа», «Показания», «Квитанции» и «Оплата»: данные/refresh должны оставаться в scope объекта B.
-5. После пункта 3 отключить сеть: cached snapshot не должен возвращаться к объекту A.
-6. Проверить analytics 6/12/all; объект и замаскированный ЛС должны быть видны вверху.
-7. Включить TalkBack: график analytics и график истории показаний должны иметь текстовое описание.
-8. Проверить bottom navigation как tabs; на 840dp+ остаётся NavigationRail.
-9. Установить увеличенный системный font scale и полностью прокрутить Settings.
-10. Включить reminders и предоставить notification permission.
-11. Проверить reminder в первом окне 15–22 и follow-up 23–25; повторное выполнение worker не должно дублировать уже доставленный вид уведомления для того же ЛС.
-12. Нажать reminder notification: приложение должно открыть «Показания».
-13. Повторить пункт 12 с активным app-lock: сначала системная разблокировка, затем переход в «Показания».
-14. После подтверждённой передачи показаний reminder текущего ЛС в этом месяце должен быть подавлен.
-15. Logout/session expiry должны очистить runtime account selector вместе с cookies/cache/private PDF state.
-16. Live reading/payment/account mutation выполнять только с реальными допустимыми данными; POST не должен автоматически повторяться после timeout.
+Mutation tests выполнять только на допустимых реальных данных и **не повторять запрос вслепую после timeout**.
 
-## Release gate
+1. Login, session restore и выбранный ЛС должны работать как в alpha07.
+2. Передача показаний: после серверного acknowledgement приложение обновляет историю. Если refresh не подтвердил новое значение, UI предупреждает не отправлять его повторно.
+3. Имитировать потерю сети во время/сразу после submit: кнопка повторной передачи должна оставаться заблокированной до успешного refresh.
+4. E-receipt toggle: после изменения проверить, что обновлённый backend state совпадает с requested state. Неоднозначный результат блокирует повторный toggle до refresh.
+5. Add account: после формы новый ЛС должен реально появиться в свежем списке; только это считается окончательным подтверждением.
+6. Delete account: после формы удалённый ЛС должен исчезнуть из свежего списка.
+7. Make primary: свежий список должен пометить выбранный ЛС как основной.
+8. При timeout/5xx/unknown response любой account mutation должен заблокировать следующие изменения до refresh списка.
+9. Payment QR и Card: перед mutation выполняется fresh read. После получения URL новая оплата блокируется до возврата/проверки предыдущей попытки.
+10. При timeout/5xx после payment-create POST новая оплата должна быть заблокирована как ambiguous attempt.
+11. «Проверить ещё раз» только обновляет баланс и **не** создаёт второй payment request.
+12. «Закрыть попытку» требует отдельного предупреждения о риске двойной оплаты.
+13. Payment URL: проверить HTTPS flow и `sbp:` intent; HTTP/local/private destinations должны быть отклонены до открытия.
+14. Изменение баланса показывается как изменение данных ЛК, а не как банковский чек.
+15. Expired session во время любого mutation/read переводит приложение в повторную авторизацию; DDoS-Guard не обходится и показывается как compatibility state.
+16. Проверить offline cache, PDF archive, logout wipe, TalkBack и large-font regression из alpha07.
 
-До `0.8.0-beta01` обязательны:
+## Beta → RC release gate
 
-- зелёный Android CI alpha07;
-- alpha07 APK установлен минимум на двух Android API generations;
-- multi-account scope проверен online + offline;
-- TalkBack/large-font smoke пройден;
-- notification tap/app-lock route проверен;
-- login/session restore/re-lock/logout/session-expiry проверены;
-- parser/network/security/model/reminder unit tests проходят;
+До `0.9.0-rc1` обязательны:
+
+- зелёный Android CI beta01;
+- beta APK установлен минимум на двух Android API generations;
+- реальные reading/e-receipt/account/payment flows проверены на устройстве;
+- ни один mutation не сообщает success без явного acknowledgement и/или post-state verification;
+- ambiguous mutation нельзя случайно повторить одним нажатием;
+- multi-account isolation проверена online/offline;
+- login/session expiry/DDoS-Guard/parser edge cases проверены;
 - receipt archive не оставляет clear PDF в persistent storage;
 - SQLite/Logcat inspection не раскрывает PII/tokens;
-- reading/e-receipt/account/payment live operations подтверждены backend;
-- signed-release workflow позднее проверен на постоянном release keystore перед RC.
+- signed-release workflow проверен с постоянным release keystore перед RC.
