@@ -1,10 +1,15 @@
 package app.gaslk.feature.home
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -21,14 +26,20 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.gaslk.core.designsystem.LabelValueRow
 import app.gaslk.core.designsystem.SectionCard
 import app.gaslk.core.model.*
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -81,6 +92,13 @@ fun DashboardScreen(
 
             is HomeUiState.Content -> BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
                 val wide = maxWidth >= 760.dp
+                val displayMeters = remember(current.data) {
+                    MeterPresentationResolver.resolve(
+                        meters = current.data.meters,
+                        equipment = current.data.equipment,
+                        readings = current.data.readings,
+                    )
+                }
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxHeight()
@@ -105,7 +123,7 @@ fun DashboardScreen(
                     }
 
                     item { SubscriberBalanceHero(current.data, onOpenPayments) }
-                    item { MeteringDevicesCard(current.data.meters) }
+                    item { MeteringDevicesCard(displayMeters) }
                     item { ObjectCard(current.data.profile) }
 
                     if (current.data.receipts.isNotEmpty()) {
@@ -222,7 +240,7 @@ private fun SubscriberBalanceHero(data: DashboardSnapshot, onPay: () -> Unit) {
         )
 
         if (maxWidth < 350.dp) {
-            Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 FinancePane(data.balance, onPay, Modifier.fillMaxWidth())
                 HorizontalDivider(color = Color.White.copy(alpha = .22f))
                 SubscriberPane(data.profile, Modifier.fillMaxWidth())
@@ -230,14 +248,14 @@ private fun SubscriberBalanceHero(data: DashboardSnapshot, onPay: () -> Unit) {
         } else {
             Row(
                 Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(20.dp),
-                horizontalArrangement = Arrangement.spacedBy(18.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                FinancePane(data.balance, onPay, Modifier.weight(.47f))
+                FinancePane(data.balance, onPay, Modifier.weight(.46f))
                 VerticalDivider(
                     modifier = Modifier.fillMaxHeight().width(1.dp),
                     color = Color.White.copy(alpha = .24f),
                 )
-                SubscriberPane(data.profile, Modifier.weight(.53f))
+                SubscriberPane(data.profile, Modifier.weight(.54f))
             }
         }
     }
@@ -252,15 +270,18 @@ private fun FinancePane(balance: Balance, onPay: () -> Unit, modifier: Modifier 
         else -> "Баланс"
     }
 
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(title, color = Color.White.copy(alpha = .86f), style = MaterialTheme.typography.titleMedium)
         Text(
             formatRub(amount),
-            style = MaterialTheme.typography.displaySmall,
             color = Color.White,
             fontWeight = FontWeight.Bold,
+            fontSize = 30.sp,
+            lineHeight = 34.sp,
+            maxLines = 1,
+            softWrap = false,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             balance.accrued?.let { MiniStat("Начислено", formatRub(it.rubles)) }
             balance.paid?.let { MiniStat("Оплачено", formatRub(it.rubles)) }
         }
@@ -280,43 +301,75 @@ private fun FinancePane(balance: Balance, onPay: () -> Unit, modifier: Modifier 
 
 @Composable
 private fun SubscriberPane(profile: UserProfile, modifier: Modifier = Modifier) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Surface(
             shape = MaterialTheme.shapes.extraLarge,
             color = Color.White.copy(alpha = .13f),
         ) {
             Text(
                 "Абонент",
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                modifier = Modifier.padding(horizontal = 11.dp, vertical = 4.dp),
                 color = Color.White.copy(alpha = .9f),
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.labelMedium,
             )
         }
 
         Text(
             profile.fullName?.takeIf { it.isNotBlank() } ?: "Данные абонента",
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
+            fontSize = 18.sp,
+            lineHeight = 22.sp,
+            fontWeight = FontWeight.SemiBold,
             color = Color.White,
             maxLines = 3,
             overflow = TextOverflow.Ellipsis,
         )
 
-        Text("Лицевой счёт", color = Color.White.copy(alpha = .68f), style = MaterialTheme.typography.bodySmall)
-        Text(maskAccount(profile.accountNumber), color = Color.White, fontWeight = FontWeight.Medium)
+        Spacer(Modifier.height(1.dp))
+        Text("Лицевой счёт", color = Color.White.copy(alpha = .68f), style = MaterialTheme.typography.labelSmall)
+        CopyableAccountNumber(profile.accountNumber, Color.White)
 
         profile.address?.takeIf { it.isNotBlank() }?.let { address ->
-            Spacer(Modifier.height(2.dp))
-            Text("Объект", color = Color.White.copy(alpha = .68f), style = MaterialTheme.typography.bodySmall)
+            Text("Объект", color = Color.White.copy(alpha = .68f), style = MaterialTheme.typography.labelSmall)
             Text(
-                address,
+                compactAddress(address),
                 color = Color.White,
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 3,
+                fontSize = 14.sp,
+                lineHeight = 18.sp,
+                maxLines = 4,
                 overflow = TextOverflow.Ellipsis,
             )
         }
     }
+}
+
+@Composable
+private fun CopyableAccountNumber(accountNumber: String?, color: Color) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var pendingCopy by remember(accountNumber) { mutableStateOf<Job?>(null) }
+    val visible = maskAccount(accountNumber)
+
+    Text(
+        text = visible,
+        color = color,
+        fontWeight = FontWeight.Medium,
+        modifier = Modifier
+            .semantics { contentDescription = "Лицевой счёт $visible. Нажмите, чтобы скопировать номер." }
+            .clickable(enabled = !accountNumber.isNullOrBlank()) {
+                pendingCopy?.cancel()
+                pendingCopy = scope.launch {
+                    delay(1000)
+                    copyAccountNumber(context, accountNumber.orEmpty())
+                }
+            },
+    )
+}
+
+private fun copyAccountNumber(context: Context, accountNumber: String) {
+    if (accountNumber.isBlank()) return
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    clipboard.setPrimaryClip(ClipData.newPlainText("Лицевой счёт", accountNumber))
+    Toast.makeText(context, "Лицевой номер скопирован", Toast.LENGTH_SHORT).show()
 }
 
 @Composable
@@ -347,8 +400,8 @@ private fun FlameWatermark(modifier: Modifier = Modifier) {
 @Composable
 private fun MiniStat(label: String, value: String) {
     Column {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = .70f))
-        Text(value, color = Color.White, fontWeight = FontWeight.SemiBold)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = .70f))
+        Text(value, color = Color.White, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -402,8 +455,7 @@ private fun MeterRow(meter: GasMeter, today: LocalDate) {
     val verificationDate = meter.nextVerificationDate
     val overdue = verificationDate?.isBefore(today) == true
     val dueSoon = verificationDate != null && !overdue && !verificationDate.isAfter(today.plusDays(90))
-    val visual = MeterVisualCatalog.resolve(meter.name)
-    val drawable = when (visual) {
+    val drawable = when (MeterVisualCatalog.resolve(meter.name)) {
         MeterVisualKind.VIZAR -> R.drawable.ic_meter_vizar
         MeterVisualKind.GENERIC -> R.drawable.ic_meter_generic
     }
@@ -413,7 +465,7 @@ private fun MeterRow(meter: GasMeter, today: LocalDate) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Surface(
-            modifier = Modifier.size(78.dp),
+            modifier = Modifier.size(72.dp),
             shape = RoundedCornerShape(18.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
@@ -423,17 +475,17 @@ private fun MeterRow(meter: GasMeter, today: LocalDate) {
                 modifier = Modifier.padding(8.dp),
             )
         }
-        Spacer(Modifier.width(14.dp))
+        Spacer(Modifier.width(12.dp))
 
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(meter.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Text("Счётчик газа", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Счётчик газа", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             meter.serialNumber?.takeIf { it.isNotBlank() }?.let {
                 Text("№ $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
 
-        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             when {
                 overdue -> StatusBadge("Просрочена поверка", MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.onErrorContainer)
                 dueSoon -> StatusBadge("Поверка скоро", MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer)
@@ -442,7 +494,7 @@ private fun MeterRow(meter: GasMeter, today: LocalDate) {
             verificationDate?.let {
                 Text(
                     "Поверка до ${it.format(DateTimeFormatter.ofPattern("dd.MM.yyyy"))}",
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -454,12 +506,12 @@ private fun MeterRow(meter: GasMeter, today: LocalDate) {
 private fun StatusBadge(label: String, container: Color, content: Color) {
     Surface(shape = MaterialTheme.shapes.extraLarge, color = container) {
         Row(
-            Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Icon(Icons.Outlined.Schedule, null, Modifier.size(16.dp), tint = content)
-            Text(label, style = MaterialTheme.typography.labelMedium, color = content)
+            Icon(Icons.Outlined.Schedule, null, Modifier.size(14.dp), tint = content)
+            Text(label, style = MaterialTheme.typography.labelSmall, color = content)
         }
     }
 }
@@ -469,7 +521,12 @@ private fun ObjectCard(profile: UserProfile) = SectionCard {
     Text("Информация об объекте", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
     profile.totalAreaM2?.let { LabelValueRow("Площадь", "${it.toString().replace('.', ',')} м²") }
     profile.residentsCount?.let { LabelValueRow("Проживающих", "$it") }
-    profile.accountNumber?.let { LabelValueRow("Лицевой счёт", maskAccount(it)) }
+    profile.accountNumber?.let {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("Лицевой счёт", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            CopyableAccountNumber(it, MaterialTheme.colorScheme.onSurface)
+        }
+    }
 }
 
 @Composable
@@ -529,6 +586,12 @@ private fun ErrorPane(message: String, retry: () -> Unit, modifier: Modifier = M
         Button(onClick = retry) { Text("Повторить") }
     }
 }
+
+private fun compactAddress(value: String): String = value
+    .replace(Regex("^\\s*\\d{6}\\s*,?\\s*"), "")
+    .replace(Regex("(?i)Луганская\\s+Народная\\s+(?:Республика|респ\\.)\\s*,?\\s*"), "")
+    .replace(Regex("\\s+"), " ")
+    .trim()
 
 private fun maskAccount(value: String?): String = value?.let {
     if (it.length <= 4) it else "••••••••${it.takeLast(4)}"
