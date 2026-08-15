@@ -3,6 +3,7 @@ package app.gaslk.core.network
 import app.gaslk.core.model.*
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertNotEquals
 import org.junit.Test
 
 class AccountSelectionContextTest {
@@ -14,6 +15,19 @@ class AccountSelectionContextTest {
 
         assertEquals("selector-a", context.currentSelector())
         assertEquals("000000000001", context.currentAccountNumber())
+        assertEquals(AccountSelection("selector-a", "000000000001"), context.selection.value)
+    }
+
+    @Test
+    fun publishesAChangedAccountForRetainedFeatureViewModels() {
+        val context = AccountSelectionContext()
+        context.update("selector-a", snapshot("000000000001"))
+        val first = context.selection.value
+
+        context.update("selector-b", snapshot("000000000002"))
+
+        assertNotEquals(first, context.selection.value)
+        assertEquals(AccountSelection("selector-b", "000000000002"), context.selection.value)
     }
 
     @Test
@@ -34,6 +48,7 @@ class AccountSelectionContextTest {
 
         assertNull(context.currentSelector())
         assertNull(context.currentAccountNumber())
+        assertEquals(AccountSelection(), context.selection.value)
     }
 
     private fun snapshot(number: String, accounts: List<AccountRef> = listOf(
