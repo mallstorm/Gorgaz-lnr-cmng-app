@@ -20,6 +20,7 @@ sealed interface AccountsUiState {
         val accounts: List<AccountRef>,
         val currentAccountNumber: String?,
         val busy: Boolean = false,
+        val requiresRefreshBeforeMutation: Boolean = false,
         val showAdd: Boolean = false,
         val newAccount: String = "",
         val newAddress: String = "",
@@ -62,6 +63,7 @@ class AccountsViewModel @Inject constructor(
 
     fun attach() {
         val state = _state.value as? AccountsUiState.Content ?: return
+        if (!mutationAllowed(state)) return
         val error = when {
             state.newAccount.length != 12 -> "Номер лицевого счёта должен содержать 12 цифр"
             state.newAddress.trim().length < 5 -> "Укажите адрес объекта"
@@ -78,12 +80,13 @@ class AccountsViewModel @Inject constructor(
             operation = { accountGateway.attach(AccountAttachRequest(target, state.newAddress.trim(), state.verification.trim())) },
             verify = { AccountMutationVerifier.attached(it.accounts, target) },
             confirmedMessage = "Лицевой счёт добавлен и появился в списке объектов.",
-            pendingMessage = "Запрос отправлен, но новый лицевой счёт пока не появился в списке. Обновите данные позже перед повторной попыткой.",
+            pendingMessage = "Запрос отправлен, но новый лицевой счёт пока не появился в списке. Повторное изменение заблокировано до обновления списка.",
         )
     }
 
     fun confirmDelete() {
         val state = _state.value as? AccountsUiState.Content ?: return
+        if (!mutationAllowed(state)) return
         val account = state.pendingDelete ?: return
         if (account.isPrimary) {
             _state.value = state.copy(pendingDelete = null)
@@ -95,20 +98,33 @@ class AccountsViewModel @Inject constructor(
             operation = { accountGateway.delete(account.number) },
             verify = { AccountMutationVerifier.deleted(it.accounts, account.number) },
             confirmedMessage = "Лицевой счёт удалён и больше не отображается в списке объектов.",
-            pendingMessage = "Запрос на удаление отправлен, но лицевой счёт пока остаётся в списке. Обновите данные позже перед повтором.",
+            pendingMessage = "Запрос на удаление отправлен, но лицевой счёт пока остаётся в списке. Повторное изменение заблокировано до обновления.",
         )
     }
 
     fun confirmPrimary() {
         val state = _state.value as? AccountsUiState.Content ?: return
+        if (!mutationAllowed(state)) return
         val account = state.pendingPrimary ?: return
         executeVerified(
             fallback = "Не удалось изменить основной лицевой счёт",
             operation = { accountGateway.makePrimary(account.number) },
             verify = { AccountMutationVerifier.primary(it.accounts, account.number) },
             confirmedMessage = "Основной лицевой счёт изменён и подтверждён обновлённым списком.",
-            pendingMessage = "Сервер принял запрос, но новый основной лицевой счёт пока не отражён в списке. Обновите данные позже.",
+            pendingMessage = "Сервер принял запрос, но новый основной лицевой счёт пока не отражён в списке. Повторное изменение заблокировано до обновления.",
         )
+    }
+
+    private fun mutationAllowed(state: AccountsUiState.Content): Boolean {
+        if (!state.requiresRefreshBeforeMutation) return true
+        viewModelScope.launch {
+            _effects.send(
+                AccountsEffect.Message(
+                    "Результат предыдущего изменения нужно проверить. Сначала обновите список объектов, чтобы не повторить операцию.",
+                ),
+            )
+        }
+        return false
     }
 
     private fun executeVerified(
@@ -119,7 +135,7 @@ class AccountsViewModel @Inject constructor(
         pendingMessage: String,
     ) {
         val initial = _state.value as? AccountsUiState.Content ?: return
-        if (initial.busy) return
+        if (initial.busy || initial.requiresRefreshBeforeMutation) return
         _state.value = initial.copy(busy = true, pendingDelete = null, pendingPrimary = null)
         viewModelScope.launch {
             val serverResult = try {
@@ -130,32 +146,46 @@ class AccountsViewModel @Inject constructor(
                     authGateway.clearLocalSession()
                     _effects.send(AccountsEffect.SessionExpired)
                 } else {
-                    _state.value = initial.copy(busy = false, pendingDelete = null, pendingPrimary = null)
-                    _effects.send(AccountsEffect.Message(mapMutationError(e, fallback)))
+                    val uncertain = MutationFailurePolicy.outcomeMayBeUnknown(e)
+                    _state.value = initial.copy(
+                        busy = false,
+                        requiresRefreshBeforeMutation = uncertain,
+                        pendingDelete = null,
+                        pendingPrimary = null,
+                    )
+                    _effects.send(AccountsEffect.Message(mapMutationError(e, fallback, uncertain)))
                 }
                 return@launch
             }
 
             try {
                 val snapshot = repository.refreshNetwork(section = ProfileSection.ACCOUNTS).snapshot
-                _state.value = AccountsUiState.Content(snapshot.accounts, snapshot.profile.accountNumber)
-                _effects.send(
-                    AccountsEffect.Message(
-                        if (verify(snapshot)) confirmedMessage
-                        else if (serverResult.success) pendingMessage
-                        else pendingMessage,
-                    ),
+                val confirmed = verify(snapshot)
+                _state.value = AccountsUiState.Content(
+                    accounts = snapshot.accounts,
+                    currentAccountNumber = snapshot.profile.accountNumber,
+                    requiresRefreshBeforeMutation = !confirmed,
                 )
+                _effects.send(AccountsEffect.Message(if (confirmed) confirmedMessage else pendingMessage))
             } catch (e: Throwable) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 if (e is SessionExpiredException) {
                     authGateway.clearLocalSession()
                     _effects.send(AccountsEffect.SessionExpired)
                 } else {
-                    _state.value = initial.copy(busy = false, pendingDelete = null, pendingPrimary = null)
+                    _state.value = initial.copy(
+                        busy = false,
+                        requiresRefreshBeforeMutation = true,
+                        pendingDelete = null,
+                        pendingPrimary = null,
+                    )
                     _effects.send(
                         AccountsEffect.Message(
-                            "Запрос был отправлен серверу, но перепроверить список объектов не удалось. Не повторяйте операцию сразу — сначала обновите список позже.",
+                            if (serverResult.success) {
+                                "Сервер подтвердил запрос, но перепроверить список объектов не удалось. Повторные изменения заблокированы до обновления списка."
+                            } else {
+                                "Запрос был отправлен серверу, но его результат не удалось подтвердить. Повторные изменения заблокированы до обновления списка."
+                            },
                         ),
                     )
                 }
@@ -167,7 +197,11 @@ class AccountsViewModel @Inject constructor(
         _state.value = AccountsUiState.Loading
         try {
             val data = repository.refreshNetwork(section = ProfileSection.ACCOUNTS).snapshot
-            _state.value = AccountsUiState.Content(data.accounts, data.profile.accountNumber)
+            _state.value = AccountsUiState.Content(
+                accounts = data.accounts,
+                currentAccountNumber = data.profile.accountNumber,
+                requiresRefreshBeforeMutation = false,
+            )
         } catch (e: Throwable) {
             if (e is kotlinx.coroutines.CancellationException) throw e
             if (e is SessionExpiredException) {
@@ -181,17 +215,22 @@ class AccountsViewModel @Inject constructor(
 
     private fun mutate(block: (AccountsUiState.Content) -> AccountsUiState.Content) {
         val state = _state.value as? AccountsUiState.Content ?: return
-        if (!state.busy) _state.value = block(state)
+        if (!state.busy && !state.requiresRefreshBeforeMutation) _state.value = block(state)
     }
 
-    private fun mapMutationError(error: Throwable, fallback: String): String = UserFacingErrorMapper.message(
-        error = error,
-        fallback = fallback,
-        networkFallback = "Связь с сервисом прервалась во время изменения. Результат запроса неизвестен; сначала обновите список объектов и только потом решайте, нужно ли повторять операцию.",
-        operationRejectedFallback = "Сервис отклонил изменение лицевого счёта. Данные не были подтверждены сервером.",
-        compatibilityFallback = "Формат управления лицевыми счетами изменился. Требуется обновление приложения.",
-        missingContextFallback = "Сервис не предоставил параметры управления лицевыми счетами. Обновите данные и повторите попытку.",
-    )
+    private fun mapMutationError(error: Throwable, fallback: String, uncertain: Boolean): String {
+        if (uncertain) {
+            return "Связь или формат ответа нарушились после отправки запроса. Результат неизвестен; повторные изменения заблокированы до обновления списка объектов."
+        }
+        return UserFacingErrorMapper.message(
+            error = error,
+            fallback = fallback,
+            networkFallback = "Не удалось связаться с сервисом.",
+            operationRejectedFallback = "Сервис отклонил изменение лицевого счёта. Данные не были подтверждены сервером.",
+            compatibilityFallback = "Формат управления лицевыми счетами изменился. Требуется обновление приложения.",
+            missingContextFallback = "Сервис не предоставил параметры управления лицевыми счетами. Обновите данные и повторите попытку.",
+        )
+    }
 
     private fun mapLoadError(error: Throwable): String = UserFacingErrorMapper.message(
         error = error,
