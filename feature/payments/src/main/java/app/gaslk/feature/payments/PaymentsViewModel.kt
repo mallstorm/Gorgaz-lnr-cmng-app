@@ -23,11 +23,17 @@ sealed interface PaymentsUiState {
         val amount: String,
         val method: PaymentMethod = PaymentMethod.QR,
         val creating: Boolean = false,
+        val verificationInProgress: Boolean = false,
         val validationError: String? = null,
         val paymentLaunched: Boolean = false,
         val verificationStatus: PaymentVerificationStatus = PaymentVerificationStatus.NONE,
         val baselineBalance: Double? = null,
-    ) : PaymentsUiState
+    ) : PaymentsUiState {
+        val hasUnresolvedAttempt: Boolean
+            get() = verificationStatus == PaymentVerificationStatus.AWAITING_RETURN ||
+                verificationStatus == PaymentVerificationStatus.NOT_CONFIRMED ||
+                verificationStatus == PaymentVerificationStatus.CHECK_FAILED
+    }
     data class Error(val message: String) : PaymentsUiState
 }
 
@@ -54,16 +60,26 @@ class PaymentsViewModel @Inject constructor(
     fun updateAmount(value: String) {
         val state = _state.value as? PaymentsUiState.Content ?: return
         val filtered = value.filter { it.isDigit() || it == ',' || it == '.' }.take(12)
-        _state.value = state.copy(amount = filtered, validationError = null, verificationStatus = PaymentVerificationStatus.NONE)
+        _state.value = state.copy(amount = filtered, validationError = null)
     }
 
     fun selectMethod(method: PaymentMethod) {
         val state = _state.value as? PaymentsUiState.Content ?: return
-        _state.value = state.copy(method = method)
+        if (!state.hasUnresolvedAttempt && !state.creating && !state.verificationInProgress) {
+            _state.value = state.copy(method = method)
+        }
     }
 
     fun createPayment() {
         val state = _state.value as? PaymentsUiState.Content ?: return
+        if (state.creating || state.verificationInProgress) return
+        if (state.hasUnresolvedAttempt) {
+            viewModelScope.launch {
+                _effects.send(PaymentsEffect.Message("Сначала проверьте предыдущую попытку оплаты или явно закройте её перед созданием новой."))
+            }
+            return
+        }
+
         val amount = state.amount.replace(',', '.').toDoubleOrNull()
         val error = when {
             amount == null -> "Введите сумму оплаты"
@@ -75,7 +91,7 @@ class PaymentsViewModel @Inject constructor(
             _state.value = state.copy(validationError = error)
             return
         }
-        _state.value = state.copy(creating = true, validationError = null, verificationStatus = PaymentVerificationStatus.NONE)
+        _state.value = state.copy(creating = true, validationError = null)
         viewModelScope.launch {
             try {
                 val fresh = repository.refreshNetwork().snapshot
@@ -97,7 +113,7 @@ class PaymentsViewModel @Inject constructor(
                     _effects.send(PaymentsEffect.SessionExpired)
                 } else {
                     _state.value = state.copy(creating = false)
-                    _effects.send(PaymentsEffect.Message(mapPaymentError(e)))
+                    _effects.send(PaymentsEffect.Message(mapPaymentCreationError(e)))
                 }
             }
         }
@@ -105,42 +121,64 @@ class PaymentsViewModel @Inject constructor(
 
     fun onReturnedFromPayment() {
         val state = _state.value as? PaymentsUiState.Content ?: return
-        if (!state.paymentLaunched) return
-        viewModelScope.launch {
-            try {
-                val data = repository.refreshNetwork().snapshot
-                val baseline = state.baselineBalance
-                val current = data.balance.headline?.rubles
-                val changed = baseline != null && current != null && kotlin.math.abs(current - baseline) >= 0.01
-                _state.value = state.copy(
-                    balance = data.balance,
-                    accountNumber = data.profile.accountNumber,
-                    paymentLaunched = false,
-                    verificationStatus = if (changed) PaymentVerificationStatus.BALANCE_CHANGED else PaymentVerificationStatus.NOT_CONFIRMED,
-                )
-                _effects.send(
-                    PaymentsEffect.Message(
-                        if (changed) "Баланс на сервере изменился. Данные обновлены."
-                        else "Возврат из платёжного сервиса получен, но изменение баланса пока не подтверждено сервером.",
-                    ),
-                )
-            } catch (e: Throwable) {
-                if (e is kotlinx.coroutines.CancellationException) throw e
-                if (e is SessionExpiredException) {
-                    authGateway.clearLocalSession()
-                    _effects.send(PaymentsEffect.SessionExpired)
-                } else {
-                    _state.value = state.copy(paymentLaunched = false, verificationStatus = PaymentVerificationStatus.CHECK_FAILED)
-                    _effects.send(PaymentsEffect.Message("Не удалось перепроверить баланс. Это не означает, что платёж не выполнен; обновите данные позже."))
-                }
-            }
-        }
+        if (!state.paymentLaunched || state.verificationInProgress) return
+        _state.value = state.copy(paymentLaunched = false, verificationInProgress = true)
+        verifyBalance(state.copy(paymentLaunched = false, verificationInProgress = true))
     }
 
     fun verifyAgain() {
         val state = _state.value as? PaymentsUiState.Content ?: return
-        _state.value = state.copy(paymentLaunched = true)
-        onReturnedFromPayment()
+        if (state.verificationInProgress || state.verificationStatus == PaymentVerificationStatus.NONE) return
+        _state.value = state.copy(paymentLaunched = false, verificationInProgress = true)
+        verifyBalance(state.copy(paymentLaunched = false, verificationInProgress = true))
+    }
+
+    /** Called only after an explicit user confirmation in UI. */
+    fun abandonUnresolvedAttempt() {
+        val state = _state.value as? PaymentsUiState.Content ?: return
+        if (state.creating || state.verificationInProgress) return
+        _state.value = state.copy(
+            paymentLaunched = false,
+            verificationStatus = PaymentVerificationStatus.NONE,
+            baselineBalance = null,
+        )
+    }
+
+    private fun verifyBalance(source: PaymentsUiState.Content) = viewModelScope.launch {
+        try {
+            val data = repository.refreshNetwork().snapshot
+            val baseline = source.baselineBalance
+            val current = data.balance.headline?.rubles
+            val changed = baseline != null && current != null && kotlin.math.abs(current - baseline) >= 0.01
+            _state.value = source.copy(
+                balance = data.balance,
+                accountNumber = data.profile.accountNumber,
+                verificationInProgress = false,
+                verificationStatus = if (changed) PaymentVerificationStatus.BALANCE_CHANGED else PaymentVerificationStatus.NOT_CONFIRMED,
+            )
+            _effects.send(
+                PaymentsEffect.Message(
+                    if (changed) "Баланс личного кабинета изменился. Это подтверждает обновление данных, но не заменяет банковский чек."
+                    else "Изменение баланса пока не подтверждено. Не создавайте второй платёж, пока не проверите предыдущую попытку.",
+                ),
+            )
+        } catch (e: Throwable) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            if (e is SessionExpiredException) {
+                authGateway.clearLocalSession()
+                _effects.send(PaymentsEffect.SessionExpired)
+            } else {
+                _state.value = source.copy(
+                    verificationInProgress = false,
+                    verificationStatus = PaymentVerificationStatus.CHECK_FAILED,
+                )
+                _effects.send(
+                    PaymentsEffect.Message(
+                        "Не удалось перепроверить баланс. Статус предыдущей оплаты неизвестен; не создавайте новый платёж, пока не проверите состояние позже.",
+                    ),
+                )
+            }
+        }
     }
 
     private fun load() = viewModelScope.launch {
@@ -157,17 +195,24 @@ class PaymentsViewModel @Inject constructor(
                 authGateway.clearLocalSession()
                 _effects.send(PaymentsEffect.SessionExpired)
             } else {
-                _state.value = PaymentsUiState.Error(mapPaymentError(e))
+                _state.value = PaymentsUiState.Error(mapLoadError(e))
             }
         }
     }
 
-    private fun mapPaymentError(error: Throwable): String = UserFacingErrorMapper.message(
+    private fun mapPaymentCreationError(error: Throwable): String = UserFacingErrorMapper.message(
         error = error,
-        fallback = "Не удалось создать платёж.",
-        networkFallback = "Нет подключения к сервису. Платёж не был создан.",
+        fallback = "Не удалось получить подтверждённую ссылку на оплату.",
+        networkFallback = "Связь прервалась при создании платежа. Платёжная ссылка не получена, а результат запроса неизвестен; обновите баланс перед новой попыткой.",
         operationRejectedFallback = "Платёжный сервис не подтвердил создание платежа. Повторите попытку позже.",
-        compatibilityFallback = "Платёжный протокол сервиса изменился. Требуется обновление приложения.",
+        compatibilityFallback = "Платёжный протокол или ссылка сервиса не прошли проверку безопасности. Требуется обновление приложения.",
         missingContextFallback = "Сервис не предоставил параметры создания платежа. Обновите данные и попробуйте снова.",
+    )
+
+    private fun mapLoadError(error: Throwable): String = UserFacingErrorMapper.message(
+        error = error,
+        fallback = "Не удалось загрузить данные для оплаты.",
+        networkFallback = "Нет подключения к сервису. Оплата доступна только после получения свежего баланса.",
+        compatibilityFallback = "Формат платёжного раздела изменился. Требуется обновление приложения.",
     )
 }
