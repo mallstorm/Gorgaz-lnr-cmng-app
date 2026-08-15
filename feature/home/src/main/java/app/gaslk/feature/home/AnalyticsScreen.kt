@@ -7,6 +7,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.HomeWork
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material3.*
@@ -18,6 +19,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -67,6 +70,7 @@ class AnalyticsViewModel @Inject constructor(
     private fun load(forceNetwork: Boolean = false) = viewModelScope.launch {
         _state.value = AnalyticsUiState.Loading
         try {
+            // DashboardRepository automatically pins this section to the runtime-selected account.
             val loaded = if (forceNetwork) repository.refreshNetwork(section = ProfileSection.READINGS)
             else repository.load(section = ProfileSection.READINGS)
             _state.value = AnalyticsUiState.Content(loaded.snapshot, loaded.source is DashboardSource.Cache)
@@ -120,7 +124,11 @@ fun AnalyticsScreen(
             AnalyticsUiState.Loading -> Box(
                 Modifier.fillMaxSize().padding(padding),
                 contentAlignment = Alignment.Center,
-            ) { CircularProgressIndicator() }
+            ) {
+                CircularProgressIndicator(
+                    Modifier.semantics { contentDescription = "Загрузка аналитики расхода" },
+                )
+            }
 
             is AnalyticsUiState.Error -> AnalyticsError(current.message, vm::refresh, Modifier.padding(padding))
             is AnalyticsUiState.Content -> AnalyticsContent(current, range, { range = it }, Modifier.padding(padding))
@@ -169,6 +177,7 @@ private fun AnalyticsContent(
                 }
             }
 
+            item { AccountScopeCard(state.snapshot) }
             item { RangeSelector(range, onRange) }
 
             if (insights == null) {
@@ -200,6 +209,19 @@ private fun AnalyticsContent(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun AccountScopeCard(snapshot: DashboardSnapshot) = SectionCard {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Outlined.HomeWork, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text("Объект анализа", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(snapshot.profile.address ?: "Текущий объект", fontWeight = FontWeight.SemiBold)
+        }
+        Text(maskAccount(snapshot.profile.accountNumber), style = MaterialTheme.typography.labelMedium)
     }
 }
 
@@ -242,7 +264,11 @@ private fun SummaryGrid(insights: ConsumptionInsights, wide: Boolean) {
 
 @Composable
 private fun MetricCard(label: String, value: String, modifier: Modifier = Modifier) {
-    Surface(modifier = modifier, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
+    Surface(
+        modifier = modifier.semantics { contentDescription = "$label: $value" },
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+    ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -253,15 +279,30 @@ private fun MetricCard(label: String, value: String, modifier: Modifier = Modifi
 @Composable
 private fun ConsumptionBars(readings: List<MeterReading>) = SectionCard {
     Text("Динамика по периодам", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-    val points = readings.mapNotNull { reading -> reading.consumption?.takeIf { it >= 0.0 }?.let { reading to it } }.take(12).reversed()
+    val points = readings.mapNotNull { reading ->
+        reading.consumption?.takeIf { it >= 0.0 }?.let { reading to it }
+    }.take(12).reversed()
     if (points.isEmpty()) {
         Text("Нет данных для графика")
         return@SectionCard
     }
 
+    val formatter = remember { DateTimeFormatter.ofPattern("MMM yy", Locale("ru", "RU")) }
+    val chartDescription = remember(points) {
+        points.joinToString(prefix = "График расхода. ", separator = "; ") { (reading, value) ->
+            val date = reading.date?.format(formatter) ?: "период без даты"
+            "$date — ${formatVolume(value)}"
+        }
+    }
     val barColor = MaterialTheme.colorScheme.primary
     val guideColor = MaterialTheme.colorScheme.outlineVariant
-    Canvas(Modifier.fillMaxWidth().height(190.dp).padding(top = 8.dp)) {
+    Canvas(
+        Modifier
+            .fillMaxWidth()
+            .height(190.dp)
+            .padding(top = 8.dp)
+            .semantics { contentDescription = chartDescription },
+    ) {
         val max = points.maxOf { it.second }.coerceAtLeast(1.0)
         val gap = size.width * 0.025f
         val slot = (size.width - gap * (points.size - 1)) / points.size
@@ -284,7 +325,6 @@ private fun ConsumptionBars(readings: List<MeterReading>) = SectionCard {
         }
     }
 
-    val formatter = remember { DateTimeFormatter.ofPattern("MMM yy", Locale("ru", "RU")) }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(points.first().first.date?.format(formatter) ?: "Ранее", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text("${points.size} периодов", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -306,6 +346,9 @@ private fun TrendCard(insights: ConsumptionInsights) = SectionCard {
         }
         Text(
             "$prefix ${formatPercent(change)}",
+            modifier = Modifier.semantics {
+                contentDescription = "Изменение расхода: ${formatPercent(change)}"
+            },
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary,
@@ -336,6 +379,10 @@ private fun AnalyticsError(message: String, retry: () -> Unit, modifier: Modifie
         Button(onClick = retry) { Text("Повторить") }
     }
 }
+
+private fun maskAccount(value: String?): String = value?.let {
+    if (it.length <= 4) it else "••••••••${it.takeLast(4)}"
+} ?: "ЛС не определён"
 
 private fun formatVolume(value: Double): String = String.format(Locale("ru", "RU"), "%.1f м³", value)
 private fun formatPercent(value: Double): String = String.format(Locale("ru", "RU"), "%+.1f%%", value)
