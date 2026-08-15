@@ -68,10 +68,7 @@ class ReceiptsViewModel @Inject constructor(
         _state.value = current.copy(preferenceBusy = true)
         viewModelScope.launch {
             try {
-                val result = electronicReceiptGateway.setEnabled(enabled)
-                _effects.send(ReceiptsEffect.Message(result.message))
-                val loaded = repository.refreshNetwork(section = ProfileSection.RECEIPTS)
-                _state.value = content(loaded.snapshot, offline = false)
+                electronicReceiptGateway.setEnabled(enabled)
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
                 if (t is SessionExpiredException) {
@@ -79,7 +76,39 @@ class ReceiptsViewModel @Inject constructor(
                     _effects.send(ReceiptsEffect.SessionExpired)
                 } else {
                     _state.value = current.copy(preferenceBusy = false)
-                    _effects.send(ReceiptsEffect.Message(mapPreferenceError(t)))
+                    _effects.send(ReceiptsEffect.Message(mapPreferenceMutationError(t)))
+                }
+                return@launch
+            }
+
+            // The backend explicitly acknowledged the mutation. Refresh is verification only and
+            // must not turn an already accepted request into a false "failed" result.
+            try {
+                val loaded = repository.refreshNetwork(section = ProfileSection.RECEIPTS)
+                val refreshed = loaded.snapshot
+                _state.value = content(refreshed, offline = false)
+                val actual = refreshed.electronicReceipt?.enabled
+                _effects.send(
+                    ReceiptsEffect.Message(
+                        when {
+                            actual == enabled && enabled -> "Электронная квитанция включена и подтверждена обновлёнными данными."
+                            actual == enabled && !enabled -> "Электронная квитанция отключена и подтверждена обновлёнными данными."
+                            else -> "Сервер подтвердил изменение, но новое состояние пока не отобразилось. Не переключайте настройку повторно; обновите раздел позже."
+                        },
+                    ),
+                )
+            } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
+                if (t is SessionExpiredException) {
+                    authGateway.clearLocalSession()
+                    _effects.send(ReceiptsEffect.SessionExpired)
+                } else {
+                    _state.value = current.copy(preferenceBusy = false)
+                    _effects.send(
+                        ReceiptsEffect.Message(
+                            "Сервер подтвердил изменение электронной квитанции, но перепроверить состояние сейчас не удалось. Не повторяйте переключение сразу — обновите раздел позже.",
+                        ),
+                    )
                 }
             }
         }
@@ -142,12 +171,12 @@ class ReceiptsViewModel @Inject constructor(
         super.onCleared()
     }
 
-    private fun mapPreferenceError(error: Throwable): String = UserFacingErrorMapper.message(
+    private fun mapPreferenceMutationError(error: Throwable): String = UserFacingErrorMapper.message(
         error = error,
-        fallback = "Не удалось изменить настройку электронной квитанции.",
-        networkFallback = "Нет подключения к сервису. Настройка электронной квитанции не изменена.",
-        operationRejectedFallback = "Сервис не подтвердил изменение настройки электронной квитанции.",
-        compatibilityFallback = "Формат настройки электронной квитанции изменился. Требуется обновление приложения.",
+        fallback = "Не удалось подтвердить изменение электронной квитанции.",
+        networkFallback = "Связь прервалась во время изменения. Результат запроса неизвестен; сначала обновите раздел и только потом повторяйте переключение.",
+        operationRejectedFallback = "Сервис отклонил изменение настройки электронной квитанции.",
+        compatibilityFallback = "Сервис не вернул ожидаемое подтверждение изменения электронной квитанции. Требуется проверка совместимости.",
         missingContextFallback = "Сервис не предоставил параметры настройки. Обновите экран и повторите попытку.",
     )
 
