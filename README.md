@@ -1,4 +1,4 @@
-# Газ ЛК — 0.7.0-alpha07
+# Газ ЛК — 0.8.0-beta01
 
 Нативный Android-клиент для существующего личного кабинета `https://luganskgaz.chmng.ru/lk/`.
 
@@ -6,13 +6,15 @@
 
 ## Текущее состояние
 
-Приложение содержит реальный login/session layer, нативный dashboard, несколько лицевых счетов, показания и историю, отправку показаний, квитанции и нативный PDF viewer, protected PDF archive, payment-link flow, account management, регистрацию/CAPTCHA, восстановление доступа, e-receipt preference, encrypted offline cache, reminders, профиль/объект, центр обслуживания, историю обращений, оборудование и отдельную аналитику расхода.
+Приложение содержит реальный login/session layer, нативный dashboard, несколько лицевых счетов, показания и историю, отправку показаний, квитанции и нативный PDF viewer, protected PDF archive, payment-link flow, account management, регистрацию/CAPTCHA, восстановление доступа, e-receipt preference, encrypted offline cache, reminders, профиль/объект, центр обслуживания, историю обращений, оборудование и аналитику расхода.
 
-Alpha07 переводит проект из функционального alpha в этап device/UX validation. Выбранный объект теперь закрепляется в runtime-only account scope и автоматически применяется к account-sensitive repository calls, поэтому аналитика, показания, квитанции и платежные refresh не должны смешивать данные разных связанных ЛС. Offline merge дополнительно запрещает слияние snapshots с различающимися известными номерами ЛС.
+Beta01 — проход backend/production stabilization. Критичные mutating flows больше не считают HTTP 2xx или отсутствие поля `error` доказательством успеха. JSON-операции `/lk/response.php` требуют явного положительного acknowledgement, а server-rendered add/delete account form классифицируется отдельно и затем перепроверяется свежим списком объектов.
 
-Напоминания 15–25 стали устойчивыми к задержке WorkManager: первое и повторное уведомления срабатывают внутри своих окон, а не только в точную дату. Дедупликация ведётся отдельно для каждого связанного объекта по необратимому fingerprint, а нажатие на уведомление открывает нативный экран «Показания» после восстановления/разблокировки сессии.
+Передача показаний, электронная квитанция и управление связанными ЛС используют post-mutation verification. Если соединение оборвалось после отправки либо сервер вернул неоднозначный ответ, приложение не предлагает слепой повтор: операция блокируется до свежего чтения серверного состояния. Это снижает риск двойной передачи показаний и повторных account mutations.
 
-Accessibility pass добавляет семантику для графиков и навигации, экран настроек теперь прокручивается при больших шрифтах/малой высоте, а аналитика и показания явно показывают замаскированный текущий ЛС и объект.
+Payment flow разделён на безопасную read-only подготовку и mutating создание платежа. После отправки create-payment request неоднозначный timeout/5xx блокирует создание второго платежа до проверки баланса или явного подтверждения пользователем. Возвращаемая сервером ссылка проходит security policy: HTTPS без встроенных credentials и локальных/private hosts либо `sbp:` URI. Изменение баланса считается только подтверждением обновления личного кабинета и не выдаётся за банковский чек.
+
+Alpha07 multi-account isolation, encrypted offline cache, accessibility, notification deep-link и runtime-only account scope сохранены.
 
 ## Модули
 
@@ -49,6 +51,9 @@ feature:service
 - clear PDF создаётся только временно для просмотра/шаринга;
 - logout/session expiry очищают private cache/archive;
 - локальная re-lock блокировка не уничтожает PHP-сессию и не хранит biometric templates;
+- POST/mutation requests автоматически не повторяются;
+- неоднозначный результат mutation требует server-state verification перед повтором;
+- payment URL проверяется до передачи Custom Tab/банковскому приложению;
 - UI error copy не раскрывает raw backend details;
 - release network logging не содержит body/cookies/tokens;
 - release keystore/private key не хранится в репозитории и передаётся manual GitHub Actions workflow только через encrypted repository secrets.
@@ -69,11 +74,11 @@ feature:service
 - WorkManager 2.11.2
 - AndroidX Biometric 1.1.0
 
-API 36 используется как воспроизводимый stable CI baseline. Переход на API 37 будет отдельным controlled upgrade после стабильной доступности SDK/совместимых зависимостей на hosted runners.
+API 36 используется как воспроизводимый stable CI baseline. Переход на API 37 выполняется отдельным controlled upgrade после стабильной доступности SDK и совместимых зависимостей на hosted runners.
 
-Для обычной проверки используется `.github/workflows/android-ci.yml`. Для подписанной release-сборки есть отдельный manual-only `.github/workflows/android-release.yml`; он требует заранее настроенные GitHub Secrets и дополнительно проверяет итоговый APK через `apksigner`.
+Для обычной проверки используется `.github/workflows/android-ci.yml`. Для подписанной release-сборки есть отдельный manual-only `.github/workflows/android-release.yml`; он требует заранее настроенные GitHub Secrets и проверяет итоговый APK через `apksigner`.
 
-См. `BUILDING.md`, `ARCHITECTURE.md`, `BACKEND_PROTOCOL.md`, `SECURITY.md`, `PASS_07_REPORT.md`.
+См. `BUILDING.md`, `ARCHITECTURE.md`, `BACKEND_PROTOCOL.md`, `SECURITY.md`, `PASS_08_REPORT.md`.
 
 ## Privacy
 
