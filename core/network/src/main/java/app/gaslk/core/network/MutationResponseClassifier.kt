@@ -5,7 +5,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonPrimitive
 
 enum class MutationAck { SUCCESS, REJECTED, UNKNOWN }
 
@@ -26,22 +25,28 @@ object MutationResponseClassifier {
         val error = obj.string("error") ?: obj.string("ERROR")
         if (!error.isNullOrBlank()) return MutationResponseSummary(MutationAck.REJECTED, error)
 
-        val success = obj["success"]?.jsonPrimitive?.booleanOrNull
-        if (success == false) {
+        val successPrimitive = obj["success"] as? JsonPrimitive
+        successPrimitive?.booleanOrNull?.let { success ->
             return MutationResponseSummary(
-                MutationAck.REJECTED,
-                obj.string("message") ?: "Операция отклонена сервером",
+                if (success) MutationAck.SUCCESS else MutationAck.REJECTED,
+                obj.string("message"),
             )
         }
-        if (success == true) {
-            return MutationResponseSummary(MutationAck.SUCCESS, obj.string("message"))
+
+        val resultPrimitive = obj["result"] as? JsonPrimitive
+        resultPrimitive?.booleanOrNull?.let { success ->
+            return MutationResponseSummary(
+                if (success) MutationAck.SUCCESS else MutationAck.REJECTED,
+                obj.string("message"),
+            )
         }
 
-        val result = obj.string("result")?.trim()
-        if (!result.isNullOrBlank()) {
-            when (result.lowercase()) {
-                "success", "ok", "done" -> return MutationResponseSummary(MutationAck.SUCCESS, obj.string("message"))
-                "error", "fail", "failed", "false" -> return MutationResponseSummary(
+        val marker = obj.string("result")?.trim()
+            ?: obj.string("status")?.trim()
+        if (!marker.isNullOrBlank()) {
+            when (marker.lowercase()) {
+                "success", "ok", "done", "true", "1" -> return MutationResponseSummary(MutationAck.SUCCESS, obj.string("message"))
+                "error", "fail", "failed", "false", "0" -> return MutationResponseSummary(
                     MutationAck.REJECTED,
                     obj.string("message") ?: "Операция отклонена сервером",
                 )
