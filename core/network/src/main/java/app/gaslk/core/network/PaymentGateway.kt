@@ -28,9 +28,9 @@ class PaymentGateway(
         val obj = response as? JsonObject ?: throw BackendCompatibilityException("Payment response is not an object")
         val link = obj["link"]?.jsonPrimitive?.contentOrNull
             ?: throw BackendOperationException("Сервис не вернул ссылку для оплаты")
-        if (!(link.startsWith("https://", true) || link.startsWith("sbp:", true))) {
-            throw BackendCompatibilityException("Unsupported payment URL scheme")
+        if (!PaymentLinkPolicy.isAllowed(link)) {
+            throw BackendCompatibilityException("Payment URL failed security policy")
         }
-        return PaymentLink(link, request.method)
+        return PaymentLink(link.trim(), request.method)
     }
 }
