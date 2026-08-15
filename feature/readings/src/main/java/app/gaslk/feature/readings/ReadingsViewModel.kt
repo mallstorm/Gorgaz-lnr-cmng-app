@@ -15,6 +15,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import java.io.IOException
 import javax.inject.Inject
 
 sealed interface ReadingsUiState {
@@ -27,6 +28,7 @@ sealed interface ReadingsUiState {
         val validationError: String? = null,
         val pendingConfirmation: ReadingSubmission? = null,
         val offline: Boolean = false,
+        val requiresRefreshBeforeSubmit: Boolean = false,
     ) : ReadingsUiState
     data class Error(val message: String) : ReadingsUiState
 }
@@ -70,6 +72,12 @@ class ReadingsViewModel @Inject constructor(
             viewModelScope.launch { _effects.send(ReadingsEffect.Message("Передача показаний недоступна офлайн. Подключитесь к интернету и обновите экран.")) }
             return
         }
+        if (current.requiresRefreshBeforeSubmit) {
+            viewModelScope.launch {
+                _effects.send(ReadingsEffect.Message("Предыдущая отправка завершилась с неопределённым результатом. Сначала обновите данные, чтобы исключить повторную передачу."))
+            }
+            return
+        }
         val meter = current.selectedMeter() ?: return
         val value = current.draft.replace(',', '.').toDoubleOrNull()
         val error = validate(meter, value)
@@ -90,7 +98,7 @@ class ReadingsViewModel @Inject constructor(
 
     fun confirmSubmit() {
         val current = _state.value as? ReadingsUiState.Content ?: return
-        if (current.offline) return
+        if (current.offline || current.requiresRefreshBeforeSubmit) return
         val request = current.pendingConfirmation ?: return
         if (current.submitting) return
         _state.value = current.copy(submitting = true, pendingConfirmation = null)
@@ -105,7 +113,13 @@ class ReadingsViewModel @Inject constructor(
                     _effects.send(ReadingsEffect.SessionExpired)
                 } else {
                     val latest = _state.value as? ReadingsUiState.Content
-                    if (latest != null) _state.value = latest.copy(submitting = false)
+                    val uncertain = e is IOException || e is BackendCompatibilityException
+                    if (latest != null) {
+                        _state.value = latest.copy(
+                            submitting = false,
+                            requiresRefreshBeforeSubmit = uncertain,
+                        )
+                    }
                     _effects.send(ReadingsEffect.Message(mapSubmitError(e)))
                 }
                 return@launch
@@ -140,10 +154,11 @@ class ReadingsViewModel @Inject constructor(
                         draft = "",
                         submitting = false,
                         pendingConfirmation = null,
+                        requiresRefreshBeforeSubmit = true,
                     )
                     _effects.send(
                         ReadingsEffect.Message(
-                            "Сервер подтвердил приём показаний, но обновить историю сейчас не удалось. Не повторяйте отправку — сначала проверьте историю позже.",
+                            "Сервер подтвердил приём показаний, но обновить историю сейчас не удалось. Повторная отправка заблокирована до обновления данных.",
                         ),
                     )
                 }
@@ -181,9 +196,9 @@ class ReadingsViewModel @Inject constructor(
     private fun mapSubmitError(error: Throwable): String = UserFacingErrorMapper.message(
         error = error,
         fallback = "Не удалось подтвердить передачу показаний.",
-        networkFallback = "Связь прервалась во время отправки. Результат неизвестен: сначала обновите историю показаний и только после проверки решайте, нужно ли отправлять значение повторно.",
+        networkFallback = "Связь прервалась во время отправки. Результат неизвестен; повторная отправка заблокирована до обновления истории.",
         operationRejectedFallback = "Сервис отклонил показания. Проверьте введённое значение и состояние счётчика.",
-        compatibilityFallback = "Сервис не вернул ожидаемое подтверждение передачи показаний. Повторно не отправляйте значение до проверки истории или обновления приложения.",
+        compatibilityFallback = "Сервис не вернул ожидаемое подтверждение передачи показаний. Повторная отправка заблокирована до проверки истории или обновления приложения.",
         missingContextFallback = "Сервис не предоставил параметры передачи показаний. Обновите экран и попробуйте снова.",
     )
 
