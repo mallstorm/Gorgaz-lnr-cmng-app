@@ -20,7 +20,7 @@ class ElectronicReceiptGateway(
             put("numLK", JsonPrimitive(context.accountNumber))
             put("email", JsonPrimitive(context.email))
         })
-        responseClient.throwIfError(response)
+        responseClient.requireExplicitSuccess(response)
         return AccountOperationResult(
             success = true,
             message = responseClient.successMessage(
