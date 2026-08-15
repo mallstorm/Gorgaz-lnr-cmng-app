@@ -1,7 +1,6 @@
 package app.gaslk.feature.readings
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -17,7 +16,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -57,7 +57,11 @@ fun ReadingsScreen(
                 Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("История") }, icon = { Icon(Icons.Outlined.History, null) })
             }
             when (val s = state) {
-                ReadingsUiState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                ReadingsUiState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(
+                        Modifier.semantics { contentDescription = "Загрузка показаний" },
+                    )
+                }
                 is ReadingsUiState.Error -> ErrorPane(s.message, vm::retry)
                 is ReadingsUiState.Content -> Column(Modifier.fillMaxSize()) {
                     if (s.offline) {
@@ -69,6 +73,7 @@ fun ReadingsScreen(
                             }
                         }
                     }
+                    AccountScopeStrip(s.dashboard)
                     Box(Modifier.weight(1f)) { if (tab == 0) SubmitPane(s, vm) else HistoryPane(s.dashboard) }
                 }
             }
@@ -92,6 +97,23 @@ fun ReadingsScreen(
             confirmButton = { Button(onClick = vm::confirmSubmit) { Text("Передать") } },
             dismissButton = { TextButton(onClick = vm::dismissConfirmation) { Text("Отмена") } },
         )
+    }
+}
+
+@Composable
+private fun AccountScopeStrip(data: DashboardSnapshot) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Outlined.HomeWork, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(8.dp))
+            Column(Modifier.weight(1f)) {
+                Text(data.profile.address ?: "Текущий объект", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                Text(maskAccount(data.profile.accountNumber), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
     }
 }
 
@@ -145,8 +167,16 @@ private fun SubmitPane(state: ReadingsUiState.Content, vm: ReadingsViewModel) {
                         enabled = !state.submitting && !state.offline,
                         modifier = Modifier.fillMaxWidth().height(52.dp),
                     ) {
-                        if (state.submitting) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                        else { Icon(Icons.Outlined.Send, null); Spacer(Modifier.width(8.dp)); Text("Передать показания") }
+                        if (state.submitting) {
+                            CircularProgressIndicator(
+                                Modifier.size(20.dp).semantics { contentDescription = "Передача показаний" },
+                                strokeWidth = 2.dp,
+                            )
+                        } else {
+                            Icon(Icons.Outlined.Send, null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Передать показания")
+                        }
                     }
                 }
             }
@@ -191,14 +221,16 @@ private fun HistoryPane(data: DashboardSnapshot) {
         contentPadding = PaddingValues(18.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item { SectionCard {
-            Text("Период", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("6" to "6 мес.", "12" to "12 мес.", "all" to "Всё").forEach { (key,label) ->
-                    FilterChip(selected = range == key, onClick = { range = key }, label = { Text(label) })
+        item {
+            SectionCard {
+                Text("Период", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("6" to "6 мес.", "12" to "12 мес.", "all" to "Всё").forEach { (key,label) ->
+                        FilterChip(selected = range == key, onClick = { range = key }, label = { Text(label) })
+                    }
                 }
             }
-        } }
+        }
         if (filtered.any { it.consumption != null }) item { ConsumptionChart(filtered) }
         if (filtered.isEmpty()) item { SectionCard { Text("История показаний пока отсутствует.") } }
         else items(filtered, key = { "${it.meterName}-${it.date}-${it.value}" }) { reading -> ReadingCard(reading) }
@@ -209,10 +241,21 @@ private fun HistoryPane(data: DashboardSnapshot) {
 private fun ConsumptionChart(readings: List<MeterReading>) = SectionCard {
     Text("Расход газа", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
     val values = readings.mapNotNull { it.consumption?.takeIf { v -> v >= 0 } }.take(12).reversed()
-    if (values.isEmpty()) Text("Недостаточно данных для графика") else {
+    if (values.isEmpty()) {
+        Text("Недостаточно данных для графика")
+    } else {
         val bar = MaterialTheme.colorScheme.primary
         val guide = MaterialTheme.colorScheme.outlineVariant
-        Canvas(Modifier.fillMaxWidth().height(160.dp).padding(top = 8.dp)) {
+        val description = remember(values) {
+            values.joinToString(prefix = "График расхода газа. ", separator = "; ") { formatReading(it) }
+        }
+        Canvas(
+            Modifier
+                .fillMaxWidth()
+                .height(160.dp)
+                .padding(top = 8.dp)
+                .semantics { contentDescription = description },
+        ) {
             val max = values.maxOrNull()?.coerceAtLeast(1.0) ?: 1.0
             val gap = size.width * 0.03f
             val slot = (size.width - gap * (values.size - 1)) / values.size
@@ -234,7 +277,11 @@ private fun ReadingCard(reading: MeterReading) = SectionCard {
             Text(reading.date?.format(DateTimeFormatter.ofPattern("dd MMMM yyyy")) ?: "Дата не указана", fontWeight = FontWeight.SemiBold)
             Text(reading.meterName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        reading.status?.takeIf { it.isNotBlank() }?.let { AssistChip(onClick = {}, label = { Text(it.take(22)) }) }
+        reading.status?.takeIf { it.isNotBlank() }?.let { status ->
+            Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.secondaryContainer) {
+                Text(status.take(22), modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium)
+            }
+        }
     }
     Text(reading.value?.let(::formatReading) ?: "—", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
     reading.consumption?.let { Text("Расход +${formatReading(it)}", color = MaterialTheme.colorScheme.primary) }
@@ -249,5 +296,9 @@ private fun ErrorPane(message: String, retry: () -> Unit) = Box(Modifier.fillMax
         Button(onClick = retry) { Text("Повторить") }
     }
 }
+
+private fun maskAccount(value: String?): String = value?.let {
+    if (it.length <= 4) it else "••••••••${it.takeLast(4)}"
+} ?: "ЛС не определён"
 
 private fun formatReading(value: Double): String = if (value % 1.0 == 0.0) "${value.toLong()} м³" else "${value.toString().replace('.', ',')} м³"
