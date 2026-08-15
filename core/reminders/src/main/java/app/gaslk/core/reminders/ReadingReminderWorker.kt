@@ -3,7 +3,9 @@ package app.gaslk.core.reminders
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -20,39 +22,60 @@ class ReadingReminderWorker(
     override fun doWork(): Result {
         val store = ReminderSettingsStore(applicationContext)
         val settings = store.get()
-        if (!settings.enabled) return Result.success()
-
         val today = LocalDate.now()
-        if (today.dayOfMonth !in 15..25) return Result.success()
-        if (store.submittedCurrentThisMonth()) return Result.success()
-
-        val shouldNotify = today.dayOfMonth == settings.firstDay || today.dayOfMonth == settings.followUpDay
-        if (!shouldNotify) return Result.success()
-
-        val stamp = today.toString()
-        if (store.lastNotificationStamp() == stamp) return Result.success()
+        val kind = ReminderDecision.decide(
+            date = today,
+            enabled = settings.enabled,
+            submittedThisMonth = store.submittedCurrentThisMonth(),
+            firstDay = settings.firstDay,
+            followUpDay = settings.followUpDay,
+            lastNotificationStamp = store.lastNotificationStampCurrent(),
+        )
+        if (kind == ReminderKind.NONE) return Result.success()
 
         ensureChannel()
-        if (android.os.Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(applicationContext, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) return Result.success()
-
-        val text = if (today.dayOfMonth <= settings.firstDay) {
-            "Начался период передачи показаний газа: с 15 по 25 число."
-        } else {
-            "Проверьте показания газа. До окончания рекомендуемого периода осталось несколько дней."
+        if (
+            android.os.Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(
+                applicationContext,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return Result.success()
         }
-        val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
+
+        val text = when (kind) {
+            ReminderKind.PERIOD_START -> "Начался период передачи показаний газа: с 15 по 25 число."
+            ReminderKind.FOLLOW_UP -> "Проверьте показания газа. До окончания рекомендуемого периода осталось несколько дней."
+            ReminderKind.NONE -> return Result.success()
+        }
+
+        val builder = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle("Показания газа")
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setAutoCancel(true)
-            .build()
-        NotificationManagerCompat.from(applicationContext).notify(NOTIFICATION_ID, notification)
-        store.setLastNotificationStamp(stamp)
+
+        readingContentIntent()?.let(builder::setContentIntent)
+        NotificationManagerCompat.from(applicationContext).notify(NOTIFICATION_ID, builder.build())
+        store.setLastNotificationStampCurrent(today.toString())
         return Result.success()
+    }
+
+    private fun readingContentIntent(): PendingIntent? {
+        val intent = applicationContext.packageManager
+            .getLaunchIntentForPackage(applicationContext.packageName)
+            ?: return null
+        intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        intent.putExtra(ReminderNavigation.EXTRA_TARGET, ReminderNavigation.TARGET_READINGS)
+        return PendingIntent.getActivity(
+            applicationContext,
+            NOTIFICATION_ID,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
     }
 
     private fun ensureChannel() {
