@@ -144,7 +144,7 @@ class ProfilePageParser {
             val text = ParserSupport.clean(card.text())
             val name = Regex("(?i)(?:^|\\s)(VIZAR|[A-ZА-ЯЁ][A-ZА-ЯЁ0-9.-]{2,})\\s+(?:Сч[её]тчик|Счетчик)")
                 .find(text)?.groupValues?.get(1) ?: "Счётчик газа"
-            val serial = Regex("(?i)(?:№|N)\\s*([A-ZА-ЯЁ0-9-]{3,})").find(text)?.groupValues?.get(1)
+            val serial = extractMeterSerial(text)
             val verify = Regex("(?i)(?:следующ(?:ей|ая)\\s+поверк[^:]*:)\\s*(\\d{2}\\.\\d{2}\\.\\d{4})")
                 .find(text)?.groupValues?.get(1)
             val last = Regex("(?i)Последние переданные показания\\s*:?\\s*([\\d., ]+)")
@@ -191,15 +191,84 @@ class ProfilePageParser {
     private fun parseEquipment(doc: Document): List<GasEquipment> {
         val table = ParserSupport.tableByHeading(doc, "Установленное оборудование")
             ?: doc.select("table").firstOrNull {
-                ParserSupport.clean(it.text()).contains("Поверка", true) && ParserSupport.clean(it.text()).contains("Тип", true)
+                val text = ParserSupport.clean(it.text())
+                text.contains("Поверка", true) &&
+                    (text.contains("Тип", true) || text.contains("Модель", true) || text.contains("Название", true))
             }
             ?: return emptyList()
-        return ParserSupport.rows(table).drop(1).mapNotNull { row ->
-            val name = row.getOrNull(0)?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-            val date = ParserSupport.parseDate(row.getOrNull(2)).takeUnless { it?.year == 1 }
-            GasEquipment(name, row.getOrNull(1), date)
+
+        val rows = ParserSupport.rows(table)
+        if (rows.isEmpty()) return emptyList()
+        val headers = rows.first().map { normalizeHeader(it) }
+        fun indexOf(vararg needles: String): Int = headers.indexOfFirst { header ->
+            needles.any { needle -> header.contains(normalizeHeader(needle)) }
+        }
+
+        val nameIndex = indexOf("название", "модель", "марка").takeIf { it >= 0 } ?: 0
+        val typeIndex = indexOf("тип").takeIf { it >= 0 }
+        val serialIndex = indexOf(
+            "номер счетчика",
+            "номер счётчика",
+            "№ счетчика",
+            "№ счётчика",
+            "серийный номер",
+            "заводской номер",
+            "номер пу",
+            "№ пу",
+        ).takeIf { it >= 0 }
+        val verificationIndex = indexOf("поверка", "следующая поверка", "дата поверки").takeIf { it >= 0 }
+
+        return rows.drop(1).mapNotNull { row ->
+            if (row.all { it.isBlank() }) return@mapNotNull null
+            val name = row.getOrNull(nameIndex)?.trim()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val type = typeIndex?.let(row::getOrNull)?.trim()?.takeIf { it.isNotBlank() }
+            val serialFromColumn = serialIndex
+                ?.let(row::getOrNull)
+                ?.let(::cleanSerialCell)
+                ?.takeIf { it.isNotBlank() }
+            val serial = serialFromColumn ?: extractMeterSerial(row.joinToString(" "))
+            val date = verificationIndex
+                ?.let(row::getOrNull)
+                ?.let(ParserSupport::parseDate)
+                ?.takeUnless { it.year == 1 }
+                ?: row.asSequence()
+                    .mapNotNull(ParserSupport::parseDate)
+                    .firstOrNull()
+                    ?.takeUnless { it.year == 1 }
+            GasEquipment(name, type, date, serial)
         }
     }
+
+    private fun extractMeterSerial(text: String): String? {
+        val patterns = listOf(
+            Regex("(?i)(?:№\\s*(?:сч[её]тчика)?|серийн(?:ый|ого)\\s*(?:№|номер)?|заводск(?:ой|ого)\\s*(?:№|номер)?|N)[\\s:#-]*([A-ZА-ЯЁ0-9-]{4,})"),
+            Regex("(?i)\\b(?:SN|S/N)[\\s:#-]*([A-Z0-9-]{4,})"),
+        )
+        return patterns.firstNotNullOfOrNull { pattern ->
+            pattern.find(text)?.groupValues?.getOrNull(1)?.trim()?.takeIf(::looksLikeSerial)
+        }
+    }
+
+    private fun cleanSerialCell(value: String): String {
+        val cleaned = ParserSupport.clean(value)
+            .replace(Regex("(?i)^(?:№|N|SN|S/N|серийн(?:ый|ого)\\s*(?:№|номер)?|заводск(?:ой|ого)\\s*(?:№|номер)?)[\\s:#-]*"), "")
+            .trim()
+        return cleaned.takeIf(::looksLikeSerial).orEmpty()
+    }
+
+    private fun looksLikeSerial(value: String): Boolean {
+        val normalized = value.trim()
+        if (normalized.length !in 4..32) return false
+        if (!normalized.matches(Regex("[A-Za-zА-Яа-яЁё0-9-]+"))) return false
+        if (normalized.matches(Regex("\\d{2}\\.\\d{2}\\.\\d{4}"))) return false
+        return true
+    }
+
+    private fun normalizeHeader(value: String): String = ParserSupport.clean(value)
+        .lowercase()
+        .replace('ё', 'е')
+        .replace(Regex("[^a-zа-я0-9№]+"), " ")
+        .trim()
 
     private fun parseReadings(doc: Document): List<MeterReading> {
         val table = ParserSupport.tableByHeading(doc, "История показаний")
