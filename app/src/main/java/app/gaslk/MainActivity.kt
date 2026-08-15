@@ -27,6 +27,7 @@ import app.gaslk.core.security.DeviceUnlockPolicy
 import app.gaslk.core.session.AppSessionState
 import app.gaslk.feature.accounts.AccountsScreen
 import app.gaslk.feature.auth.AuthScreen
+import app.gaslk.feature.home.AnalyticsScreen
 import app.gaslk.feature.home.DashboardScreen
 import app.gaslk.feature.home.EquipmentScreen
 import app.gaslk.feature.payments.PaymentsScreen
@@ -47,6 +48,7 @@ private const val SETTINGS = "settings"
 private const val PROFILE = "profile"
 private const val SERVICE = "service"
 private const val EQUIPMENT = "equipment"
+private const val ANALYTICS = "analytics"
 
 @AndroidEntryPoint
 class MainActivity : FragmentActivity() {
@@ -192,79 +194,153 @@ private fun AuthenticatedShell(onSessionEnded: () -> Unit, onLoggedOut: () -> Un
     val route = entry?.destination?.route
     val main = setOf(HOME, READINGS, RECEIPTS, MORE)
 
-    Scaffold(
-        bottomBar = {
-            if (route in main) {
-                AppBottomBar(current = route, nav = nav)
-            }
-        },
-    ) { padding ->
-        NavHost(
-            navController = nav,
-            startDestination = HOME,
-            modifier = Modifier.padding(padding),
-        ) {
-            composable(HOME) {
-                DashboardScreen(
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val expanded = maxWidth >= 840.dp
+        if (expanded) {
+            Row(Modifier.fillMaxSize()) {
+                AppNavigationRail(current = route, nav = nav)
+                VerticalDivider(Modifier.fillMaxHeight())
+                AppNavHost(
+                    nav = nav,
                     onSessionEnded = onSessionEnded,
                     onLoggedOut = onLoggedOut,
-                    onOpenReadings = { nav.navigateMain(READINGS) },
-                    onOpenReceipts = { nav.navigateMain(RECEIPTS) },
-                    onOpenPayments = { nav.navigate(PAYMENTS) },
-                    onOpenAccounts = { nav.navigate(ACCOUNTS) },
+                    modifier = Modifier.weight(1f),
                 )
             }
-            composable(READINGS) {
-                ReadingsScreen(onSessionEnded = onSessionEnded)
-            }
-            composable(RECEIPTS) {
-                ReceiptsScreen(onSessionEnded = onSessionEnded)
-            }
-            composable(MORE) {
-                MoreScreen(
-                    onAccounts = { nav.navigate(ACCOUNTS) },
-                    onPayments = { nav.navigate(PAYMENTS) },
-                    onSettings = { nav.navigate(SETTINGS) },
-                    onProfile = { nav.navigate(PROFILE) },
-                    onService = { nav.navigate(SERVICE) },
-                    onEquipment = { nav.navigate(EQUIPMENT) },
-                )
-            }
-            composable(PAYMENTS) {
-                PaymentsScreen(
+        } else {
+            Scaffold(
+                bottomBar = {
+                    if (route in main) AppBottomBar(current = route, nav = nav)
+                },
+            ) { padding ->
+                AppNavHost(
+                    nav = nav,
                     onSessionEnded = onSessionEnded,
-                    onBack = { nav.popBackStack() },
-                )
-            }
-            composable(ACCOUNTS) {
-                AccountsScreen(
-                    onSessionEnded = onSessionEnded,
-                    onBack = { nav.popBackStack() },
-                )
-            }
-            composable(SETTINGS) {
-                SettingsScreen(onBack = { nav.popBackStack() })
-            }
-            composable(PROFILE) {
-                ProfileScreen(
-                    onBack = { nav.popBackStack() },
-                    onSessionEnded = onSessionEnded,
-                )
-            }
-            composable(SERVICE) {
-                ServiceScreen(
-                    onBack = { nav.popBackStack() },
-                    onSessionEnded = onSessionEnded,
-                )
-            }
-            composable(EQUIPMENT) {
-                EquipmentScreen(
-                    onBack = { nav.popBackStack() },
-                    onSessionEnded = onSessionEnded,
+                    onLoggedOut = onLoggedOut,
+                    modifier = Modifier.padding(padding),
                 )
             }
         }
     }
+}
+
+@Composable
+private fun AppNavHost(
+    nav: NavHostController,
+    onSessionEnded: () -> Unit,
+    onLoggedOut: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    NavHost(
+        navController = nav,
+        startDestination = HOME,
+        modifier = modifier,
+    ) {
+        composable(HOME) {
+            DashboardScreen(
+                onSessionEnded = onSessionEnded,
+                onLoggedOut = onLoggedOut,
+                onOpenReadings = { nav.navigateMain(READINGS) },
+                onOpenReceipts = { nav.navigateMain(RECEIPTS) },
+                onOpenPayments = { nav.navigate(PAYMENTS) },
+                onOpenAccounts = { nav.navigate(ACCOUNTS) },
+                onOpenAnalytics = { nav.navigate(ANALYTICS) },
+            )
+        }
+        composable(READINGS) {
+            ReadingsScreen(onSessionEnded = onSessionEnded)
+        }
+        composable(RECEIPTS) {
+            ReceiptsScreen(onSessionEnded = onSessionEnded)
+        }
+        composable(MORE) {
+            MoreScreen(
+                onAccounts = { nav.navigate(ACCOUNTS) },
+                onPayments = { nav.navigate(PAYMENTS) },
+                onSettings = { nav.navigate(SETTINGS) },
+                onProfile = { nav.navigate(PROFILE) },
+                onService = { nav.navigate(SERVICE) },
+                onEquipment = { nav.navigate(EQUIPMENT) },
+                onAnalytics = { nav.navigate(ANALYTICS) },
+            )
+        }
+        composable(PAYMENTS) {
+            PaymentsScreen(
+                onSessionEnded = onSessionEnded,
+                onBack = { nav.popBackStack() },
+            )
+        }
+        composable(ACCOUNTS) {
+            AccountsScreen(
+                onSessionEnded = onSessionEnded,
+                onBack = { nav.popBackStack() },
+            )
+        }
+        composable(SETTINGS) {
+            SettingsScreen(onBack = { nav.popBackStack() })
+        }
+        composable(PROFILE) {
+            ProfileScreen(
+                onBack = { nav.popBackStack() },
+                onSessionEnded = onSessionEnded,
+            )
+        }
+        composable(SERVICE) {
+            ServiceScreen(
+                onBack = { nav.popBackStack() },
+                onSessionEnded = onSessionEnded,
+            )
+        }
+        composable(EQUIPMENT) {
+            EquipmentScreen(
+                onBack = { nav.popBackStack() },
+                onSessionEnded = onSessionEnded,
+            )
+        }
+        composable(ANALYTICS) {
+            AnalyticsScreen(
+                onBack = { nav.popBackStack() },
+                onSessionEnded = onSessionEnded,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AppNavigationRail(current: String?, nav: NavHostController) {
+    NavigationRail(
+        modifier = Modifier.fillMaxHeight().systemBarsPadding(),
+        header = {
+            Icon(
+                Icons.Outlined.LocalFireDepartment,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(vertical = 16.dp).size(30.dp),
+            )
+        },
+    ) {
+        RailItem("Главная", HOME, Icons.Outlined.Home, current, nav)
+        RailItem("Показания", READINGS, Icons.Outlined.Speed, current, nav)
+        RailItem("Квитанции", RECEIPTS, Icons.Outlined.ReceiptLong, current, nav)
+        RailItem("Ещё", MORE, Icons.Outlined.MoreHoriz, current, nav)
+    }
+}
+
+@Composable
+private fun RailItem(
+    label: String,
+    target: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    current: String?,
+    nav: NavHostController,
+) {
+    NavigationRailItem(
+        selected = current == target,
+        onClick = { nav.navigateMain(target) },
+        icon = { Icon(icon, contentDescription = label) },
+        label = { Text(label) },
+        alwaysShowLabel = false,
+    )
 }
 
 @Composable
@@ -332,6 +408,7 @@ private fun MoreScreen(
     onProfile: () -> Unit,
     onService: () -> Unit,
     onEquipment: () -> Unit,
+    onAnalytics: () -> Unit,
 ) {
     Scaffold(topBar = { TopAppBar(title = { Text("Ещё") }) }) { padding ->
         androidx.compose.foundation.lazy.LazyColumn(
@@ -342,6 +419,7 @@ private fun MoreScreen(
             item { MenuRow("Профиль и объект", "Персональные данные и сведения об объекте", Icons.Outlined.Person, onProfile) }
             item { MenuRow("Мои объекты", "Управление лицевыми счетами", Icons.Outlined.HomeWork, onAccounts) }
             item { MenuRow("Оборудование", "Приборы, типы и сроки поверки", Icons.Outlined.Build, onEquipment) }
+            item { MenuRow("Расход газа", "История, среднее значение и динамика", Icons.Outlined.Speed, onAnalytics) }
             item { MenuRow("Центр обслуживания", "Телефоны и история обращений", Icons.Outlined.SupportAgent, onService) }
             item { MenuRow("Оплата", "СБП / QR или банковская карта", Icons.Outlined.Payment, onPayments) }
             item { MenuRow("Настройки", "Напоминания и безопасность", Icons.Outlined.Settings, onSettings) }
