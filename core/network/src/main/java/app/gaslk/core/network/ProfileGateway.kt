@@ -28,18 +28,18 @@ class ProfileGateway(
                 if ("/lk" in location || "login" in location) throw SessionExpiredException()
             }
             val html = it.body.string()
-            if (ChallengeDetector.isDdosGuardPage(html)) {
-                throw BackendCompatibilityException("DDoS-Guard challenge requires compatibility update")
+            when (BackendPageClassifier.classify(html)) {
+                BackendPageKind.LOGIN -> throw SessionExpiredException()
+                BackendPageKind.DDOS_GUARD -> throw BackendCompatibilityException(
+                    "DDoS-Guard challenge requires compatibility update",
+                )
+                BackendPageKind.CONTENT -> Unit
             }
             if (!it.isSuccessful) throw BackendHttpException(it.code)
-            if (looksLikeLogin(html)) throw SessionExpiredException()
             val parsed = parser.parse(html, it.request.url)
             sessionContext.updateSessid(parsed.sessid)
             operationContextStore.replace(parsed.operationContext)
             parsed.dashboard
         }
     }
-
-    private fun looksLikeLogin(html: String): Boolean =
-        html.contains("USER_PASSWORD", ignoreCase = true) && html.contains("AUTH_FORM", ignoreCase = true)
 }
