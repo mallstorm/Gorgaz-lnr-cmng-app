@@ -14,18 +14,14 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material3.Button
@@ -111,88 +107,35 @@ internal fun GuestReadingsScreen(onBack: () -> Unit) {
             )
         },
     ) { padding ->
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
-                .padding(horizontal = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .padding(padding),
         ) {
-            OfficialServiceBanner(onOpenInBrowser = ::openInBrowser)
+            OfficialFormWebView(
+                onWebViewReady = { webView = it },
+                onLoadingChanged = { loading = it },
+                onMainFrameError = { loadError = it },
+            )
 
             if (loading) {
                 LinearProgressIndicator(
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            } else {
-                Spacer(Modifier.height(4.dp))
-            }
-
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 1.dp,
-            ) {
-                Box(Modifier.fillMaxSize()) {
-                    OfficialFormWebView(
-                        onWebViewReady = { webView = it },
-                        onLoadingChanged = { loading = it },
-                        onMainFrameError = { loadError = it },
-                    )
-
-                    loadError?.let { message ->
-                        GuestFormError(
-                            message = message,
-                            onRetry = {
-                                loadError = null
-                                loading = true
-                                webView?.loadUrl(OFFICIAL_GUEST_READINGS_URL)
-                            },
-                            onOpenInBrowser = ::openInBrowser,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun OfficialServiceBanner(onOpenInBrowser: () -> Unit) {
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.primaryContainer,
-    ) {
-        Row(
-            modifier = Modifier.padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Icon(
-                Icons.Outlined.CheckCircle,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(24.dp),
-            )
-            Column(Modifier.weight(1f)) {
-                Text(
-                    "Официальный сервис ЧМНГ",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    "Данные отправляются напрямую на www.chmng.ru",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth(),
                 )
             }
-            TextButton(onClick = onOpenInBrowser) {
-                Icon(Icons.Outlined.Language, contentDescription = null)
-                Spacer(Modifier.size(6.dp))
-                Text("Браузер")
+
+            loadError?.let { message ->
+                GuestFormError(
+                    message = message,
+                    onRetry = {
+                        loadError = null
+                        loading = true
+                        webView?.loadUrl(OFFICIAL_GUEST_READINGS_URL)
+                    },
+                    onOpenInBrowser = ::openInBrowser,
+                )
             }
         }
     }
@@ -235,6 +178,9 @@ private fun OfficialFormWebView(
                     }
 
                     override fun onPageFinished(view: WebView, url: String?) {
+                        view.post {
+                            view.scrollTo(0, 0)
+                        }
                         onLoadingChanged(false)
                     }
 
