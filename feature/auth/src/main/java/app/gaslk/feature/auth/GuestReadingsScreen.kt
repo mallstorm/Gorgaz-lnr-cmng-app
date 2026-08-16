@@ -221,10 +221,9 @@ private fun OfficialFormWebView(
                     mediaPlaybackRequiresUserGesture = true
                     safeBrowsingEnabled = true
                 }
-                CookieManager.getInstance().apply {
-                    setAcceptCookie(true)
-                    setAcceptThirdPartyCookies(this@apply, false)
-                }
+                val cookieManager = CookieManager.getInstance()
+                cookieManager.setAcceptCookie(true)
+                cookieManager.setAcceptThirdPartyCookies(this, false)
                 setDownloadListener { _, _, _, _, _ -> Unit }
                 webViewClient = object : WebViewClient() {
                     override fun shouldOverrideUrlLoading(
