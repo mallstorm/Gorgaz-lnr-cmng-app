@@ -5,6 +5,9 @@ import android.graphics.Bitmap
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.rememberTransformableState
+import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -16,10 +19,16 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -29,6 +38,11 @@ import app.gaslk.core.model.Receipt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import kotlin.math.roundToInt
+
+private const val MIN_PDF_ZOOM = 1f
+private const val DOUBLE_TAP_PDF_ZOOM = 2.5f
+private const val MAX_PDF_ZOOM = 4f
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -183,13 +197,35 @@ private fun PdfViewerDialog(file: File, onClose: () -> Unit) {
     ) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Scaffold(
-                topBar = { TopAppBar(title = { Text("Квитанция") }, navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.Outlined.Close, "Закрыть") } }) },
+                topBar = {
+                    TopAppBar(
+                        title = {
+                            Column {
+                                Text("Квитанция")
+                                Text(
+                                    "Разведите пальцы или коснитесь дважды",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        },
+                        navigationIcon = {
+                            IconButton(onClick = onClose) {
+                                Icon(Icons.Outlined.Close, "Закрыть")
+                            }
+                        },
+                    )
+                },
             ) { padding ->
                 val pageCount by produceState<Int?>(initialValue = null, file) { value = readPageCount(file) }
                 when (val count = pageCount) {
                     null -> Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                     0 -> Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { Text("Не удалось открыть PDF") }
-                    else -> LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    else -> LazyColumn(
+                        modifier = Modifier.fillMaxSize().padding(padding),
+                        contentPadding = PaddingValues(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
                         items(count) { index -> PdfPage(file, index) }
                     }
                 }
@@ -202,9 +238,107 @@ private fun PdfViewerDialog(file: File, onClose: () -> Unit) {
 private fun PdfPage(file: File, index: Int) {
     val bitmap by produceState<Bitmap?>(initialValue = null, file, index) { value = renderPage(file, index) }
     Surface(shape = RoundedCornerShape(8.dp), tonalElevation = 2.dp) {
-        if (bitmap == null) Box(Modifier.fillMaxWidth().height(300.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-        else Image(bitmap!!.asImageBitmap(), contentDescription = "Страница ${index + 1}", modifier = Modifier.fillMaxWidth(), contentScale = ContentScale.FillWidth)
+        val page = bitmap
+        if (page == null) {
+            Box(Modifier.fillMaxWidth().height(300.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+        } else {
+            ZoomablePdfPage(page = page, pageNumber = index + 1)
+        }
     }
+}
+
+@Composable
+private fun ZoomablePdfPage(page: Bitmap, pageNumber: Int) {
+    var scale by remember(page) { mutableFloatStateOf(MIN_PDF_ZOOM) }
+    var offset by remember(page) { mutableStateOf(Offset.Zero) }
+    var viewportSize by remember(page) { mutableStateOf(IntSize.Zero) }
+
+    val transformState = rememberTransformableState { zoomChange, panChange, _ ->
+        val previousScale = scale
+        val targetScale = (previousScale * zoomChange).coerceIn(MIN_PDF_ZOOM, MAX_PDF_ZOOM)
+        val scaledOffset = if (previousScale > 0f) offset * (targetScale / previousScale) else offset
+        scale = targetScale
+        offset = clampPdfOffset(
+            candidate = scaledOffset + panChange,
+            scale = targetScale,
+            viewportSize = viewportSize,
+        )
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(page.width.toFloat() / page.height.toFloat())
+            .clipToBounds()
+            .onSizeChanged { size ->
+                viewportSize = size
+                offset = clampPdfOffset(offset, scale, size)
+            }
+            .transformable(
+                state = transformState,
+                canPan = { scale > MIN_PDF_ZOOM + 0.01f },
+            )
+            .pointerInput(page) {
+                detectTapGestures(
+                    onDoubleTap = { tapPosition ->
+                        if (scale > MIN_PDF_ZOOM + 0.01f) {
+                            scale = MIN_PDF_ZOOM
+                            offset = Offset.Zero
+                        } else {
+                            scale = DOUBLE_TAP_PDF_ZOOM
+                            val center = Offset(viewportSize.width / 2f, viewportSize.height / 2f)
+                            offset = clampPdfOffset(
+                                candidate = (center - tapPosition) * (DOUBLE_TAP_PDF_ZOOM - 1f),
+                                scale = DOUBLE_TAP_PDF_ZOOM,
+                                viewportSize = viewportSize,
+                            )
+                        }
+                    },
+                )
+            },
+    ) {
+        Image(
+            bitmap = page.asImageBitmap(),
+            contentDescription = "Страница $pageNumber квитанции",
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                    translationX = offset.x
+                    translationY = offset.y
+                },
+            contentScale = ContentScale.Fit,
+        )
+
+        if (scale > MIN_PDF_ZOOM + 0.01f) {
+            Surface(
+                modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp),
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                tonalElevation = 2.dp,
+            ) {
+                Text(
+                    text = "${(scale * 100).roundToInt()}%",
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+    }
+}
+
+private fun clampPdfOffset(candidate: Offset, scale: Float, viewportSize: IntSize): Offset {
+    if (scale <= MIN_PDF_ZOOM || viewportSize == IntSize.Zero) return Offset.Zero
+    val maxX = viewportSize.width * (scale - MIN_PDF_ZOOM) / 2f
+    val maxY = viewportSize.height * (scale - MIN_PDF_ZOOM) / 2f
+    return Offset(
+        x = candidate.x.coerceIn(-maxX, maxX),
+        y = candidate.y.coerceIn(-maxY, maxY),
+    )
 }
 
 private suspend fun readPageCount(file: File): Int = withContext(Dispatchers.IO) {
@@ -218,7 +352,7 @@ private suspend fun renderPage(file: File, index: Int): Bitmap? = withContext(Di
         ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
             PdfRenderer(fd).use { renderer ->
                 renderer.openPage(index).use { page ->
-                    val scale = 1.5f
+                    val scale = 2f
                     val bitmap = Bitmap.createBitmap((page.width * scale).toInt(), (page.height * scale).toInt(), Bitmap.Config.ARGB_8888)
                     bitmap.eraseColor(android.graphics.Color.WHITE)
                     page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)

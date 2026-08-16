@@ -10,9 +10,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -23,6 +26,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Composable
 fun AuthScreen(onAuthenticated: () -> Unit, vm: AuthViewModel = hiltViewModel()) {
+    var guestReadingsVisible by rememberSaveable { mutableStateOf(false) }
+    if (guestReadingsVisible) {
+        GuestReadingsScreen(onBack = { guestReadingsVisible = false })
+        return
+    }
+
     val state by vm.state.collectAsStateWithLifecycle()
     LaunchedEffect(vm) { vm.effects.collect { if (it is AuthEffect.Authenticated) onAuthenticated() } }
 
@@ -107,6 +116,29 @@ fun AuthScreen(onAuthenticated: () -> Unit, vm: AuthViewModel = hiltViewModel())
                     }
                 }
             }
+
+            if (state.mode == AuthMode.LOGIN) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 28.dp),
+                ) {
+                    Button(
+                        onClick = { guestReadingsVisible = true },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(54.dp),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        ),
+                    ) {
+                        Text("Передать показания")
+                    }
+                }
+            }
         }
     }
 }
@@ -126,18 +158,41 @@ private fun PasswordField(label: String, value: String, onValue: (String) -> Uni
 
 @Composable
 private fun CaptchaPane(state: AuthUiState, vm: AuthViewModel) {
+    val captchaBitmap = remember(state.captchaBytes) {
+        state.captchaBytes?.let { bytes ->
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        }
+    }
+    var expanded by remember { mutableStateOf(false) }
+
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Проверка CAPTCHA", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
             Box(Modifier.height(86.dp).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 when {
                     state.captchaLoading -> CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-                    state.captchaBytes != null -> {
-                        val bytes = state.captchaBytes
-                        val bitmap = remember(bytes) { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }
-                        if (bitmap != null) Image(bitmap.asImageBitmap(), "CAPTCHA", modifier = Modifier.fillMaxHeight().padding(8.dp))
-                        else Text("Не удалось показать CAPTCHA")
+                    state.captchaBytes != null && captchaBitmap != null -> {
+                        Image(
+                            bitmap = captchaBitmap.asImageBitmap(),
+                            contentDescription = "CAPTCHA. Нажмите, чтобы увеличить",
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                                .clickable { expanded = true },
+                            contentScale = ContentScale.Fit,
+                            filterQuality = FilterQuality.None,
+                        )
+                        Icon(
+                            Icons.Outlined.ZoomIn,
+                            contentDescription = "Увеличить CAPTCHA",
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(8.dp)
+                                .size(20.dp),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
                     }
+                    state.captchaBytes != null -> Text("Не удалось показать CAPTCHA")
                     else -> TextButton(onClick = vm::refreshCaptcha) { Text("Загрузить CAPTCHA") }
                 }
             }
@@ -153,5 +208,35 @@ private fun CaptchaPane(state: AuthUiState, vm: AuthViewModel) {
             IconButton(onClick = vm::refreshCaptcha, enabled = !state.captchaLoading) { Icon(Icons.Outlined.Refresh, "Обновить CAPTCHA") }
         }
         Text("CAPTCHA запрашивается у сервера и не распознаётся автоматически.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+
+    if (expanded && captchaBitmap != null) {
+        AlertDialog(
+            onDismissRequest = { expanded = false },
+            title = { Text("CAPTCHA крупным планом") },
+            text = {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Image(
+                        bitmap = captchaBitmap.asImageBitmap(),
+                        contentDescription = "Увеличенная CAPTCHA",
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(150.dp)
+                            .padding(12.dp),
+                        contentScale = ContentScale.FillWidth,
+                        filterQuality = FilterQuality.None,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { expanded = false }) {
+                    Text("Закрыть")
+                }
+            },
+        )
     }
 }
