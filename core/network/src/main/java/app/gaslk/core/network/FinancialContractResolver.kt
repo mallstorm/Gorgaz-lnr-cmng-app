@@ -58,13 +58,11 @@ class FinancialContractResolver {
     }
 
     private fun findMoney(text: String, labels: List<String>): Double? {
-        // Keep the numeric token bounded to the label. The previous pattern allowed whitespace
-        // inside a greedy digit class and could consume the separator before the decimal part,
-        // turning `0,00 ₽` into an unrecognized value in a multi-field summary.
         val moneyToken = "([-+]?\\s*\\d+(?:\\s\\d{3})*(?:[.,]\\d{1,2})?)"
         for (label in labels) {
             val match = Regex(
-                pattern = "(?i)${Regex.escape(label)}\\s*[:—-]?\\s*$moneyToken\\s*(?:₽|р(?:уб)?\\.?)",
+                pattern = "${Regex.escape(label)}\\s*[:—-]?\\s*$moneyToken\\s*(?:₽|р(?:уб)?\\.?)",
+                option = RegexOption.IGNORE_CASE,
             ).find(text) ?: continue
             return parseMoney(match.groupValues[1])
         }
