@@ -9,6 +9,8 @@ import app.gaslk.core.network.*
 import app.gaslk.core.network.parsers.ProfilePageParser
 import app.gaslk.core.reminders.ReminderScheduler
 import app.gaslk.core.reminders.ReminderSettingsStore
+import app.gaslk.core.reminders.VerificationPreferencesStore
+import app.gaslk.core.reminders.VerificationReminderScheduler
 import app.gaslk.core.security.EncryptedStringStore
 import app.gaslk.core.security.EncryptedFileStore
 import app.gaslk.core.security.BiometricSettingsStore
@@ -48,6 +50,14 @@ object NetworkModule {
 
     @Provides @Singleton fun reminderSettings(@ApplicationContext context: Context) = ReminderSettingsStore(context)
     @Provides @Singleton fun reminderScheduler(@ApplicationContext context: Context, store: ReminderSettingsStore) = ReminderScheduler(context, store)
+    @Provides @Singleton fun verificationPreferences(
+        @ApplicationContext context: Context,
+        secureStore: EncryptedStringStore,
+    ) = VerificationPreferencesStore(context, secureStore)
+    @Provides @Singleton fun verificationReminderScheduler(
+        @ApplicationContext context: Context,
+        store: VerificationPreferencesStore,
+    ) = VerificationReminderScheduler(context, store)
 
     @Provides @Singleton fun okHttp(cookieJar: PersistentCookieJar): OkHttpClient {
         val builder = OkHttpClient.Builder()
