@@ -1,5 +1,6 @@
 package app.gaslk.core.designsystem
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -12,11 +13,15 @@ fun SectionCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val decor = LocalAppThemeDecor.current
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        colors = CardDefaults.cardColors(containerColor = decor.cardContainer),
+        border = decor.cardOutline.takeIf { it.alpha > 0f }?.let { BorderStroke(1.dp, it) },
+        elevation = CardDefaults.cardElevation(
+            defaultElevation = if (LocalAppThemeMode.current == AppThemeMode.ICE_GLASS) 2.dp else 1.dp,
+        ),
     ) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
     }
