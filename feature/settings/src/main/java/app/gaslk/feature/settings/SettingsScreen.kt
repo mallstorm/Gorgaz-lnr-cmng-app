@@ -1,6 +1,7 @@
 package app.gaslk.feature.settings
 
 import android.Manifest
+import android.app.DatePickerDialog
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -31,7 +32,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.gaslk.core.designsystem.AppThemeController
 import app.gaslk.core.designsystem.AppThemeMode
 import app.gaslk.core.designsystem.SectionCard
+import app.gaslk.core.reminders.VerificationDateSource
+import app.gaslk.core.reminders.VerificationEquipmentEntry
 import app.gaslk.core.security.DeviceUnlockPolicy
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+
+private enum class NotificationPreferenceTarget { READINGS, VERIFICATION }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -48,10 +55,20 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = hiltViewModel()) 
             ) == PackageManager.PERMISSION_GRANTED,
         )
     }
+    var pendingNotificationTarget by remember { mutableStateOf<NotificationPreferenceTarget?>(null) }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         notificationGranted = granted
-        vm.setRemindersEnabled(granted)
+        if (granted) {
+            when (pendingNotificationTarget) {
+                NotificationPreferenceTarget.READINGS -> vm.setRemindersEnabled(true)
+                NotificationPreferenceTarget.VERIFICATION -> vm.setVerificationNotificationsEnabled(true)
+                null -> Unit
+            }
+        }
+        pendingNotificationTarget = null
     }
+
+    LaunchedEffect(Unit) { vm.refreshVerificationEquipment() }
 
     Scaffold(
         topBar = {
@@ -111,12 +128,11 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = hiltViewModel()) 
                             )
                         }
                         Switch(
-                            modifier = Modifier.semantics {
-                                contentDescription = "Напоминания о показаниях"
-                            },
+                            modifier = Modifier.semantics { contentDescription = "Напоминания о показаниях" },
                             checked = state.remindersEnabled && notificationGranted,
                             onCheckedChange = { enabled ->
                                 if (enabled && Build.VERSION.SDK_INT >= 33 && !notificationGranted) {
+                                    pendingNotificationTarget = NotificationPreferenceTarget.READINGS
                                     permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                                 } else {
                                     vm.setRemindersEnabled(enabled)
@@ -125,13 +141,9 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = hiltViewModel()) 
                         )
                     }
                     if (!notificationGranted && Build.VERSION.SDK_INT >= 33) {
-                        Text(
-                            "Android не разрешил уведомления. Включите их, чтобы получать напоминания.",
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                        OutlinedButton(onClick = { permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }) {
-                            Text("Разрешить уведомления")
+                        NotificationPermissionHint {
+                            pendingNotificationTarget = NotificationPreferenceTarget.READINGS
+                            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                         }
                     }
                     Text(
@@ -146,18 +158,90 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = hiltViewModel()) 
                 item {
                     SectionCard {
                         Text("Время напоминания", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                ReminderHourChip(9, state.reminderHour, vm::setReminderHour, Modifier.weight(1f))
-                                ReminderHourChip(12, state.reminderHour, vm::setReminderHour, Modifier.weight(1f))
-                                ReminderHourChip(18, state.reminderHour, vm::setReminderHour, Modifier.weight(1f))
-                            }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ReminderHourChip(9, state.reminderHour, vm::setReminderHour, Modifier.weight(1f))
+                            ReminderHourChip(12, state.reminderHour, vm::setReminderHour, Modifier.weight(1f))
+                            ReminderHourChip(18, state.reminderHour, vm::setReminderHour, Modifier.weight(1f))
                         }
                         Text(
-                            "Android может немного сдвигать фоновое выполнение ради экономии батареи. Если задача запустилась позже, приложение всё равно напомнит в пределах соответствующего окна, а не пропустит уведомление полностью.",
+                            "Android может немного сдвигать фоновое выполнение ради экономии батареи.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                    }
+                }
+            }
+
+            item {
+                SectionCard {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.FactCheck, null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Уведомления о поверках", fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "Информационные напоминания по датам поверки оборудования. Выключатель не влияет на услуги и работу лицевого счёта.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            modifier = Modifier.semantics { contentDescription = "Уведомления о поверках" },
+                            checked = state.verificationNotificationsEnabled && notificationGranted,
+                            onCheckedChange = { enabled ->
+                                if (enabled && Build.VERSION.SDK_INT >= 33 && !notificationGranted) {
+                                    pendingNotificationTarget = NotificationPreferenceTarget.VERIFICATION
+                                    permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    vm.setVerificationNotificationsEnabled(enabled)
+                                }
+                            },
+                        )
+                    }
+                    if (!notificationGranted && Build.VERSION.SDK_INT >= 33) {
+                        NotificationPermissionHint {
+                            pendingNotificationTarget = NotificationPreferenceTarget.VERIFICATION
+                            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    }
+                    Text(
+                        "Если дата отсутствует на сервере, уведомление не создаётся и в приложении показывается «Не определено». Дата в прошлом отображается информационно и сама по себе не означает ограничение услуг.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            item {
+                SectionCard {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.CalendarMonth, null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(10.dp))
+                        Column {
+                            Text("Даты поверки оборудования", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "Автоматически с сервера или вручную. Ручная дата имеет приоритет только на этом устройстве.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+
+                    if (state.verificationEquipment.isEmpty()) {
+                        Text(
+                            "Данные появятся после загрузки главного экрана текущего объекта.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    } else {
+                        state.verificationEquipment.forEachIndexed { index, entry ->
+                            if (index > 0) HorizontalDivider()
+                            VerificationDateEditor(
+                                entry = entry,
+                                onSetDate = { date -> vm.setManualVerificationDate(entry.id, date) },
+                                onUseServer = { vm.setManualVerificationDate(entry.id, null) },
+                            )
+                        }
                     }
                 }
             }
@@ -177,9 +261,7 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = hiltViewModel()) 
                             )
                         }
                         Switch(
-                            modifier = Modifier.semantics {
-                                contentDescription = "Блокировка приложения"
-                            },
+                            modifier = Modifier.semantics { contentDescription = "Блокировка приложения" },
                             checked = state.biometricLockEnabled,
                             enabled = biometricAvailable,
                             onCheckedChange = vm::setBiometricLockEnabled,
@@ -233,6 +315,80 @@ fun SettingsScreen(onBack: () -> Unit, vm: SettingsViewModel = hiltViewModel()) 
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NotificationPermissionHint(onRequest: () -> Unit) {
+    Text(
+        "Android не разрешил уведомления. Разрешение требуется для выбранного типа напоминаний.",
+        color = MaterialTheme.colorScheme.error,
+        style = MaterialTheme.typography.bodySmall,
+    )
+    OutlinedButton(onClick = onRequest) { Text("Разрешить уведомления") }
+}
+
+@Composable
+private fun VerificationDateEditor(
+    entry: VerificationEquipmentEntry,
+    onSetDate: (LocalDate) -> Unit,
+    onUseServer: () -> Unit,
+) {
+    val context = LocalContext.current
+    val formatter = remember { DateTimeFormatter.ofPattern("dd.MM.yyyy") }
+    val date = entry.effectiveDate
+    val sourceLabel = when (entry.source) {
+        VerificationDateSource.SERVER -> "С сервера"
+        VerificationDateSource.MANUAL -> "Вручную"
+        VerificationDateSource.UNKNOWN -> "Не определено"
+    }
+
+    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(entry.name, fontWeight = FontWeight.SemiBold)
+                entry.type?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            AssistChip(onClick = {}, label = { Text(sourceLabel) })
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Дата поверки", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    date?.format(formatter) ?: "Не определено",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                if (date?.isBefore(LocalDate.now()) == true) {
+                    Text(
+                        "Указанная дата находится в прошлом — информационный статус.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.tertiary,
+                    )
+                }
+            }
+            OutlinedButton(onClick = {
+                val initial = date ?: LocalDate.now()
+                DatePickerDialog(
+                    context,
+                    { _, year, month, day -> onSetDate(LocalDate.of(year, month + 1, day)) },
+                    initial.year,
+                    initial.monthValue - 1,
+                    initial.dayOfMonth,
+                ).show()
+            }) {
+                Icon(Icons.Outlined.EditCalendar, null)
+                Spacer(Modifier.width(6.dp))
+                Text("Изменить")
+            }
+        }
+        if (entry.source == VerificationDateSource.MANUAL) {
+            TextButton(onClick = onUseServer) {
+                Text(if (entry.serverDate == null) "Очистить ручную дату" else "Использовать дату сервера")
             }
         }
     }
