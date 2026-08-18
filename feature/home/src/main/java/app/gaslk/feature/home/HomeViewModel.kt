@@ -9,6 +9,7 @@ import app.gaslk.core.network.AuthGateway
 import app.gaslk.core.network.SessionExpiredException
 import app.gaslk.core.network.UserFacingErrorMapper
 import app.gaslk.core.reminders.ReminderSettingsStore
+import app.gaslk.core.reminders.VerificationPreferencesStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,6 +38,7 @@ class HomeViewModel @Inject constructor(
     private val repository: DashboardRepository,
     private val authGateway: AuthGateway,
     private val reminderStore: ReminderSettingsStore,
+    private val verificationStore: VerificationPreferencesStore,
 ) : ViewModel() {
     private val _state = MutableStateFlow<HomeUiState>(HomeUiState.Loading)
     val state = _state.asStateFlow()
@@ -61,9 +63,16 @@ class HomeViewModel @Inject constructor(
             else if (previous == null || accountSelector != null) _state.value = HomeUiState.Loading
             try {
                 val loaded = if (forceNetwork) repository.refreshNetwork(accountSelector) else repository.load(accountSelector)
-                reminderStore.setCurrentAccount(loaded.snapshot.profile.accountNumber)
+                val raw = loaded.snapshot
+                reminderStore.setCurrentAccount(raw.profile.accountNumber)
+                // Keep the latest server equipment snapshot separately. Manual verification dates
+                // are applied only for presentation/reminders and never overwrite server values.
+                verificationStore.syncCurrentEquipment(raw.profile.accountNumber, raw.equipment)
+                val effective = raw.copy(
+                    equipment = verificationStore.resolvedEquipment(raw.profile.accountNumber, raw.equipment),
+                )
                 _state.value = HomeUiState.Content(
-                    data = loaded.snapshot,
+                    data = effective,
                     refreshing = false,
                     offline = loaded.source is DashboardSource.Cache,
                 )
