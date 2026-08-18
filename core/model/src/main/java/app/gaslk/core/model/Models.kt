@@ -57,6 +57,7 @@ data class Receipt(
 data class ServiceCenter(
     val name: String,
     val phones: List<String>,
+    val department: String? = null,
 )
 
 data class Appeal(
