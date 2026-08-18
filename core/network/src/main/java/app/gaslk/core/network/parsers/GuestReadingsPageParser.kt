@@ -24,11 +24,12 @@ class GuestReadingsPageParser {
         if (html.isBlank()) throw BackendCompatibilityException("Guest readings page is empty")
         val document = Jsoup.parse(html, pageUrl.toString())
         val form = document.select("form").firstOrNull { candidate ->
-            candidate.select("input").any { input -> semantic(input).contains("лицев") }
+            candidate.select("input:not([type=hidden])").any { input -> semantic(input).contains("лицев") }
         } ?: document.selectFirst("form")
             ?: throw BackendCompatibilityException("Guest readings form is missing")
 
         val selects = form.select("select")
+        val visibleInputs = form.select("input:not([type=hidden])")
         val branchSelect = selects.firstOrNull { select ->
             val text = semantic(select)
             text.contains("филиал") || select.select("option").any { it.text().contains("Луганскгаз", true) }
@@ -41,9 +42,9 @@ class GuestReadingsPageParser {
                 select.select("option").any { option -> option.text().contains("управлен", true) }
         } ?: throw BackendCompatibilityException("Guest management selector is missing")
 
-        val accountInput = form.select("input").firstOrNull { semantic(it).contains("лицев") }
+        val accountInput = visibleInputs.firstOrNull { semantic(it).contains("лицев") }
             ?: throw BackendCompatibilityException("Guest account field is missing")
-        val readingInput = form.select("input").firstOrNull { element ->
+        val readingInput = visibleInputs.firstOrNull { element ->
             val text = semantic(element)
             text.contains("показан") && !text.contains("предыдущ")
         } ?: throw BackendCompatibilityException("Guest reading field is missing")
@@ -55,7 +56,7 @@ class GuestReadingsPageParser {
                 select.attr("name").contains("equip", true)
         } ?: throw BackendCompatibilityException("Guest meter selector is missing")
 
-        val captchaWordInput = form.select("input").firstOrNull { element ->
+        val captchaWordInput = visibleInputs.firstOrNull { element ->
             val text = semantic(element)
             text.contains("captcha") || text.contains("капч") || text.contains("код с карт") || text.contains("код")
         } ?: throw BackendCompatibilityException("Guest CAPTCHA input is missing")
