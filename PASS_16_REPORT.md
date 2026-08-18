@@ -97,6 +97,8 @@ Classic theme оставляет существующий hero-layout как bas
 
 ## Release gate
 
+Итоговый PR направлен в `main`, чтобы штатный `pull_request` workflow репозитория запускал полный GitHub Actions gate.
+
 Перед promotion необходимо:
 
 1. зелёный `test :app:assembleDebug` в GitHub Actions;
