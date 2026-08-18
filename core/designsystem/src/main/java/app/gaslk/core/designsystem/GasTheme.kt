@@ -111,7 +111,7 @@ private val ClassicDecor = AppThemeDecor(
     heroContent = Color.White,
     heroMuted = Color.White.copy(alpha = .72f),
     heroDivider = Color.White.copy(alpha = .24f),
-    heroStatSurface = Color.White.copy(alpha = .10f),
+    heroStatSurface = Color.White.copy(alpha = .09f),
     heroPayContainer = Color.White,
     heroPayContent = Color(0xFF0B6E8E),
     accountSelectorContainer = Color(0xFFF0F5F8),
@@ -204,8 +204,19 @@ fun GasTheme(content: @Composable () -> Unit) {
         AppThemeMode.ICE_GLASS -> IceDecor
     }
 
+    /*
+     * The financial hero now has one geometry profile for Classic and Arctic. Classic remains a
+     * distinct user-selected theme (AppThemeController.current == CLASSIC) and keeps its own
+     * Material/Decor palette; only layout/background-profile decisions see the modern Arctic
+     * profile. This removes the legacy flame Canvas that visually looked like an extra divider.
+     */
+    val heroLayoutMode = when (mode) {
+        AppThemeMode.CLASSIC -> AppThemeMode.ARCTIC_BLUE
+        else -> mode
+    }
+
     CompositionLocalProvider(
-        LocalAppThemeMode provides mode,
+        LocalAppThemeMode provides heroLayoutMode,
         LocalAppThemeDecor provides decor,
     ) {
         MaterialTheme(
