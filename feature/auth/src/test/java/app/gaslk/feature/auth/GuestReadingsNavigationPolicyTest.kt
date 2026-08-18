@@ -17,6 +17,11 @@ class GuestReadingsNavigationPolicyTest {
                 "https://luganskgaz.chmng.ru/consumer_lg/pay/",
             ),
         )
+        assertTrue(
+            GuestReadingsNavigationPolicy.isAllowed(
+                "https://CHMNG.RU./pokazania/",
+            ),
+        )
 
         assertFalse(
             GuestReadingsNavigationPolicy.isAllowed(
