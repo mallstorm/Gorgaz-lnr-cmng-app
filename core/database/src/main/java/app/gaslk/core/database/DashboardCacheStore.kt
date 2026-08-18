@@ -111,9 +111,9 @@ private data class CachedDashboardDto(
     fun toModel()=Receipt(monthLabel,url,suggestedFileName)
     companion object { fun from(v:Receipt)=CachedReceipt(v.monthLabel,v.url,v.suggestedFileName) }
 }
-@Serializable private data class CachedServiceCenter(val name:String,val phones:List<String>) {
-    fun toModel()=ServiceCenter(name,phones)
-    companion object { fun from(v:ServiceCenter)=CachedServiceCenter(v.name,v.phones) }
+@Serializable private data class CachedServiceCenter(val name:String,val phones:List<String>,val department:String? = null) {
+    fun toModel()=ServiceCenter(name,phones,department)
+    companion object { fun from(v:ServiceCenter)=CachedServiceCenter(v.name,v.phones,v.department) }
 }
 
 @Serializable private data class CachedAppeal(val date:String?,val number:String?,val accountNumber:String?,val status:String?,val topic:String?) {
