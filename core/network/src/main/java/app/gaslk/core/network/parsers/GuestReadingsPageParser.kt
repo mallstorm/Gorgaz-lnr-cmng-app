@@ -23,13 +23,17 @@ class GuestReadingsPageParser {
     fun parse(html: String, pageUrl: HttpUrl): ParsedPage {
         if (html.isBlank()) throw BackendCompatibilityException("Guest readings page is empty")
         val document = Jsoup.parse(html, pageUrl.toString())
-        val form = document.select("form").firstOrNull { candidate ->
-            candidate.select("input:not([type=hidden])").any { input -> semantic(input).contains("лицев") }
-        } ?: document.selectFirst("form")
-            ?: throw BackendCompatibilityException("Guest readings form is missing")
 
-        val selects = form.select("select")
-        val visibleInputs = form.select("input:not([type=hidden])")
+        // The public CHMNG page is AJAX-driven. Some deployments wrap the controls in a
+        // traditional <form>, while others render the same contract directly in the page body.
+        // Do not require a form tag; instead require the complete semantic field set below.
+        val root = document.select("form").firstOrNull { candidate ->
+            candidate.select("input:not([type=hidden])").any { input -> semantic(input).contains("лицев") }
+        } ?: document.body()
+            ?: throw BackendCompatibilityException("Guest readings page body is missing")
+
+        val selects = root.select("select")
+        val visibleInputs = root.select("input:not([type=hidden])")
         val branchSelect = selects.firstOrNull { select ->
             val text = semantic(select)
             text.contains("филиал") || select.select("option").any { it.text().contains("Луганскгаз", true) }
@@ -61,19 +65,29 @@ class GuestReadingsPageParser {
             text.contains("captcha") || text.contains("капч") || text.contains("код с карт") || text.contains("код")
         } ?: throw BackendCompatibilityException("Guest CAPTCHA input is missing")
 
-        val captchaCodeInput = form.select("input[type=hidden]").firstOrNull { element ->
-            val name = element.attr("name").lowercase()
-            (name.contains("captcha") || name.contains("capcha")) && element.attr("value").isNotBlank()
-        } ?: form.selectFirst("input[name=captcha_code]")
-            ?: throw BackendCompatibilityException("Guest CAPTCHA token is missing")
-
-        val captchaImage = findCaptchaImage(form, captchaWordInput)
+        val captchaImage = findCaptchaImage(root, captchaWordInput)
             ?: throw BackendCompatibilityException("Guest CAPTCHA image is missing")
         val imageUrl = runCatching { captchaImage.absUrl("src").toHttpUrl() }.getOrNull()
             ?: throw BackendCompatibilityException("Guest CAPTCHA image URL is invalid")
         GuestReadingsEndpointPolicy.requireAllowed(imageUrl)
 
-        val consentInput = form.select("input[type=checkbox]").firstOrNull { element ->
+        // Bitrix may expose the CAPTCHA code either as a hidden field or as the captcha_code
+        // query parameter of /bitrix/tools/captcha.php. Both describe the same server token.
+        val captchaCodeInput = root.select("input").firstOrNull { element ->
+            val name = element.attr("name").lowercase()
+            (name.contains("captcha_code") || name.contains("captcha_sid") || name.contains("capcha_code")) &&
+                element.attr("value").isNotBlank()
+        }
+        val captchaCode = captchaCodeInput?.attr("value")?.trim().orEmpty().ifBlank {
+            imageUrl.queryParameter("captcha_code")?.trim().orEmpty()
+        }.ifBlank {
+            imageUrl.queryParameter("captcha_sid")?.trim().orEmpty()
+        }.ifBlank {
+            throw BackendCompatibilityException("Guest CAPTCHA token is missing")
+        }
+        val captchaCodeFieldName = captchaCodeInput?.attr("name")?.trim().orEmpty().ifBlank { "captcha_code" }
+
+        val consentInput = root.select("input[type=checkbox]").firstOrNull { element ->
             semantic(element).contains("соглас") || element.attr("name").contains("consent", true)
         } ?: throw BackendCompatibilityException("Guest consent field is missing")
 
@@ -89,11 +103,11 @@ class GuestReadingsPageParser {
             account = requireName(accountInput, "account"),
             reading = requireName(readingInput, "reading"),
             meter = requireName(meterSelect, "meter"),
-            captchaCode = requireName(captchaCodeInput, "captcha code"),
+            captchaCode = captchaCodeFieldName,
             captchaWord = requireName(captchaWordInput, "captcha word"),
             consent = requireName(consentInput, "consent"),
             consentValue = consentInput.attr("value").ifBlank { "Y" },
-            base = form.selectFirst("input[name=base]")?.attr("name")?.ifBlank { null } ?: "base",
+            base = root.selectFirst("input[name=base]")?.attr("name")?.ifBlank { null } ?: "base",
         )
         val accountMaxLength = accountInput.attr("maxlength").toIntOrNull()?.coerceIn(12, 32) ?: 12
 
@@ -102,9 +116,7 @@ class GuestReadingsPageParser {
             managements = managements,
             fields = fields,
             captcha = GuestCaptchaDescriptor(
-                code = captchaCodeInput.attr("value").trim().ifBlank {
-                    throw BackendCompatibilityException("Guest CAPTCHA token is empty")
-                },
+                code = captchaCode,
                 imageUrl = imageUrl,
             ),
             accountMaxLength = accountMaxLength,
@@ -134,12 +146,12 @@ class GuestReadingsPageParser {
             GuestManagementOption(value = value, label = label, branchScope = scope)
         }.distinctBy { it.value }
 
-    private fun findCaptchaImage(form: Element, input: Element): Element? {
+    private fun findCaptchaImage(root: Element, input: Element): Element? {
         val local = input.parent()?.select("img[src]")?.firstOrNull { image ->
             image.attr("src").contains("captcha", true) || semantic(image).contains("captcha")
         }
         if (local != null) return local
-        return form.select("img[src]").firstOrNull { image ->
+        return root.select("img[src]").firstOrNull { image ->
             val text = semantic(image)
             image.attr("src").contains("captcha", true) || text.contains("captcha") || text.contains("код")
         }
@@ -153,7 +165,12 @@ class GuestReadingsPageParser {
         append(element.attr("title")).append(' ')
         append(element.attr("alt")).append(' ')
         append(element.previousElementSibling()?.text().orEmpty()).append(' ')
-        append(element.parent()?.ownText().orEmpty())
+        append(element.parent()?.ownText().orEmpty()).append(' ')
+        append(element.closest("label")?.text().orEmpty()).append(' ')
+        val id = element.id()
+        if (id.isNotBlank()) {
+            append(element.ownerDocument()?.getElementsByAttributeValue("for", id)?.firstOrNull()?.text().orEmpty())
+        }
     }.lowercase()
 
     private fun requireName(element: Element, label: String): String =
