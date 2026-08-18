@@ -1,13 +1,26 @@
-# Security — GasLK 0.8.0-beta01
+# Security — GasLK 0.11.0-beta07
 
 ## Session
 
 - cleartext traffic запрещён;
 - password не сохраняется и удаляется из UI state после успешного login;
-- CookieJar сохраняется только в AES/GCM ciphertext;
+- CookieJar личного кабинета сохраняется только в AES/GCM ciphertext;
 - AES key создаётся в Android Keystore и не экспортируется;
 - logout очищает runtime operation context и cookies;
 - optional local re-lock не уничтожает действующую backend PHP-сессию.
+
+## Public guest readings session
+
+Публичная передача показаний имеет отдельную security boundary:
+
+- `GuestReadingsCookieJar` существует только в памяти процесса;
+- он никогда не объединяется с `PersistentCookieJar` `/lk/`;
+- разрешены только HTTPS `chmng.ru` и поддомены;
+- redirects запрещены;
+- guest cookies очищаются при выходе/`ViewModel.onCleared()`;
+- номер ЛС, CAPTCHA token/word, `abonentUuid`, `equipmUuid` и `pay` не сохраняются на диск;
+- WebView не используется в основном guest flow;
+- системный браузер может открываться только как explicit fallback на фиксированный официальный URL.
 
 ## Selected account scope
 
@@ -19,11 +32,11 @@
 
 POST/mutation requests не имеют автоматического retry. HTTP 2xx сам по себе не считается подтверждением изменения.
 
-Для JSON-операций `/lk/response.php` используется explicit acknowledgement policy: `success/result/status` должен однозначно подтверждать успех. Ошибка или отказ переводятся в rejected; незнакомый ответ считается compatibility/unknown state.
+Для JSON-операций используется explicit acknowledgement policy: `success/result/status` должен однозначно подтверждать успех. Ошибка или отказ переводятся в rejected; незнакомый ответ считается compatibility/unknown state.
 
-Если после отправки mutation возникает timeout, `IOException`, 5xx либо неоднозначный формат ответа, приложение исходит из того, что сервер **мог успеть выполнить запрос**. Повтор операции блокируется до свежего чтения server state. Это правило применяется к передаче показаний, e-receipt preference, управлению связанными ЛС и payment creation.
+Если после финального guest POST возникает timeout, `IOException`, 5xx либо неоднозначный формат ответа, приложение исходит из того, что сервер **мог успеть выполнить запрос**. `retryOnConnectionFailure(false)` отключает транспортный replay, а UI блокирует повтор в текущем confirmation state.
 
-Account add/delete/make-primary после запроса перепроверяются по свежему списку объектов. Переданные показания сверяются с обновлённым счётчиком/историей. E-receipt toggle сверяется с новым preference state.
+Для authenticated mutations сохраняется прежняя verification policy: account add/delete/make-primary перепроверяются по свежему списку объектов, показания — по свежему счётчику/истории, e-receipt toggle — по preference state.
 
 Payment creation разделён на read-only preparation и mutation phase. Неоднозначный результат mutation блокирует новую оплату до проверки баланса либо явного решения пользователя закрыть попытку. Изменение баланса не объявляется банковским подтверждением платежа.
 
@@ -59,7 +72,9 @@ DashboardSnapshot
 
 ## Runtime operation secrets
 
-Следующие данные существуют только в памяти `OperationContextStore`: `payToken`, account/user UUID, abonent UUID, equipment UUID, delete target id и другие backend operation ids. Их запрещено передавать в Compose navigation routes, analytics и persistent cache.
+Следующие authenticated данные существуют только в памяти `OperationContextStore`: `payToken`, account/user UUID, abonent UUID, equipment UUID, delete target id и другие backend operation ids.
+
+Public guest runtime values (`abonentUuid`, `equipmUuid`, `pay`, CAPTCHA token) существуют только в `GuestReadingsViewModel`/gateway flow. Их запрещено передавать в navigation routes, analytics или persistent cache.
 
 ## Safe UI errors
 
@@ -67,11 +82,11 @@ DashboardSnapshot
 
 ## Backend page classification
 
-До domain parsing приложение распознаёт возврат login/auth form как session expiry и DDoS-Guard challenge как compatibility state. Anti-bot механизм не обходится. Неизвестная HTML-страница отвергается, если не содержит meaningful profile markers.
+До domain parsing приложение распознаёт DDoS-Guard challenge как compatibility state. Anti-bot механизм не обходится. Guest parser требует обязательные semantic markers публичной формы и fail-closed при несовместимости.
 
 ## Network logging
 
-Debug metrics могут содержать только method, path без query secrets, HTTP status и duration. Не логировать body, cookies или payment URL.
+Debug metrics могут содержать только method, path без query secrets, HTTP status и duration. Не логировать body, cookies, guest form values или payment URL.
 
 ## Receipts
 
@@ -94,7 +109,7 @@ Keystore восстанавливается только во временный
 
 ## Never commit
 
-PCAP/PCAPNG, SSLKEYLOGFILE, credentials, `PHPSESSID`, `payToken`, real UUID, реальные номера ЛС/ФИО/адреса/квитанции, signing keystore/private keys, signing passwords или Base64 keystore payload.
+PCAP/PCAPNG, SSLKEYLOGFILE, credentials, `PHPSESSID`, guest cookies, CAPTCHA answers, `payToken`, real UUID, реальные номера ЛС/ФИО/адреса/квитанции, signing keystore/private keys, signing passwords или Base64 keystore payload.
 
 ## Biometric app lock
 
@@ -102,4 +117,4 @@ Optional lock uses Android BiometricPrompt/device credential. GasLK never receiv
 
 ## Logout / expiry wipe
 
-Подтверждённый logout и подтверждённое истечение backend session удаляют cookies/runtime tokens, runtime account selector, encrypted Room snapshot, encrypted receipt archive и transient receipt files. Обычный network outage этого не делает.
+Подтверждённый logout и подтверждённое истечение backend session удаляют cookies/runtime tokens, runtime account selector, encrypted Room snapshot, encrypted receipt archive и transient receipt files. Обычный network outage этого не делает. Guest cookies очищаются независимо при завершении публичного flow.

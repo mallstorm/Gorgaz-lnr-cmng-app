@@ -63,6 +63,20 @@ object NetworkModule {
         return builder.build()
     }
 
+    @Provides @Singleton fun guestReadingsGateway(json: Json): GuestReadingsGateway {
+        val guestCookieJar = GuestReadingsCookieJar()
+        val guestClient = OkHttpClient.Builder()
+            .cookieJar(guestCookieJar)
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .writeTimeout(30, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(false)
+            .build()
+        return GuestReadingsGateway(guestClient, guestCookieJar, json)
+    }
+
     @Provides @Singleton fun responsePhpClient(client: OkHttpClient, json: Json) = ResponsePhpClient(client, json)
 
     @Provides @Singleton fun authGateway(
