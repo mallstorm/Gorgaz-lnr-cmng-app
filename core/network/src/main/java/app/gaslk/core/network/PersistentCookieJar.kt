@@ -8,10 +8,25 @@ import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.HttpUrl
 
-class PersistentCookieJar(
-    private val store: EncryptedStringStore,
+class PersistentCookieJar private constructor(
+    private val persistence: CookiePersistence,
     private val json: Json,
 ) : CookieJar {
+    constructor(store: EncryptedStringStore, json: Json) : this(
+        persistence = EncryptedCookiePersistence(store),
+        json = json,
+    )
+
+    internal constructor(
+        json: Json,
+        read: (String) -> String?,
+        write: (String, String) -> Boolean,
+        remove: (String) -> Boolean,
+    ) : this(
+        persistence = LambdaCookiePersistence(read, write, remove),
+        json = json,
+    )
+
     private val lock = Any()
     private val key = "cookies_v1"
     private val cookies = linkedMapOf<String, Cookie>()
@@ -25,7 +40,7 @@ class PersistentCookieJar(
             if (cookie.expiresAt <= System.currentTimeMillis()) this.cookies.remove(id)
             else this.cookies[id] = cookie
         }
-        persist()
+        persistDurably()
     }
 
     override fun loadForRequest(url: HttpUrl): List<Cookie> = synchronized(lock) {
@@ -34,30 +49,42 @@ class PersistentCookieJar(
     }
 
     fun hasCookiesFor(url: HttpUrl = BackendConfig.baseUrl): Boolean = synchronized(lock) {
-        loadForRequest(url).isNotEmpty()
+        removeExpired()
+        cookies.values.any { it.matches(url) }
+    }
+
+    /**
+     * Forces the current encrypted cookie snapshot to disk before an authenticated UI state is
+     * exposed. Normally saveFromResponse() has already done this; the explicit checkpoint makes
+     * the lifecycle contract clear and testable.
+     */
+    fun checkpoint() = synchronized(lock) {
+        removeExpired()
+        persistDurably()
     }
 
     fun clear() = synchronized(lock) {
         cookies.clear()
-        store.remove(key)
+        check(persistence.remove(key)) { "Unable to durably clear persisted session cookies" }
     }
 
     private fun restore() = synchronized(lock) {
-        val raw = store.get(key) ?: return@synchronized
+        val raw = persistence.read(key) ?: return@synchronized
         runCatching {
             json.decodeFromString(ListSerializer(StoredCookie.serializer()), raw)
                 .mapNotNull(StoredCookie::toCookie)
                 .forEach { cookies[cookieId(it)] = it }
         }.onFailure {
             cookies.clear()
-            store.remove(key)
+            persistence.remove(key)
         }
         removeExpired()
     }
 
-    private fun persist() {
+    private fun persistDurably() {
         val payload = cookies.values.map(StoredCookie::from)
-        store.put(key, json.encodeToString(ListSerializer(StoredCookie.serializer()), payload))
+        val encoded = json.encodeToString(ListSerializer(StoredCookie.serializer()), payload)
+        check(persistence.write(key, encoded)) { "Unable to durably persist session cookies" }
     }
 
     private fun removeExpired() {
@@ -67,6 +94,30 @@ class PersistentCookieJar(
     }
 
     private fun cookieId(c: Cookie) = "${c.name}|${c.domain}|${c.path}"
+}
+
+private interface CookiePersistence {
+    fun read(key: String): String?
+    fun write(key: String, value: String): Boolean
+    fun remove(key: String): Boolean
+}
+
+private class EncryptedCookiePersistence(
+    private val store: EncryptedStringStore,
+) : CookiePersistence {
+    override fun read(key: String): String? = store.get(key)
+    override fun write(key: String, value: String): Boolean = store.putDurable(key, value)
+    override fun remove(key: String): Boolean = store.removeDurable(key)
+}
+
+private class LambdaCookiePersistence(
+    private val readBlock: (String) -> String?,
+    private val writeBlock: (String, String) -> Boolean,
+    private val removeBlock: (String) -> Boolean,
+) : CookiePersistence {
+    override fun read(key: String): String? = readBlock(key)
+    override fun write(key: String, value: String): Boolean = writeBlock(key, value)
+    override fun remove(key: String): Boolean = removeBlock(key)
 }
 
 @Serializable
