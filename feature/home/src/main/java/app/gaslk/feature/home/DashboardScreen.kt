@@ -34,7 +34,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.gaslk.core.designsystem.AppThemeMode
 import app.gaslk.core.designsystem.LabelValueRow
+import app.gaslk.core.designsystem.LocalAppThemeDecor
+import app.gaslk.core.designsystem.LocalAppThemeMode
 import app.gaslk.core.designsystem.SectionCard
 import app.gaslk.core.model.*
 import kotlinx.coroutines.Job
@@ -44,6 +47,7 @@ import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.absoluteValue
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -179,12 +183,13 @@ private fun AccountSelector(
 ) {
     val current = data.accounts.firstOrNull { it.isCurrent }
         ?: data.accounts.firstOrNull { it.number == data.profile.accountNumber }
+    val decor = LocalAppThemeDecor.current
 
     Box {
         Surface(
             onClick = { if (data.accounts.isNotEmpty()) setExpanded(true) },
             shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surfaceContainer,
+            color = decor.accountSelectorContainer,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Row(
@@ -239,6 +244,15 @@ private fun AccountSelector(
 
 @Composable
 private fun SubscriberBalanceHero(data: DashboardSnapshot, onPay: () -> Unit) {
+    when (LocalAppThemeMode.current) {
+        AppThemeMode.CLASSIC -> ClassicSubscriberBalanceHero(data, onPay)
+        AppThemeMode.ARCTIC_BLUE,
+        AppThemeMode.ICE_GLASS -> ModernSubscriberBalanceHero(data, onPay)
+    }
+}
+
+@Composable
+private fun ClassicSubscriberBalanceHero(data: DashboardSnapshot, onPay: () -> Unit) {
     val shape = RoundedCornerShape(28.dp)
     val gradient = Brush.linearGradient(
         colors = listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.tertiary),
@@ -283,19 +297,248 @@ private fun SubscriberBalanceHero(data: DashboardSnapshot, onPay: () -> Unit) {
     }
 }
 
+private data class FinancialPresentation(
+    val title: String,
+    val status: String,
+    val headline: Double,
+    val toPay: Double,
+)
+
+private fun financialPresentation(balance: Balance): FinancialPresentation {
+    val raw = balance.headline?.rubles ?: 0.0
+    return when (balance.headlineKind) {
+        BalanceKind.DEBT -> FinancialPresentation("Задолженность", "Требуется оплата", raw.absoluteValue, raw.absoluteValue)
+        BalanceKind.OVERPAYMENT -> FinancialPresentation("Переплата", "Есть переплата", raw.absoluteValue, 0.0)
+        BalanceKind.ZERO -> FinancialPresentation("Оплачено полностью", "Нет задолженности", 0.0, 0.0)
+        BalanceKind.UNKNOWN -> FinancialPresentation("Расчёты", "Статус расчётов", raw.absoluteValue, 0.0)
+    }
+}
+
+@Composable
+private fun ModernSubscriberBalanceHero(data: DashboardSnapshot, onPay: () -> Unit) {
+    val decor = LocalAppThemeDecor.current
+    val mode = LocalAppThemeMode.current
+    val finance = remember(data.balance) { financialPresentation(data.balance) }
+    val shape = RoundedCornerShape(30.dp)
+    val gradient = Brush.linearGradient(listOf(decor.heroStart, decor.heroMiddle, decor.heroEnd))
+
+    BoxWithConstraints(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(gradient),
+    ) {
+        ColdWatermark(
+            color = if (decor.useLightHero) MaterialTheme.colorScheme.primary else Color.White,
+            modifier = Modifier.matchParentSize(),
+        )
+
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            if (maxWidth < 355.dp) {
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    ModernFinanceSummary(finance, Modifier.fillMaxWidth())
+                    HorizontalDivider(color = decor.heroDivider)
+                    ModernSubscriberPane(data.profile, Modifier.fillMaxWidth())
+                }
+            } else {
+                Row(
+                    Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    ModernFinanceSummary(finance, Modifier.weight(.48f))
+                    VerticalDivider(Modifier.fillMaxHeight().width(1.dp), color = decor.heroDivider)
+                    ModernSubscriberPane(data.profile, Modifier.weight(.52f))
+                }
+            }
+
+            HorizontalDivider(color = decor.heroDivider)
+            ModernMetricsRow(data.balance, finance.toPay)
+            if (mode == AppThemeMode.ARCTIC_BLUE) {
+                Text(
+                    when (data.balance.headlineKind) {
+                        BalanceKind.OVERPAYMENT -> "Переплата будет учтена в следующих начислениях."
+                        BalanceKind.DEBT -> "Сумма к оплате сформирована сервером личного кабинета."
+                        BalanceKind.ZERO -> "Текущая задолженность отсутствует."
+                        BalanceKind.UNKNOWN -> "Данные расчётов показаны без предположений о задолженности."
+                    },
+                    color = decor.heroMuted,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            ThemedPayButton(onPay)
+        }
+    }
+}
+
+@Composable
+private fun ModernFinanceSummary(finance: FinancialPresentation, modifier: Modifier = Modifier) {
+    val decor = LocalAppThemeDecor.current
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        Surface(
+            color = decor.heroStatSurface,
+            shape = RoundedCornerShape(22.dp),
+        ) {
+            Row(
+                Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(
+                    when (finance.title) {
+                        "Задолженность" -> Icons.Outlined.WarningAmber
+                        "Оплачено полностью" -> Icons.Outlined.CheckCircle
+                        else -> Icons.Outlined.AcUnit
+                    },
+                    contentDescription = null,
+                    tint = decor.heroContent,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(finance.status, color = decor.heroContent, style = MaterialTheme.typography.labelMedium)
+            }
+        }
+        Text(finance.title, color = decor.heroMuted, style = MaterialTheme.typography.titleMedium)
+        Text(
+            formatRub(finance.headline),
+            color = decor.heroContent,
+            fontWeight = FontWeight.Bold,
+            fontSize = 35.sp,
+            lineHeight = 39.sp,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+}
+
+@Composable
+private fun ModernMetricsRow(balance: Balance, toPay: Double) {
+    val decor = LocalAppThemeDecor.current
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        ModernStat(Icons.Outlined.ReceiptLong, "Начислено", formatRub(balance.accrued?.rubles ?: 0.0), Modifier.weight(1f))
+        ModernStat(Icons.Outlined.CheckCircle, "Оплачено", formatRub(balance.paid?.rubles ?: 0.0), Modifier.weight(1f))
+        ModernStat(Icons.Outlined.Payment, "К оплате", formatRub(toPay), Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun ModernStat(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+) {
+    val decor = LocalAppThemeDecor.current
+    Surface(
+        modifier = modifier,
+        color = decor.heroStatSurface,
+        shape = RoundedCornerShape(16.dp),
+    ) {
+        Column(
+            Modifier.padding(horizontal = 8.dp, vertical = 9.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Icon(icon, contentDescription = null, tint = decor.heroContent, modifier = Modifier.size(18.dp))
+            Text(label, color = decor.heroMuted, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+            Text(value, color = decor.heroContent, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun ModernSubscriberPane(profile: UserProfile, modifier: Modifier = Modifier) {
+    val decor = LocalAppThemeDecor.current
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Surface(shape = RoundedCornerShape(22.dp), color = decor.heroStatSurface) {
+            Row(
+                Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(Icons.Outlined.Person, null, tint = decor.heroContent, modifier = Modifier.size(15.dp))
+                Text("Абонент", color = decor.heroContent, style = MaterialTheme.typography.labelMedium)
+            }
+        }
+        Text(
+            profile.fullName?.takeIf { it.isNotBlank() } ?: "Данные абонента",
+            fontSize = 18.sp,
+            lineHeight = 21.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = decor.heroContent,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text("Лицевой счёт", color = decor.heroMuted, style = MaterialTheme.typography.labelSmall)
+        CopyableAccountNumber(profile.accountNumber, decor.heroContent, showCopyIcon = true)
+        profile.address?.takeIf { it.isNotBlank() }?.let { address ->
+            Spacer(Modifier.height(2.dp))
+            HorizontalDivider(color = decor.heroDivider)
+            Text("Объект", color = decor.heroMuted, style = MaterialTheme.typography.labelSmall)
+            Text(
+                HomePresentationRules.compactAddress(address),
+                color = decor.heroContent,
+                fontSize = 13.5.sp,
+                lineHeight = 17.sp,
+                maxLines = 4,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ThemedPayButton(onPay: () -> Unit) {
+    val decor = LocalAppThemeDecor.current
+    Button(
+        onClick = onPay,
+        modifier = Modifier.fillMaxWidth().height(56.dp),
+        shape = RoundedCornerShape(24.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = decor.heroPayContainer,
+            contentColor = decor.heroPayContent,
+        ),
+    ) {
+        Icon(Icons.Outlined.Payment, contentDescription = null)
+        Spacer(Modifier.width(10.dp))
+        Text("Оплатить", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+    }
+}
+
+@Composable
+private fun ColdWatermark(color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val c = color.copy(alpha = .055f)
+        val stroke = Stroke(width = 1.2.dp.toPx())
+        val step = size.width / 7f
+        repeat(8) { index ->
+            val x = index * step
+            drawCircle(c, radius = size.minDimension * (.09f + index * .008f), center = androidx.compose.ui.geometry.Offset(x, size.height * .82f), style = stroke)
+        }
+        drawLine(c, androidx.compose.ui.geometry.Offset(0f, size.height * .70f), androidx.compose.ui.geometry.Offset(size.width, size.height * .48f), strokeWidth = 1.dp.toPx())
+        drawLine(c, androidx.compose.ui.geometry.Offset(0f, size.height * .78f), androidx.compose.ui.geometry.Offset(size.width, size.height * .58f), strokeWidth = 1.dp.toPx())
+    }
+}
+
 @Composable
 private fun FinancePane(balance: Balance, onPay: () -> Unit, modifier: Modifier = Modifier) {
     val amount = balance.headline?.rubles ?: 0.0
     val title = when (balance.headlineKind) {
         BalanceKind.DEBT -> "Задолженность"
         BalanceKind.OVERPAYMENT -> "Переплата"
-        else -> "Баланс"
+        BalanceKind.ZERO -> "Оплачено полностью"
+        BalanceKind.UNKNOWN -> "Расчёты"
     }
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(11.dp)) {
         Text(title, color = Color.White.copy(alpha = .86f), style = MaterialTheme.typography.titleMedium)
         Text(
-            formatRub(amount),
+            formatRub(amount.absoluteValue),
             color = Color.White,
             fontWeight = FontWeight.Bold,
             fontSize = 29.sp,
