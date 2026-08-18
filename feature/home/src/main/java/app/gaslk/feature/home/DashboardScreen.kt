@@ -328,6 +328,7 @@ private fun ModernSubscriberBalanceHero(data: DashboardSnapshot, onPay: () -> Un
             .clip(shape)
             .background(gradient),
     ) {
+        val heroWidth = maxWidth
         ColdWatermark(
             color = if (decor.useLightHero) MaterialTheme.colorScheme.primary else Color.White,
             modifier = Modifier.matchParentSize(),
@@ -337,7 +338,7 @@ private fun ModernSubscriberBalanceHero(data: DashboardSnapshot, onPay: () -> Un
             Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            if (maxWidth < 355.dp) {
+            if (heroWidth < 355.dp) {
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     ModernFinanceSummary(finance, Modifier.fillMaxWidth())
                     HorizontalDivider(color = decor.heroDivider)
@@ -414,7 +415,6 @@ private fun ModernFinanceSummary(finance: FinancialPresentation, modifier: Modif
 
 @Composable
 private fun ModernMetricsRow(balance: Balance, toPay: Double) {
-    val decor = LocalAppThemeDecor.current
     Row(
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
