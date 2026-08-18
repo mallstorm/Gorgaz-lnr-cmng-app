@@ -2,6 +2,9 @@ name: Android Signed Release
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - 'release/0.12.0-beta08'
 
 permissions:
   contents: read
