@@ -5,6 +5,9 @@ on:
   push:
     branches:
       - 'release/0.12.0-beta08'
+  pull_request:
+    branches:
+      - 'agent/theme-system-beta08'
 
 permissions:
   contents: read
