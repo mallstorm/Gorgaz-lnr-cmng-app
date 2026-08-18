@@ -23,6 +23,9 @@ class GuestReadingsGateway(
 ) {
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
     private val dateFormatter = DateTimeFormatter.ofPattern("dd.MM.yyyy")
+    private val origin = "https://www.chmng.ru"
+    private val browserUserAgent =
+        "Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36"
 
     suspend fun loadBootstrap(): GuestReadingsBootstrap = withContext(Dispatchers.IO) {
         val parsed = loadPage()
@@ -101,7 +104,8 @@ class GuestReadingsGateway(
     private fun loadPage(): GuestReadingsPageParser.ParsedPage {
         val request = Request.Builder()
             .url(GuestReadingsEndpointPolicy.requireAllowed(GuestReadingsConfig.formUrl))
-            .header("Accept", "text/html,application/xhtml+xml")
+            .header("User-Agent", browserUserAgent)
+            .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
             .header("Accept-Language", "ru-RU,ru;q=0.9")
             .header("Cache-Control", "no-cache")
             .get()
@@ -120,7 +124,9 @@ class GuestReadingsGateway(
     private fun loadCaptcha(descriptor: GuestCaptchaDescriptor): GuestCaptchaChallenge {
         val request = Request.Builder()
             .url(GuestReadingsEndpointPolicy.requireAllowed(descriptor.imageUrl))
+            .header("User-Agent", browserUserAgent)
             .header("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
+            .header("Accept-Language", "ru-RU,ru;q=0.9")
             .header("Referer", GuestReadingsConfig.formUrl.toString())
             .get()
             .build()
@@ -141,8 +147,10 @@ class GuestReadingsGateway(
     private suspend fun postJson(payload: kotlinx.serialization.json.JsonObject): JsonElement = withContext(Dispatchers.IO) {
         val request = Request.Builder()
             .url(GuestReadingsEndpointPolicy.requireAllowed(GuestReadingsConfig.responseUrl))
+            .header("User-Agent", browserUserAgent)
             .header("Accept", "application/json, text/plain, */*")
             .header("Accept-Language", "ru-RU,ru;q=0.9")
+            .header("Origin", origin)
             .header("Referer", GuestReadingsConfig.formUrl.toString())
             .header("X-Requested-With", "XMLHttpRequest")
             .post(payload.toString().toRequestBody(jsonMediaType))
