@@ -13,6 +13,7 @@ class ProfileGateway(
     private val sessionContext: SessionContext,
     private val operationContextStore: OperationContextStore,
     private val retry: IdempotentRetry = IdempotentRetry(),
+    private val financialContractResolver: FinancialContractResolver = FinancialContractResolver(),
 ) {
     suspend fun loadDashboard(accountSelector: String? = null, section: ProfileSection? = null): DashboardSnapshot =
         retry.run { loadOnce(accountSelector, section) }
@@ -39,7 +40,7 @@ class ProfileGateway(
             val parsed = parser.parse(html, it.request.url)
             sessionContext.updateSessid(parsed.sessid)
             operationContextStore.replace(parsed.operationContext)
-            parsed.dashboard
+            financialContractResolver.resolve(html, parsed.dashboard)
         }
     }
 }
