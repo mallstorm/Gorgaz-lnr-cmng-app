@@ -1,5 +1,6 @@
 package app.gaslk.core.network
 
+import app.gaslk.core.network.parsers.GuestReadingsContractResolver
 import app.gaslk.core.network.parsers.GuestReadingsPageParser
 import app.gaslk.core.network.parsers.GuestReadingsResponseParser
 import kotlinx.coroutines.Dispatchers
@@ -9,6 +10,7 @@ import kotlinx.serialization.json.JsonElement
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -20,12 +22,13 @@ class GuestReadingsGateway(
     private val pageParser: GuestReadingsPageParser = GuestReadingsPageParser(),
     private val responseParser: GuestReadingsResponseParser = GuestReadingsResponseParser(),
     private val payloadFactory: GuestReadingsPayloadFactory = GuestReadingsPayloadFactory(),
+    private val contractResolver: GuestReadingsContractResolver = GuestReadingsContractResolver(pageParser),
 ) {
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
     private val dateFormatter = DateTimeFormatter.ofPattern("dd.MM.yyyy")
     private val origin = "https://www.chmng.ru"
     private val browserUserAgent =
-        "Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36"
+        "Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36"
 
     suspend fun loadBootstrap(): GuestReadingsBootstrap = withContext(Dispatchers.IO) {
         val parsed = loadPage()
@@ -108,16 +111,19 @@ class GuestReadingsGateway(
             .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
             .header("Accept-Language", "ru-RU,ru;q=0.9")
             .header("Cache-Control", "no-cache")
+            .header("Upgrade-Insecure-Requests", "1")
+            .header("Sec-Fetch-Site", "none")
+            .header("Sec-Fetch-Mode", "navigate")
+            .header("Sec-Fetch-Dest", "document")
             .get()
             .build()
-        return client.newCall(request).execute().use { response ->
-            ensureNoRedirect(response.code)
+        return executeSafeGet(request).use { response ->
             val html = response.body.string()
             if (ChallengeDetector.isDdosGuardPage(html)) {
                 throw BackendCompatibilityException("Public readings service requested anti-bot challenge")
             }
             if (!response.isSuccessful) throw BackendHttpException(response.code)
-            pageParser.parse(html, GuestReadingsConfig.formUrl)
+            contractResolver.parse(html, response.request.url)
         }
     }
 
@@ -128,10 +134,12 @@ class GuestReadingsGateway(
             .header("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
             .header("Accept-Language", "ru-RU,ru;q=0.9")
             .header("Referer", GuestReadingsConfig.formUrl.toString())
+            .header("Sec-Fetch-Site", "same-origin")
+            .header("Sec-Fetch-Mode", "no-cors")
+            .header("Sec-Fetch-Dest", "image")
             .get()
             .build()
-        return client.newCall(request).execute().use { response ->
-            ensureNoRedirect(response.code)
+        return executeSafeGet(request).use { response ->
             if (!response.isSuccessful) throw BackendHttpException(response.code)
             val bytes = response.body.bytes()
             if (bytes.isEmpty()) throw BackendCompatibilityException("Guest CAPTCHA image is empty")
@@ -153,6 +161,9 @@ class GuestReadingsGateway(
             .header("Origin", origin)
             .header("Referer", GuestReadingsConfig.formUrl.toString())
             .header("X-Requested-With", "XMLHttpRequest")
+            .header("Sec-Fetch-Site", "same-origin")
+            .header("Sec-Fetch-Mode", "cors")
+            .header("Sec-Fetch-Dest", "empty")
             .post(payload.toString().toRequestBody(jsonMediaType))
             .build()
 
@@ -170,9 +181,45 @@ class GuestReadingsGateway(
         }
     }
 
+    /**
+     * GET redirects are safe to follow only while they remain inside the CHMNG HTTPS allowlist.
+     * The public site may canonicalize www/trailing-slash/captcha URLs. Mutating POST requests
+     * remain redirect-blocked to avoid replaying a reading against an unexpected endpoint.
+     */
+    private fun executeSafeGet(initialRequest: Request, maxRedirects: Int = 3): Response {
+        var request = initialRequest
+        repeat(maxRedirects + 1) { attempt ->
+            val response = client.newCall(request).execute()
+            if (response.code !in 300..399) return response
+
+            val location = response.header("Location")
+            val previousUrl = response.request.url
+            if (location.isNullOrBlank()) {
+                response.close()
+                throw BackendCompatibilityException("Guest readings GET redirect has no Location")
+            }
+            val nextUrl = previousUrl.resolve(location)
+            if (nextUrl == null) {
+                response.close()
+                throw BackendCompatibilityException("Guest readings GET redirect URL is invalid")
+            }
+            GuestReadingsEndpointPolicy.requireAllowed(nextUrl)
+            response.close()
+
+            if (attempt >= maxRedirects) {
+                throw BackendCompatibilityException("Too many redirects in guest readings flow")
+            }
+            request = request.newBuilder()
+                .url(nextUrl)
+                .header("Referer", previousUrl.toString())
+                .build()
+        }
+        throw BackendCompatibilityException("Guest readings GET redirect loop")
+    }
+
     private fun ensureNoRedirect(code: Int) {
         if (code in 300..399) {
-            throw BackendCompatibilityException("Unexpected redirect in guest readings flow")
+            throw BackendCompatibilityException("Unexpected redirect in guest readings mutation flow")
         }
     }
 
