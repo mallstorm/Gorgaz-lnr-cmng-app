@@ -98,14 +98,19 @@ private data class CachedDashboardDto(
     val debtMonth:Int? = null,
     val debtYear:Int? = null,
 ) {
-    fun toModel()=Balance(
-        headline = headline?.let(::MoneyAmount),
-        headlineKind = runCatching { BalanceKind.valueOf(kind) }.getOrDefault(BalanceKind.UNKNOWN),
-        debtAtPeriodStart = debtStart?.let(::MoneyAmount),
-        accrued = accrued?.let(::MoneyAmount),
-        paid = paid?.let(::MoneyAmount),
-        debtPeriod = if (debtMonth in 1..12 && debtYear != null) DebtPeriod(debtMonth!!, debtYear) else null,
-    )
+    fun toModel(): Balance {
+        val month = debtMonth
+        val year = debtYear
+        val period = if (month != null && month in 1..12 && year != null) DebtPeriod(month, year) else null
+        return Balance(
+            headline = headline?.let(::MoneyAmount),
+            headlineKind = runCatching { BalanceKind.valueOf(kind) }.getOrDefault(BalanceKind.UNKNOWN),
+            debtAtPeriodStart = debtStart?.let(::MoneyAmount),
+            accrued = accrued?.let(::MoneyAmount),
+            paid = paid?.let(::MoneyAmount),
+            debtPeriod = period,
+        )
+    }
     companion object {
         fun from(v:Balance)=CachedBalance(
             v.headline?.rubles,
