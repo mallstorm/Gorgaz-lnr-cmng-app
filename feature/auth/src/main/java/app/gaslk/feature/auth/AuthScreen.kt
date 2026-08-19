@@ -4,9 +4,10 @@ import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -40,62 +41,51 @@ fun AuthScreen(onAuthenticated: () -> Unit, vm: AuthViewModel = hiltViewModel())
     LaunchedEffect(vm) { vm.effects.collect { if (it is AuthEffect.Authenticated) onAuthenticated() } }
 
     Box(Modifier.fillMaxSize()) {
-        UtilityBackdropBase(Modifier.matchParentSize())
+        // The approved 1080x2400 artwork is the fixed design canvas. It is never cropped.
+        ApprovedAuthBackdrop(Modifier.matchParentSize())
 
-        Scaffold(containerColor = Color.Transparent) { padding ->
-            LazyColumn(
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .statusBarsPadding()
+                .navigationBarsPadding(),
+        ) {
+            BoxWithConstraints(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
-                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                    .fillMaxWidth()
+                    .height(if (state.mode == AuthMode.LOGIN) 360.dp else 292.dp),
             ) {
-                item {
-                    BoxWithConstraints(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(if (state.mode == AuthMode.LOGIN) 318.dp else 235.dp),
-                    ) {
-                        ApprovedHeroScene(
-                            modifier = Modifier.matchParentSize(),
-                            compact = state.mode != AuthMode.LOGIN,
-                        )
-                        ApprovedBrandHeader(
-                            mode = state.mode,
-                            modifier = Modifier
-                                .align(Alignment.TopStart)
-                                .width(maxWidth * if (state.mode == AuthMode.LOGIN) 0.58f else 0.67f)
-                                .padding(start = 8.dp, top = 12.dp),
-                        )
-                    }
-                }
-
-                item {
-                    AuthFormCard(
-                        state = state,
-                        vm = vm,
-                        modifier = Modifier.offset(y = if (state.mode == AuthMode.LOGIN) (-34).dp else (-18).dp),
-                    )
-                }
-
-                if (state.mode == AuthMode.LOGIN) {
-                    item {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .offset(y = (-24).dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            GuestReadingsEntryCard(
-                                onClick = { guestReadingsVisible = true },
-                                modifier = Modifier.fillMaxWidth(0.94f),
-                            )
-                        }
-                    }
-                }
-
-                item { Spacer(Modifier.height(54.dp)) }
+                ApprovedBrandHeader(
+                    mode = state.mode,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .width(maxWidth * if (state.mode == AuthMode.LOGIN) 0.58f else 0.69f)
+                        .padding(start = 28.dp, top = if (state.mode == AuthMode.LOGIN) 28.dp else 18.dp),
+                )
             }
+
+            AuthFormCard(
+                state = state,
+                vm = vm,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .offset(y = if (state.mode == AuthMode.LOGIN) (-42).dp else (-26).dp),
+            )
+
+            if (state.mode == AuthMode.LOGIN) {
+                GuestReadingsEntryCard(
+                    onClick = { guestReadingsVisible = true },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .offset(y = (-24).dp),
+                )
+            }
+
+            // Leave the lower part of the approved canvas visible: waves, orange pipe and foliage.
+            Spacer(Modifier.height(if (state.mode == AuthMode.LOGIN) 150.dp else 54.dp))
         }
     }
 }
@@ -111,7 +101,7 @@ private fun ApprovedBrandHeader(
         AuthMode.RECOVER -> "Восстановление доступа"
     }
     val subtitle = when (mode) {
-        AuthMode.LOGIN -> "Управляйте объектами, платежами и показаниями в одном месте"
+        AuthMode.LOGIN -> "Управляйте объектами,\nплатежами и показаниями\nв одном месте"
         AuthMode.REGISTER -> "Создайте учётную запись в существующем сервисе ЧМНГ"
         AuthMode.RECOVER -> "Восстановите доступ к личному кабинету ЧМНГ"
     }
