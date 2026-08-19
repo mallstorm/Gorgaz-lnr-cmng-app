@@ -11,30 +11,16 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.OpenInBrowser
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Speed
-import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -43,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -82,7 +69,15 @@ internal fun GuestReadingsScreen(onBack: () -> Unit) {
         }
     }
 
+    val background = Brush.verticalGradient(
+        listOf(
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.24f),
+            MaterialTheme.colorScheme.background,
+        ),
+    )
+
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
                 title = {
@@ -103,38 +98,97 @@ internal fun GuestReadingsScreen(onBack: () -> Unit) {
                         Icon(Icons.Outlined.ArrowBack, contentDescription = "Назад")
                     }
                 },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
             )
         },
     ) { padding ->
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding),
+                .padding(padding)
+                .background(background)
+                .padding(horizontal = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            OfficialFormWebView(
-                onWebViewReady = { webView = it },
-                onLoadingChanged = { loading = it },
-                onMainFrameError = { loadError = it },
-            )
-
-            if (loading) {
-                LinearProgressIndicator(
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .fillMaxWidth(),
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(128.dp),
+            ) {
+                UtilityHeroIllustration(
+                    modifier = Modifier.fillMaxSize(),
+                    compact = true,
                 )
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(12.dp),
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
+                    tonalElevation = 1.dp,
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            Icons.Outlined.Info,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            "Официальная гостевая форма ЧМНГ",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+                }
             }
 
-            loadError?.let { message ->
-                GuestFormError(
-                    message = message,
-                    onRetry = {
-                        loadError = null
-                        loading = true
-                        webView?.loadUrl(OFFICIAL_GUEST_READINGS_URL)
-                    },
-                    onOpenInBrowser = ::openInBrowser,
-                )
+            Text(
+                "Введите лицевой счёт, выберите прибор и передайте показания без авторизации.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 8.dp),
+            )
+
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 2.dp,
+            ) {
+                Box(Modifier.fillMaxSize()) {
+                    OfficialFormWebView(
+                        onWebViewReady = { webView = it },
+                        onLoadingChanged = { loading = it },
+                        onMainFrameError = { loadError = it },
+                    )
+
+                    if (loading) {
+                        LinearProgressIndicator(
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .fillMaxWidth(),
+                        )
+                    }
+
+                    loadError?.let { message ->
+                        GuestFormError(
+                            message = message,
+                            onRetry = {
+                                loadError = null
+                                loading = true
+                                webView?.loadUrl(OFFICIAL_GUEST_READINGS_URL)
+                            },
+                            onOpenInBrowser = ::openInBrowser,
+                        )
+                    }
+                }
             }
         }
     }
@@ -177,9 +231,7 @@ private fun OfficialFormWebView(
                     }
 
                     override fun onPageFinished(view: WebView, url: String?) {
-                        view.post {
-                            view.scrollTo(0, 0)
-                        }
+                        view.post { view.scrollTo(0, 0) }
                         onLoadingChanged(false)
                     }
 
@@ -214,16 +266,21 @@ private fun GuestFormError(
         color = MaterialTheme.colorScheme.surface,
     ) {
         Column(
-            modifier = Modifier.padding(24.dp),
+            modifier = Modifier.padding(22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            Icon(
-                Icons.Outlined.Speed,
-                contentDescription = null,
-                modifier = Modifier.size(52.dp),
-                tint = MaterialTheme.colorScheme.error,
-            )
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.errorContainer,
+            ) {
+                Icon(
+                    Icons.Outlined.Speed,
+                    contentDescription = null,
+                    modifier = Modifier.padding(16.dp).size(42.dp),
+                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                )
+            }
             Spacer(Modifier.height(14.dp))
             Text(
                 "Форма временно недоступна",
@@ -237,12 +294,14 @@ private fun GuestFormError(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(20.dp))
-            Button(onClick = onRetry) {
+            Button(onClick = onRetry, shape = RoundedCornerShape(18.dp)) {
                 Icon(Icons.Outlined.Refresh, contentDescription = null)
                 Spacer(Modifier.size(8.dp))
                 Text("Повторить")
             }
             TextButton(onClick = onOpenInBrowser) {
+                Icon(Icons.Outlined.OpenInBrowser, contentDescription = null)
+                Spacer(Modifier.size(8.dp))
                 Text("Открыть официальный сайт")
             }
         }
