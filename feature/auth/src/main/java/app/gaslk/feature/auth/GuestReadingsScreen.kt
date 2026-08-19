@@ -11,7 +11,6 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -29,7 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -45,9 +44,7 @@ internal fun GuestReadingsScreen(onBack: () -> Unit) {
 
     fun openInBrowser() {
         runCatching {
-            context.startActivity(
-                Intent(Intent.ACTION_VIEW, Uri.parse(OFFICIAL_GUEST_READINGS_URL)),
-            )
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(OFFICIAL_GUEST_READINGS_URL)))
         }
     }
 
@@ -69,124 +66,113 @@ internal fun GuestReadingsScreen(onBack: () -> Unit) {
         }
     }
 
-    val background = Brush.verticalGradient(
-        listOf(
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.24f),
-            MaterialTheme.colorScheme.background,
-        ),
-    )
+    Box(Modifier.fillMaxSize()) {
+        UtilityFullScreenBackdrop(
+            modifier = Modifier.matchParentSize(),
+            softenCenter = false,
+        )
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text("Передать показания")
-                        Text(
-                            "Без входа в личный кабинет",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = {
-                        val active = webView
-                        if (active?.canGoBack() == true) active.goBack() else onBack()
-                    }) {
-                        Icon(Icons.Outlined.ArrowBack, contentDescription = "Назад")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
-            )
-        },
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .background(background)
-                .padding(horizontal = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(128.dp),
-            ) {
-                UtilityHeroIllustration(
-                    modifier = Modifier.fillMaxSize(),
-                    compact = true,
+        Scaffold(
+            containerColor = Color.Transparent,
+            topBar = {
+                TopAppBar(
+                    title = {
+                        Column {
+                            Text("Передать показания", fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "Без входа в личный кабинет",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = {
+                            val active = webView
+                            if (active?.canGoBack() == true) active.goBack() else onBack()
+                        }) {
+                            Icon(Icons.Outlined.ArrowBack, contentDescription = "Назад")
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
+                    ),
                 )
+            },
+        ) { padding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(horizontal = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Spacer(Modifier.height(74.dp))
+
                 Surface(
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(12.dp),
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
-                    tonalElevation = 1.dp,
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                    shape = RoundedCornerShape(22.dp),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.93f),
+                    tonalElevation = 2.dp,
+                    shadowElevation = 3.dp,
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(horizontal = 15.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(9.dp),
                     ) {
                         Icon(
                             Icons.Outlined.Info,
                             contentDescription = null,
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(20.dp),
                             tint = MaterialTheme.colorScheme.primary,
                         )
                         Text(
                             "Официальная гостевая форма ЧМНГ",
                             style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Medium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFF0B2747),
                         )
                     }
                 }
-            }
 
-            Text(
-                "Введите лицевой счёт, выберите прибор и передайте показания без авторизации.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 8.dp),
-            )
-
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 2.dp,
-            ) {
-                Box(Modifier.fillMaxSize()) {
-                    OfficialFormWebView(
-                        onWebViewReady = { webView = it },
-                        onLoadingChanged = { loading = it },
-                        onMainFrameError = { loadError = it },
-                    )
-
-                    if (loading) {
-                        LinearProgressIndicator(
-                            modifier = Modifier
-                                .align(Alignment.TopCenter)
-                                .fillMaxWidth(),
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 4.dp,
+                    shadowElevation = 5.dp,
+                ) {
+                    Box(Modifier.fillMaxSize()) {
+                        // The actual CHMNG public form remains untouched inside the WebView.
+                        // Only the surrounding native composition/background is redesigned.
+                        OfficialFormWebView(
+                            onWebViewReady = { webView = it },
+                            onLoadingChanged = { loading = it },
+                            onMainFrameError = { loadError = it },
                         )
-                    }
 
-                    loadError?.let { message ->
-                        GuestFormError(
-                            message = message,
-                            onRetry = {
-                                loadError = null
-                                loading = true
-                                webView?.loadUrl(OFFICIAL_GUEST_READINGS_URL)
-                            },
-                            onOpenInBrowser = ::openInBrowser,
-                        )
+                        if (loading) {
+                            LinearProgressIndicator(
+                                modifier = Modifier
+                                    .align(Alignment.TopCenter)
+                                    .fillMaxWidth(),
+                            )
+                        }
+
+                        loadError?.let { message ->
+                            GuestFormError(
+                                message = message,
+                                onRetry = {
+                                    loadError = null
+                                    loading = true
+                                    webView?.loadUrl(OFFICIAL_GUEST_READINGS_URL)
+                                },
+                                onOpenInBrowser = ::openInBrowser,
+                            )
+                        }
                     }
                 }
             }
