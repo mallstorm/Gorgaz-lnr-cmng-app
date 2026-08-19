@@ -29,12 +29,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.platform.LocalContext
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun GuestReadingsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
@@ -67,143 +66,109 @@ internal fun GuestReadingsScreen(onBack: () -> Unit) {
     }
 
     Box(Modifier.fillMaxSize()) {
-        UtilityBackdropBase(
-            modifier = Modifier.matchParentSize(),
-            drawBottomPipe = false,
-        )
+        // Same fixed 1080x2400 background as the login screen; no crop or hero re-framing.
+        ApprovedAuthBackdrop(Modifier.matchParentSize())
 
-        Scaffold(
-            containerColor = Color.Transparent,
-            topBar = {
-                TopAppBar(
-                    title = {
-                        Column {
-                            Text("Передать показания", fontWeight = FontWeight.SemiBold)
-                            Text(
-                                "Без входа в личный кабинет",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    },
-                    navigationIcon = {
-                        IconButton(onClick = {
-                            val active = webView
-                            if (active?.canGoBack() == true) active.goBack() else onBack()
-                        }) {
-                            Icon(Icons.Outlined.ArrowBack, contentDescription = "Назад")
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.91f),
-                    ),
-                )
-            },
-        ) { padding ->
-            Column(
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding(),
+        ) {
+            Row(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .padding(horizontal = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                    .fillMaxWidth()
+                    .padding(start = 8.dp, end = 18.dp, top = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                BoxWithConstraints(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(228.dp),
+                IconButton(onClick = {
+                    val active = webView
+                    if (active?.canGoBack() == true) active.goBack() else onBack()
+                }) {
+                    Icon(Icons.Outlined.ArrowBack, contentDescription = "Назад", modifier = Modifier.size(30.dp))
+                }
+                Spacer(Modifier.width(8.dp))
+                Column {
+                    Text(
+                        "Передать показания",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF0B2747),
+                    )
+                    Text(
+                        "Без входа в личный кабинет",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color(0xFF52637A),
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(42.dp))
+
+            Surface(
+                modifier = Modifier.padding(start = 22.dp),
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                tonalElevation = 2.dp,
+                shadowElevation = 3.dp,
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 15.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(9.dp),
                 ) {
-                    ApprovedHeroScene(
-                        modifier = Modifier.matchParentSize(),
-                        compact = true,
+                    Icon(
+                        Icons.Outlined.Info,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        "Официальная гостевая форма ЧМНГ",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFF0B2747),
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(20.dp))
+
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp, bottomStart = 22.dp, bottomEnd = 22.dp),
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 4.dp,
+                shadowElevation = 6.dp,
+            ) {
+                Box(Modifier.fillMaxSize()) {
+                    OfficialFormWebView(
+                        onWebViewReady = { webView = it },
+                        onLoadingChanged = { loading = it },
+                        onMainFrameError = { loadError = it },
                     )
 
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .width(maxWidth * 0.48f)
-                            .padding(start = 10.dp, top = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(5.dp),
-                    ) {
-                        GasFlameMark(Modifier.size(45.dp))
-                        Text(
-                            "ЧМНГ",
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF0B2747),
-                        )
-                        Text(
-                            "Надёжное газоснабжение для вашего дома",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color(0xFF52637A),
+                    if (loading) {
+                        LinearProgressIndicator(
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .fillMaxWidth(),
                         )
                     }
 
-                    Surface(
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(start = 10.dp, bottom = 12.dp),
-                        shape = RoundedCornerShape(22.dp),
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
-                        tonalElevation = 2.dp,
-                        shadowElevation = 3.dp,
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 15.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(9.dp),
-                        ) {
-                            Icon(
-                                Icons.Outlined.Info,
-                                contentDescription = null,
-                                modifier = Modifier.size(20.dp),
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
-                            Text(
-                                "Официальная гостевая форма ЧМНГ",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color(0xFF0B2747),
-                            )
-                        }
-                    }
-                }
-
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .offset(y = (-10).dp),
-                    shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 4.dp,
-                    shadowElevation = 5.dp,
-                ) {
-                    Box(Modifier.fillMaxSize()) {
-                        OfficialFormWebView(
-                            onWebViewReady = { webView = it },
-                            onLoadingChanged = { loading = it },
-                            onMainFrameError = { loadError = it },
+                    loadError?.let { message ->
+                        GuestFormError(
+                            message = message,
+                            onRetry = {
+                                loadError = null
+                                loading = true
+                                webView?.loadUrl(OFFICIAL_GUEST_READINGS_URL)
+                            },
+                            onOpenInBrowser = ::openInBrowser,
                         )
-
-                        if (loading) {
-                            LinearProgressIndicator(
-                                modifier = Modifier
-                                    .align(Alignment.TopCenter)
-                                    .fillMaxWidth(),
-                            )
-                        }
-
-                        loadError?.let { message ->
-                            GuestFormError(
-                                message = message,
-                                onRetry = {
-                                    loadError = null
-                                    loading = true
-                                    webView?.loadUrl(OFFICIAL_GUEST_READINGS_URL)
-                                },
-                                onOpenInBrowser = ::openInBrowser,
-                            )
-                        }
                     }
                 }
             }
@@ -222,6 +187,7 @@ private fun OfficialFormWebView(
         modifier = Modifier.fillMaxSize(),
         factory = { context ->
             WebView(context).apply {
+                setBackgroundColor(android.graphics.Color.WHITE)
                 settings.apply {
                     javaScriptEnabled = true
                     domStorageEnabled = true
