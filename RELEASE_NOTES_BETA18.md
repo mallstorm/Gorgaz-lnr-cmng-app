@@ -22,3 +22,4 @@ This pass corrects the visual mismatch seen on a real phone in beta17.
 ### Release
 - versionName: `0.14.5-beta18`
 - versionCode: `14018`
+- release gate: `./gradlew --no-daemon --stacktrace test :app:assembleDebug`
