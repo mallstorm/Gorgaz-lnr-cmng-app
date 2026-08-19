@@ -167,30 +167,8 @@ private fun FullLoading(text: String) = Box(
 }
 
 @Composable
-private fun UnlockScreen(onUnlock: () -> Unit, onLogout: () -> Unit) = Box(
-    Modifier.fillMaxSize().padding(28.dp),
-    contentAlignment = Alignment.Center,
-) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Icon(
-            Icons.Outlined.Fingerprint,
-            contentDescription = null,
-            modifier = Modifier.size(64.dp),
-            tint = MaterialTheme.colorScheme.primary,
-        )
-        Text(
-            "ЧМНГ Луганск заблокирован",
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.SemiBold,
-        )
-        Text("Сохранённая серверная сессия остаётся на устройстве, но интерфейс защищён системной разблокировкой.")
-        Button(onClick = onUnlock) { Text("Разблокировать") }
-        TextButton(onClick = onLogout) { Text("Выйти из аккаунта") }
-    }
-}
+private fun UnlockScreen(onUnlock: () -> Unit, onLogout: () -> Unit) =
+    GasLockScreen(onUnlock = onUnlock, onLogout = onLogout)
 
 @Composable
 private fun CompatibilityPane(message: String, retry: () -> Unit, logout: () -> Unit) = Box(
