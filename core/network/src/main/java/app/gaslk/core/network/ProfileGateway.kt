@@ -45,7 +45,7 @@ class ProfileGateway(
 
             val accountsComplete = accountListResolver.resolve(
                 dashboard = parsed.dashboard,
-                primaryAccountNumber = parsed.operationContext.accounts.primaryAccountNumber,
+                primaryAccountNumber = parsed.operationContext.accounts?.primaryAccountNumber,
             )
             val financial = financialContractResolver.resolve(html, accountsComplete)
             serviceCenterContractResolver.resolve(html, financial)
