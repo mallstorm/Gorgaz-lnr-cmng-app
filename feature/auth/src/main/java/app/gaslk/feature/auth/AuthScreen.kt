@@ -40,31 +40,52 @@ fun AuthScreen(onAuthenticated: () -> Unit, vm: AuthViewModel = hiltViewModel())
     LaunchedEffect(vm) { vm.effects.collect { if (it is AuthEffect.Authenticated) onAuthenticated() } }
 
     Box(Modifier.fillMaxSize()) {
-        UtilityFullScreenBackdrop(
-            modifier = Modifier.matchParentSize(),
-            softenCenter = true,
-        )
+        UtilityBackdropBase(Modifier.matchParentSize())
 
         Scaffold(containerColor = Color.Transparent) { padding ->
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding),
-                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 18.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 item {
-                    ApprovedBrandHeader(mode = state.mode)
+                    BoxWithConstraints(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(if (state.mode == AuthMode.LOGIN) 318.dp else 235.dp),
+                    ) {
+                        ApprovedHeroScene(
+                            modifier = Modifier.matchParentSize(),
+                            compact = state.mode != AuthMode.LOGIN,
+                        )
+                        ApprovedBrandHeader(
+                            mode = state.mode,
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .width(maxWidth * if (state.mode == AuthMode.LOGIN) 0.58f else 0.67f)
+                                .padding(start = 8.dp, top = 12.dp),
+                        )
+                    }
                 }
 
                 item {
-                    AuthFormCard(state = state, vm = vm)
+                    AuthFormCard(
+                        state = state,
+                        vm = vm,
+                        modifier = Modifier.offset(y = if (state.mode == AuthMode.LOGIN) (-34).dp else (-18).dp),
+                    )
                 }
 
                 if (state.mode == AuthMode.LOGIN) {
-                    item { Spacer(Modifier.height(4.dp)) }
                     item {
-                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .offset(y = (-24).dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
                             GuestReadingsEntryCard(
                                 onClick = { guestReadingsVisible = true },
                                 modifier = Modifier.fillMaxWidth(0.94f),
@@ -73,14 +94,17 @@ fun AuthScreen(onAuthenticated: () -> Unit, vm: AuthViewModel = hiltViewModel())
                     }
                 }
 
-                item { Spacer(Modifier.height(18.dp)) }
+                item { Spacer(Modifier.height(54.dp)) }
             }
         }
     }
 }
 
 @Composable
-private fun ApprovedBrandHeader(mode: AuthMode) {
+private fun ApprovedBrandHeader(
+    mode: AuthMode,
+    modifier: Modifier = Modifier,
+) {
     val title = when (mode) {
         AuthMode.LOGIN -> "Личный кабинет"
         AuthMode.REGISTER -> "Регистрация"
@@ -93,16 +117,16 @@ private fun ApprovedBrandHeader(mode: AuthMode) {
     }
 
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 14.dp, top = 10.dp, end = 132.dp, bottom = 8.dp),
+        modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(5.dp),
+        horizontalAlignment = Alignment.Start,
     ) {
         GasFlameMark(
             modifier = Modifier
-                .size(if (mode == AuthMode.LOGIN) 54.dp else 42.dp)
-                .align(Alignment.CenterHorizontally),
+                .size(if (mode == AuthMode.LOGIN) 58.dp else 44.dp)
+                .padding(start = 4.dp),
         )
+        Spacer(Modifier.height(4.dp))
         Text(
             "ЧМНГ",
             style = if (mode == AuthMode.LOGIN) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineSmall,
@@ -115,22 +139,26 @@ private fun ApprovedBrandHeader(mode: AuthMode) {
             fontWeight = FontWeight.Bold,
             color = Color(0xFF0B2747),
         )
+        Spacer(Modifier.height(5.dp))
         Text(
             subtitle,
             style = MaterialTheme.typography.bodyMedium,
             color = Color(0xFF52637A),
         )
-        if (mode == AuthMode.LOGIN) Spacer(Modifier.height(18.dp))
     }
 }
 
 @Composable
-private fun AuthFormCard(state: AuthUiState, vm: AuthViewModel) {
+private fun AuthFormCard(
+    state: AuthUiState,
+    vm: AuthViewModel,
+    modifier: Modifier = Modifier,
+) {
     Card(
         shape = RoundedCornerShape(32.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.965f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
-        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.975f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 5.dp),
+        modifier = modifier.fillMaxWidth(),
     ) {
         Column(
             Modifier.padding(horizontal = 22.dp, vertical = 24.dp),
@@ -290,9 +318,9 @@ private fun GuestReadingsEntryCard(
         onClick = onClick,
         modifier = modifier,
         shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.985f),
         tonalElevation = 3.dp,
-        shadowElevation = 4.dp,
+        shadowElevation = 5.dp,
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 18.dp, vertical = 17.dp),
