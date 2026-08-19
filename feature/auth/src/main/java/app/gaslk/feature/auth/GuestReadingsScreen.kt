@@ -82,7 +82,7 @@ internal fun GuestReadingsScreen(onBack: () -> Unit) {
                             Text(
                                 "Без входа в личный кабинет",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = Color(0xFF52637A),
                             )
                         }
                     },
@@ -95,7 +95,8 @@ internal fun GuestReadingsScreen(onBack: () -> Unit) {
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
+                        containerColor = Color.Transparent,
+                        scrolledContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
                     ),
                 )
             },
@@ -107,12 +108,38 @@ internal fun GuestReadingsScreen(onBack: () -> Unit) {
                     .padding(horizontal = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Spacer(Modifier.height(74.dp))
+                // The native header mirrors the approved mock-up while leaving the official
+                // CHMNG form untouched below.
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(174.dp)
+                        .padding(start = 18.dp, top = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(0.48f),
+                        verticalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        GasFlameMark(Modifier.size(50.dp))
+                        Text(
+                            "ЧМНГ",
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF0B2747),
+                        )
+                        Text(
+                            "Надёжное газоснабжение\nдля вашего дома",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color(0xFF52637A),
+                        )
+                    }
+                }
 
                 Surface(
                     modifier = Modifier.align(Alignment.CenterHorizontally),
                     shape = RoundedCornerShape(22.dp),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.93f),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
                     tonalElevation = 2.dp,
                     shadowElevation = 3.dp,
                 ) {
@@ -139,15 +166,17 @@ internal fun GuestReadingsScreen(onBack: () -> Unit) {
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f),
-                    shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
+                        .weight(1f)
+                        .padding(bottom = 10.dp),
+                    shape = RoundedCornerShape(30.dp),
                     color = MaterialTheme.colorScheme.surface,
                     tonalElevation = 4.dp,
                     shadowElevation = 5.dp,
                 ) {
                     Box(Modifier.fillMaxSize()) {
-                        // The actual CHMNG public form remains untouched inside the WebView.
-                        // Only the surrounding native composition/background is redesigned.
+                        // The real CHMNG guest form remains the source of truth: branch,
+                        // management, account, current reading, CAPTCHA and consent all stay
+                        // exactly as supplied by the official site.
                         OfficialFormWebView(
                             onWebViewReady = { webView = it },
                             onLoadingChanged = { loading = it },
