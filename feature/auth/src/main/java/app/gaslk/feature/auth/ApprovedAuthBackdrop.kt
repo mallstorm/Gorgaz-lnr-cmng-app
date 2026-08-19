@@ -25,25 +25,34 @@ import androidx.compose.ui.platform.LocalContext
 internal fun ApprovedAuthBackdrop(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val image = remember(context.resources) {
-        val chunks = intArrayOf(
-            R.raw.chmng_login_bg_00,
-            R.raw.chmng_login_bg_01,
-            R.raw.chmng_login_bg_02,
-            R.raw.chmng_login_bg_03,
-            R.raw.chmng_login_bg_04,
-            R.raw.chmng_login_bg_05,
-            R.raw.chmng_login_bg_06,
-            R.raw.chmng_login_bg_07,
-            R.raw.chmng_login_bg_08,
-            R.raw.chmng_login_bg_09,
-        )
+        fun readRaw(rawId: Int): String =
+            context.resources.openRawResource(rawId).bufferedReader().use { it.readText().trim() }
+
         val encoded = buildString(114_000) {
-            chunks.forEach { rawId ->
-                context.resources.openRawResource(rawId).bufferedReader().use { reader ->
-                    append(reader.readText().trim())
-                }
-            }
+            append(readRaw(R.raw.chmng_login_bg_00))
+
+            // Chunk 01 was split only to keep the repository text write deterministic.
+            append(readRaw(R.raw.chmng_login_bg_01))
+            append(readRaw(R.raw.chmng_login_bg_01_tail))
+
+            append(readRaw(R.raw.chmng_login_bg_02))
+            append(readRaw(R.raw.chmng_login_bg_03))
+            append(readRaw(R.raw.chmng_login_bg_04))
+            append(readRaw(R.raw.chmng_login_bg_05))
+
+            // The stored chunk is one character shorter than the canonical payload at this
+            // exact position. Restore it before decoding so the resulting bytes are identical
+            // to the approved 1080x2400 WebP.
+            val chunk06 = readRaw(R.raw.chmng_login_bg_06)
+            append(chunk06.substring(0, 8382))
+            append('n')
+            append(chunk06.substring(8382))
+
+            append(readRaw(R.raw.chmng_login_bg_07))
+            append(readRaw(R.raw.chmng_login_bg_08))
+            append(readRaw(R.raw.chmng_login_bg_09))
         }
+
         val bytes = Base64.decode(encoded, Base64.DEFAULT)
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
     }
