@@ -67,9 +67,9 @@ internal fun GuestReadingsScreen(onBack: () -> Unit) {
     }
 
     Box(Modifier.fillMaxSize()) {
-        UtilityFullScreenBackdrop(
+        UtilityBackdropBase(
             modifier = Modifier.matchParentSize(),
-            softenCenter = false,
+            drawBottomPipe = false,
         )
 
         Scaffold(
@@ -82,7 +82,7 @@ internal fun GuestReadingsScreen(onBack: () -> Unit) {
                             Text(
                                 "Без входа в личный кабинет",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = Color(0xFF52637A),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     },
@@ -95,8 +95,7 @@ internal fun GuestReadingsScreen(onBack: () -> Unit) {
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = Color.Transparent,
-                        scrolledContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.91f),
                     ),
                 )
             },
@@ -106,60 +105,66 @@ internal fun GuestReadingsScreen(onBack: () -> Unit) {
                     .fillMaxSize()
                     .padding(padding)
                     .padding(horizontal = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                // The native header mirrors the approved mock-up while leaving the official
-                // CHMNG form untouched below.
-                Row(
+                BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(174.dp)
-                        .padding(start = 18.dp, top = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                        .height(228.dp),
                 ) {
+                    ApprovedHeroScene(
+                        modifier = Modifier.matchParentSize(),
+                        compact = true,
+                    )
+
                     Column(
-                        modifier = Modifier.fillMaxWidth(0.48f),
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .width(maxWidth * 0.48f)
+                            .padding(start = 10.dp, top = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
-                        GasFlameMark(Modifier.size(50.dp))
+                        GasFlameMark(Modifier.size(45.dp))
                         Text(
                             "ЧМНГ",
-                            style = MaterialTheme.typography.headlineMedium,
+                            style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold,
                             color = Color(0xFF0B2747),
                         )
                         Text(
-                            "Надёжное газоснабжение\nдля вашего дома",
-                            style = MaterialTheme.typography.bodyMedium,
+                            "Надёжное газоснабжение для вашего дома",
+                            style = MaterialTheme.typography.bodySmall,
                             color = Color(0xFF52637A),
                         )
                     }
-                }
 
-                Surface(
-                    modifier = Modifier.align(Alignment.CenterHorizontally),
-                    shape = RoundedCornerShape(22.dp),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-                    tonalElevation = 2.dp,
-                    shadowElevation = 3.dp,
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 15.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(9.dp),
+                    Surface(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(start = 10.dp, bottom = 12.dp),
+                        shape = RoundedCornerShape(22.dp),
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
+                        tonalElevation = 2.dp,
+                        shadowElevation = 3.dp,
                     ) {
-                        Icon(
-                            Icons.Outlined.Info,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp),
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                        Text(
-                            "Официальная гостевая форма ЧМНГ",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFF0B2747),
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 15.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(9.dp),
+                        ) {
+                            Icon(
+                                Icons.Outlined.Info,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                            Text(
+                                "Официальная гостевая форма ЧМНГ",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFF0B2747),
+                            )
+                        }
                     }
                 }
 
@@ -167,16 +172,13 @@ internal fun GuestReadingsScreen(onBack: () -> Unit) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .padding(bottom = 10.dp),
-                    shape = RoundedCornerShape(30.dp),
+                        .offset(y = (-10).dp),
+                    shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
                     color = MaterialTheme.colorScheme.surface,
                     tonalElevation = 4.dp,
                     shadowElevation = 5.dp,
                 ) {
                     Box(Modifier.fillMaxSize()) {
-                        // The real CHMNG guest form remains the source of truth: branch,
-                        // management, account, current reading, CAPTCHA and consent all stay
-                        // exactly as supplied by the official site.
                         OfficialFormWebView(
                             onWebViewReady = { webView = it },
                             onLoadingChanged = { loading = it },
