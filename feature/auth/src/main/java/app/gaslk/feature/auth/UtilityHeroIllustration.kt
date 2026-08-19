@@ -1,9 +1,12 @@
 package app.gaslk.feature.auth
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -22,6 +25,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 
 private val UtilityOrange = Color(0xFFFF8B2C)
@@ -30,9 +35,11 @@ private val UtilityBlue = Color(0xFF0874D1)
 private val UtilityDeepBlue = Color(0xFF0A4E86)
 
 /**
- * Full-screen local vector backdrop for the approved login/guest-reading visual language.
- * No remote asset is required: the house, meter, pipeline, city and landscape are drawn in
- * Compose and therefore remain crisp on different Android resolutions and work offline.
+ * Full-screen backdrop matching the approved reference more closely.
+ *
+ * The recognisable house/gas-meter/pipeline scene is a small bundled WebP derived from the
+ * approved composition, while the surrounding waves/pipe accents are still native Compose.
+ * There is no network dependency and no UI text is baked into the bitmap.
  */
 @Composable
 internal fun UtilityFullScreenBackdrop(
@@ -40,216 +47,134 @@ internal fun UtilityFullScreenBackdrop(
     softenCenter: Boolean = true,
 ) {
     val surface = MaterialTheme.colorScheme.surface
-    val primary = MaterialTheme.colorScheme.primary
 
     Box(
         modifier = modifier.background(
             Brush.verticalGradient(
                 0f to Color(0xFFEAF7FF),
-                0.42f to Color(0xFFF8FCFF),
-                1f to Color(0xFFE7F4FF),
+                0.46f to Color(0xFFF8FCFF),
+                1f to Color(0xFFE4F2FF),
             ),
         ),
     ) {
+        // Detailed visual anchor from the approved mock-up. Keep it on the right so native
+        // CHMNG/title copy remains readable on the left.
+        Image(
+            painter = painterResource(R.drawable.gas_house_scene),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            alignment = Alignment.TopEnd,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .fillMaxWidth(0.70f)
+                .fillMaxHeight(0.44f),
+        )
+
+        // White-to-transparent veil prevents the raster art from fighting the title on compact
+        // phones while preserving the detailed house and meter on the right.
+        Box(
+            Modifier
+                .align(Alignment.TopStart)
+                .fillMaxWidth(0.69f)
+                .fillMaxHeight(0.44f)
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(
+                            Color(0xFFF4FAFF).copy(alpha = 0.98f),
+                            Color(0xFFF4FAFF).copy(alpha = 0.88f),
+                            Color.Transparent,
+                        ),
+                    ),
+                ),
+        )
+
         Canvas(Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
 
-            // Distant city: intentionally low contrast so the form stays readable.
-            val skylineBase = h * 0.38f
+            // Distant city and service infrastructure remain intentionally subtle.
+            val skylineBase = h * 0.39f
             val city = listOf(
-                0.03f to 0.19f,
-                0.10f to 0.11f,
-                0.18f to 0.15f,
-                0.30f to 0.09f,
-                0.39f to 0.18f,
-                0.47f to 0.12f,
-                0.56f to 0.23f,
-                0.66f to 0.14f,
-                0.77f to 0.20f,
-                0.90f to 0.12f,
+                0.02f to 0.15f,
+                0.10f to 0.09f,
+                0.18f to 0.13f,
+                0.30f to 0.08f,
+                0.40f to 0.17f,
+                0.50f to 0.10f,
             )
             city.forEachIndexed { index, (x, heightFactor) ->
-                val bw = if (index % 3 == 0) w * 0.045f else w * 0.065f
+                val bw = if (index % 2 == 0) w * 0.045f else w * 0.065f
                 drawRoundRect(
-                    color = UtilityBlue.copy(alpha = 0.055f),
+                    color = UtilityBlue.copy(alpha = 0.05f),
                     topLeft = Offset(w * x, skylineBase - h * heightFactor),
                     size = Size(bw, h * heightFactor),
                     cornerRadius = CornerRadius(7f, 7f),
                 )
             }
 
-            // Blue utility flow across the full composition.
+            // Blue ribbons from the approved composition.
             val blueFlow = Path().apply {
                 moveTo(-w * 0.10f, h * 0.48f)
-                cubicTo(w * 0.16f, h * 0.38f, w * 0.36f, h * 0.54f, w * 0.56f, h * 0.49f)
-                cubicTo(w * 0.78f, h * 0.43f, w * 0.90f, h * 0.34f, w * 1.12f, h * 0.39f)
+                cubicTo(w * 0.15f, h * 0.39f, w * 0.34f, h * 0.53f, w * 0.57f, h * 0.48f)
+                cubicTo(w * 0.80f, h * 0.42f, w * 0.91f, h * 0.35f, w * 1.11f, h * 0.40f)
             }
             drawPath(
                 blueFlow,
                 brush = Brush.horizontalGradient(
                     listOf(
                         UtilityBlue.copy(alpha = 0.10f),
-                        UtilityBlue.copy(alpha = 0.22f),
-                        UtilityDeepBlue.copy(alpha = 0.12f),
+                        UtilityBlue.copy(alpha = 0.20f),
+                        UtilityDeepBlue.copy(alpha = 0.11f),
                     ),
                 ),
-                style = Stroke(width = h * 0.035f),
+                style = Stroke(width = h * 0.033f),
             )
 
-            // Warm gas pipeline sweeping behind the cards and returning at the bottom-right.
-            val orangeFlow = Path().apply {
-                moveTo(-w * 0.06f, h * 0.31f)
-                cubicTo(w * 0.18f, h * 0.24f, w * 0.42f, h * 0.35f, w * 0.63f, h * 0.29f)
-                cubicTo(w * 0.79f, h * 0.24f, w * 0.91f, h * 0.19f, w * 1.08f, h * 0.22f)
+            val blueFlow2 = Path().apply {
+                moveTo(-w * 0.08f, h * 0.63f)
+                cubicTo(w * 0.22f, h * 0.55f, w * 0.43f, h * 0.69f, w * 0.69f, h * 0.61f)
+                cubicTo(w * 0.82f, h * 0.57f, w * 0.94f, h * 0.54f, w * 1.10f, h * 0.57f)
             }
             drawPath(
-                orangeFlow,
-                color = UtilityOrange.copy(alpha = 0.36f),
-                style = Stroke(width = h * 0.009f),
+                blueFlow2,
+                color = UtilityBlue.copy(alpha = 0.075f),
+                style = Stroke(width = h * 0.020f),
             )
 
+            // Orange pipe reappears around the content near the bottom, as in the accepted mock-up.
             val bottomPipe = Path().apply {
-                moveTo(w * 0.40f, h * 0.94f)
-                cubicTo(w * 0.61f, h * 0.90f, w * 0.72f, h * 0.98f, w * 0.88f, h * 0.91f)
-                cubicTo(w * 0.95f, h * 0.88f, w * 0.98f, h * 0.82f, w * 1.04f, h * 0.80f)
+                moveTo(w * 0.39f, h * 0.96f)
+                cubicTo(w * 0.58f, h * 0.91f, w * 0.72f, h * 0.98f, w * 0.88f, h * 0.91f)
+                cubicTo(w * 0.96f, h * 0.87f, w * 0.98f, h * 0.81f, w * 1.05f, h * 0.79f)
             }
-            drawPath(
-                bottomPipe,
-                color = UtilityOrange.copy(alpha = 0.74f),
-                style = Stroke(width = h * 0.014f),
-            )
-            drawPath(
-                bottomPipe,
-                color = Color.White.copy(alpha = 0.50f),
-                style = Stroke(width = h * 0.003f),
-            )
+            drawPath(bottomPipe, color = UtilityOrange.copy(alpha = 0.80f), style = Stroke(width = h * 0.014f))
+            drawPath(bottomPipe, color = Color.White.copy(alpha = 0.54f), style = Stroke(width = h * 0.003f))
 
-            // Approved visual anchor: detailed house in the upper-right quadrant.
-            val houseLeft = w * 0.57f
-            val houseTop = h * 0.045f
-            val houseW = w * 0.39f
-            val houseH = h * 0.25f
-            drawRoundRect(
-                color = Color(0xFFF7FBFF).copy(alpha = 0.98f),
-                topLeft = Offset(houseLeft, houseTop + h * 0.055f),
-                size = Size(houseW, houseH),
-                cornerRadius = CornerRadius(18f, 18f),
-            )
-            val roof = Path().apply {
-                moveTo(houseLeft - w * 0.035f, houseTop + h * 0.075f)
-                lineTo(houseLeft + houseW * 0.48f, houseTop)
-                lineTo(houseLeft + houseW + w * 0.035f, houseTop + h * 0.075f)
-                lineTo(houseLeft + houseW * 0.91f, houseTop + h * 0.095f)
-                lineTo(houseLeft + houseW * 0.48f, houseTop + h * 0.028f)
-                lineTo(houseLeft + houseW * 0.06f, houseTop + h * 0.095f)
-                close()
-            }
-            drawPath(roof, color = UtilityDeepBlue.copy(alpha = 0.84f))
-
-            // Door and warm window.
-            drawRoundRect(
-                color = UtilityDeepBlue.copy(alpha = 0.90f),
-                topLeft = Offset(houseLeft + houseW * 0.14f, houseTop + houseH * 0.62f),
-                size = Size(houseW * 0.20f, houseH * 0.45f),
-                cornerRadius = CornerRadius(8f, 8f),
-            )
-            drawRoundRect(
-                color = Color(0xFFFFD78A).copy(alpha = 0.88f),
-                topLeft = Offset(houseLeft + houseW * 0.58f, houseTop + houseH * 0.33f),
-                size = Size(houseW * 0.19f, houseH * 0.20f),
-                cornerRadius = CornerRadius(6f, 6f),
-            )
-            drawLine(
-                color = UtilityBlue.copy(alpha = 0.35f),
-                start = Offset(houseLeft + houseW * 0.675f, houseTop + houseH * 0.33f),
-                end = Offset(houseLeft + houseW * 0.675f, houseTop + houseH * 0.53f),
-                strokeWidth = 2f,
-            )
-
-            // Wall gas-box and orange supply line.
-            drawRoundRect(
-                color = Color.White.copy(alpha = 0.96f),
-                topLeft = Offset(houseLeft + houseW * 0.79f, houseTop + houseH * 0.36f),
-                size = Size(houseW * 0.11f, houseW * 0.11f),
-                cornerRadius = CornerRadius(8f, 8f),
-            )
-            val housePipe = Path().apply {
-                moveTo(houseLeft + houseW * 0.845f, houseTop + houseH * 0.47f)
-                lineTo(houseLeft + houseW * 0.845f, houseTop + houseH * 0.72f)
-                quadraticTo(
-                    houseLeft + houseW * 0.84f,
-                    houseTop + houseH * 0.78f,
-                    houseLeft + houseW * 0.77f,
-                    houseTop + houseH * 0.78f,
-                )
-                lineTo(houseLeft + houseW * 0.54f, houseTop + houseH * 0.78f)
-            }
-            drawPath(housePipe, color = UtilityOrange, style = Stroke(width = h * 0.006f))
-
-            // Gas meter on the right, intentionally recognisable but decorative.
-            val meterLeft = w * 0.76f
-            val meterTop = h * 0.235f
-            val meterW = w * 0.20f
-            val meterH = h * 0.12f
-            drawRoundRect(
-                color = Color(0xFFF6FAFE).copy(alpha = 0.99f),
-                topLeft = Offset(meterLeft, meterTop),
-                size = Size(meterW, meterH),
-                cornerRadius = CornerRadius(22f, 22f),
-            )
-            drawRoundRect(
-                color = UtilityDeepBlue.copy(alpha = 0.90f),
-                topLeft = Offset(meterLeft + meterW * 0.16f, meterTop + meterH * 0.34f),
-                size = Size(meterW * 0.68f, meterH * 0.26f),
-                cornerRadius = CornerRadius(7f, 7f),
-            )
-            // Meter pipes.
-            drawRoundRect(
-                color = UtilityDeepBlue.copy(alpha = 0.75f),
-                topLeft = Offset(meterLeft + meterW * 0.24f, meterTop - h * 0.032f),
-                size = Size(meterW * 0.14f, h * 0.035f),
-                cornerRadius = CornerRadius(7f, 7f),
-            )
-            drawRoundRect(
-                color = UtilityDeepBlue.copy(alpha = 0.75f),
-                topLeft = Offset(meterLeft + meterW * 0.62f, meterTop - h * 0.032f),
-                size = Size(meterW * 0.14f, h * 0.035f),
-                cornerRadius = CornerRadius(7f, 7f),
-            )
-
-            // Green landscape accents, deliberately secondary to blue/orange.
+            // Small greenery accents. Blue/orange stay dominant.
             drawOval(
                 color = UtilityGreen.copy(alpha = 0.55f),
-                topLeft = Offset(w * 0.53f, h * 0.20f),
-                size = Size(w * 0.11f, h * 0.065f),
+                topLeft = Offset(w * 0.02f, h * 0.88f),
+                size = Size(w * 0.14f, h * 0.07f),
             )
             drawOval(
-                color = UtilityGreen.copy(alpha = 0.46f),
-                topLeft = Offset(w * 0.90f, h * 0.14f),
+                color = UtilityGreen.copy(alpha = 0.38f),
+                topLeft = Offset(w * 0.89f, h * 0.54f),
                 size = Size(w * 0.07f, h * 0.04f),
             )
-            drawOval(
-                color = UtilityGreen.copy(alpha = 0.50f),
-                topLeft = Offset(w * 0.02f, h * 0.88f),
-                size = Size(w * 0.13f, h * 0.07f),
-            )
 
-            // A soft white veil beneath the interactive center keeps text/forms readable while
-            // still allowing the illustration to remain visible around and behind the cards.
             if (softenCenter) {
                 drawRoundRect(
                     brush = Brush.verticalGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = 0.05f),
-                            surface.copy(alpha = 0.34f),
-                            surface.copy(alpha = 0.14f),
+                            Color.Transparent,
+                            surface.copy(alpha = 0.22f),
+                            surface.copy(alpha = 0.12f),
                         ),
                         startY = h * 0.30f,
-                        endY = h * 0.88f,
+                        endY = h * 0.90f,
                     ),
-                    topLeft = Offset(w * 0.02f, h * 0.28f),
-                    size = Size(w * 0.96f, h * 0.64f),
+                    topLeft = Offset(w * 0.01f, h * 0.28f),
+                    size = Size(w * 0.98f, h * 0.66f),
                     cornerRadius = CornerRadius(42f, 42f),
                 )
             }
