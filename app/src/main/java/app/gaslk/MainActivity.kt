@@ -40,6 +40,7 @@ import app.gaslk.feature.profile.ProfileScreen
 import app.gaslk.feature.readings.ReadingsScreen
 import app.gaslk.feature.receipts.ReceiptsScreen
 import app.gaslk.feature.service.ServiceScreen
+import app.gaslk.feature.settings.NotificationsScreen
 import app.gaslk.feature.settings.SettingsScreen
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -51,6 +52,7 @@ private const val MORE = "more"
 private const val PAYMENTS = "payments"
 private const val ACCOUNTS = "accounts"
 private const val SETTINGS = "settings"
+private const val NOTIFICATIONS = "notifications"
 private const val PROFILE = "profile"
 private const val SERVICE = "service"
 private const val EQUIPMENT = "equipment"
@@ -92,7 +94,7 @@ class MainActivity : FragmentActivity() {
 
     private fun consumeNavigationIntent(intent: Intent?) {
         val target = intent?.getStringExtra(ReminderNavigation.EXTRA_TARGET)
-        if (target == ReminderNavigation.TARGET_READINGS) {
+        if (target == ReminderNavigation.TARGET_READINGS || target == ReminderNavigation.TARGET_PAYMENTS) {
             notificationTarget.value = target
         }
         intent?.removeExtra(ReminderNavigation.EXTRA_TARGET)
@@ -225,12 +227,11 @@ private fun AuthenticatedShell(
     val main = setOf(HOME, READINGS, RECEIPTS, MORE)
 
     LaunchedEffect(launchTarget) {
-        if (launchTarget != null) {
-            if (launchTarget == ReminderNavigation.TARGET_READINGS) {
-                nav.navigateMain(READINGS)
-            }
-            onLaunchTargetConsumed()
+        when (launchTarget) {
+            ReminderNavigation.TARGET_READINGS -> nav.navigateMain(READINGS)
+            ReminderNavigation.TARGET_PAYMENTS -> nav.navigate(PAYMENTS) { launchSingleTop = true }
         }
+        if (launchTarget != null) onLaunchTargetConsumed()
     }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -315,7 +316,13 @@ private fun AppNavHost(
             )
         }
         composable(SETTINGS) {
-            SettingsScreen(onBack = { nav.popBackStack() })
+            SettingsScreen(
+                onBack = { nav.popBackStack() },
+                onNotifications = { nav.navigate(NOTIFICATIONS) },
+            )
+        }
+        composable(NOTIFICATIONS) {
+            NotificationsScreen(onBack = { nav.popBackStack() })
         }
         composable(PROFILE) {
             ProfileScreen(
@@ -468,7 +475,7 @@ private fun MoreScreen(
                 item { MenuRow("Приборы учёта", "Счётчики и сроки поверки текущего объекта", Icons.Outlined.GasMeter, onEquipment) }
                 item { MenuRow("Центр обслуживания", "Телефоны и история обращений", Icons.Outlined.SupportAgent, onService) }
                 item { MenuRow("Оплата", "СБП / QR или банковская карта", Icons.Outlined.Payment, onPayments) }
-                item { MenuRow("Настройки", "Напоминания и безопасность", Icons.Outlined.Settings, onSettings) }
+                item { MenuRow("Настройки", "Оформление, уведомления и безопасность", Icons.Outlined.Settings, onSettings) }
             }
         }
     }
