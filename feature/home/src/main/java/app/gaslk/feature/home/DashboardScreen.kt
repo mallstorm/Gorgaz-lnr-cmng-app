@@ -131,7 +131,6 @@ fun DashboardScreen(
                         item { ReceiptCard(current.data.receipts.first(), onOpenReceipts) }
                     }
                     if (current.refreshing) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-                    // Must stay the final information section on the home screen.
                     current.data.serviceCenter?.let { service -> item { ServiceCard(service) } }
                 }
             }
@@ -226,22 +225,35 @@ private data class FinancialPresentation(
     val status: String,
     val headline: Double,
     val toPay: Double,
+    val contextLine: String? = null,
 )
 
 private fun financialPresentation(balance: Balance): FinancialPresentation {
     val raw = balance.headline?.rubles ?: 0.0
     return when (balance.headlineKind) {
-        BalanceKind.DEBT -> FinancialPresentation("Задолженность", "Требуется оплата", raw.absoluteValue, raw.absoluteValue)
+        BalanceKind.DEBT -> FinancialPresentation(
+            title = "Задолженность",
+            status = "Требуется оплата",
+            headline = raw.absoluteValue,
+            toPay = raw.absoluteValue,
+            contextLine = debtContextLine(balance.debtPeriod),
+        )
         BalanceKind.OVERPAYMENT -> FinancialPresentation("Переплата", "Есть переплата", raw.absoluteValue, 0.0)
         BalanceKind.ZERO -> FinancialPresentation("Оплачено полностью", "Нет задолженности", 0.0, 0.0)
         BalanceKind.UNKNOWN -> FinancialPresentation("Расчёты", "Статус расчётов", raw.absoluteValue, 0.0)
     }
 }
 
-/**
- * All three themes intentionally share the approved Arctic information architecture.
- * Classic keeps ClassicDecor colors/gradient and the original flame watermark; only layout is shared.
- */
+private fun debtContextLine(period: DebtPeriod?): String {
+    val base = "Сформирована за прошлый период"
+    if (period == null) return base
+    val month = listOf(
+        "Январь", "Февраль", "Март", "Апрель", "Май", "Июнь",
+        "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь",
+    ).getOrNull(period.month - 1) ?: return base
+    return "$base · $month ${period.year}"
+}
+
 @Composable
 private fun SubscriberBalanceHero(data: DashboardSnapshot, onPay: () -> Unit) {
     val decor = LocalAppThemeDecor.current
@@ -254,16 +266,10 @@ private fun SubscriberBalanceHero(data: DashboardSnapshot, onPay: () -> Unit) {
         Modifier.fillMaxWidth().clip(shape).background(gradient),
     ) {
         val heroWidth = maxWidth
-        if (mode == AppThemeMode.CLASSIC) {
-            FlameWatermark(
-                Modifier.align(Alignment.Center).width(170.dp).fillMaxHeight().padding(vertical = 32.dp),
-            )
-        } else {
-            ColdWatermark(
-                color = if (decor.useLightHero) MaterialTheme.colorScheme.primary else Color.White,
-                modifier = Modifier.matchParentSize(),
-            )
-        }
+        ColdWatermark(
+            color = if (decor.useLightHero) MaterialTheme.colorScheme.primary else Color.White,
+            modifier = Modifier.matchParentSize(),
+        )
 
         Column(
             Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 20.dp),
@@ -287,13 +293,13 @@ private fun SubscriberBalanceHero(data: DashboardSnapshot, onPay: () -> Unit) {
             }
             HorizontalDivider(color = decor.heroDivider)
             MetricsRow(data.balance, finance.toPay)
-            if (mode != AppThemeMode.ICE_GLASS) {
+            if (mode != AppThemeMode.ICE_GLASS && data.balance.headlineKind != BalanceKind.DEBT) {
                 Text(
                     when (data.balance.headlineKind) {
                         BalanceKind.OVERPAYMENT -> "Переплата будет учтена в следующих начислениях."
-                        BalanceKind.DEBT -> "Сумма к оплате сформирована сервером личного кабинета."
                         BalanceKind.ZERO -> "Текущая задолженность отсутствует."
                         BalanceKind.UNKNOWN -> "Данные расчётов показаны без предположений о задолженности."
+                        BalanceKind.DEBT -> ""
                     },
                     color = decor.heroMuted,
                     style = MaterialTheme.typography.bodySmall,
@@ -307,27 +313,35 @@ private fun SubscriberBalanceHero(data: DashboardSnapshot, onPay: () -> Unit) {
 @Composable
 private fun FinanceSummary(finance: FinancialPresentation, modifier: Modifier = Modifier) {
     val decor = LocalAppThemeDecor.current
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(9.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(7.dp)) {
         Surface(color = decor.heroStatSurface, shape = RoundedCornerShape(22.dp)) {
             Row(
-                Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Icon(
                     when (finance.title) {
-                        "Задолженность" -> Icons.Outlined.WarningAmber
+                        "Задолженность" -> Icons.Outlined.Payment
                         "Оплачено полностью" -> Icons.Outlined.CheckCircle
                         else -> Icons.Outlined.AcUnit
                     },
                     null,
                     tint = decor.heroContent,
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier.size(15.dp),
                 )
                 Text(finance.status, color = decor.heroContent, style = MaterialTheme.typography.labelMedium)
             }
         }
         Text(finance.title, color = decor.heroMuted, style = MaterialTheme.typography.titleMedium)
+        finance.contextLine?.let {
+            Text(
+                it,
+                color = decor.heroMuted,
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 2,
+            )
+        }
         Text(
             formatRub(finance.headline),
             color = decor.heroContent,
