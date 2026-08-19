@@ -7,6 +7,8 @@ import app.gaslk.core.database.DashboardCacheStore
 import app.gaslk.core.database.GasLkDatabase
 import app.gaslk.core.network.*
 import app.gaslk.core.network.parsers.ProfilePageParser
+import app.gaslk.core.reminders.PaymentReminderScheduler
+import app.gaslk.core.reminders.PaymentReminderSettingsStore
 import app.gaslk.core.reminders.ReminderScheduler
 import app.gaslk.core.reminders.ReminderSettingsStore
 import app.gaslk.core.reminders.VerificationPreferencesStore
@@ -58,6 +60,12 @@ object NetworkModule {
         @ApplicationContext context: Context,
         store: VerificationPreferencesStore,
     ) = VerificationReminderScheduler(context, store)
+    @Provides @Singleton fun paymentReminderSettings(@ApplicationContext context: Context) =
+        PaymentReminderSettingsStore(context)
+    @Provides @Singleton fun paymentReminderScheduler(
+        @ApplicationContext context: Context,
+        store: PaymentReminderSettingsStore,
+    ) = PaymentReminderScheduler(context, store)
 
     @Provides @Singleton fun okHttp(cookieJar: PersistentCookieJar): OkHttpClient {
         val builder = OkHttpClient.Builder()
