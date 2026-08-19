@@ -11,12 +11,18 @@ data class UserProfile(
     val residentsCount: Int? = null,
 )
 
+data class DebtPeriod(
+    val month: Int,
+    val year: Int,
+)
+
 data class Balance(
     val headline: MoneyAmount? = null,
     val headlineKind: BalanceKind = BalanceKind.UNKNOWN,
     val debtAtPeriodStart: MoneyAmount? = null,
     val accrued: MoneyAmount? = null,
     val paid: MoneyAmount? = null,
+    val debtPeriod: DebtPeriod? = null,
 )
 
 enum class BalanceKind { DEBT, OVERPAYMENT, ZERO, UNKNOWN }
