@@ -41,51 +41,83 @@ fun AuthScreen(onAuthenticated: () -> Unit, vm: AuthViewModel = hiltViewModel())
     LaunchedEffect(vm) { vm.effects.collect { if (it is AuthEffect.Authenticated) onAuthenticated() } }
 
     Box(Modifier.fillMaxSize()) {
-        // The approved 1080x2400 artwork is the fixed design canvas. It is never cropped.
-        ApprovedAuthBackdrop(Modifier.matchParentSize())
+        // Pull the scene back without cropping it. The native brand block stays at the exact
+        // same vertical position while more of the house, pipes and lower artwork remain visible.
+        ApprovedAuthBackdrop(
+            modifier = Modifier.matchParentSize(),
+            sceneScale = 0.92f,
+        )
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .statusBarsPadding()
-                .navigationBarsPadding(),
-        ) {
+        if (state.mode == AuthMode.LOGIN) {
             BoxWithConstraints(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(if (state.mode == AuthMode.LOGIN) 360.dp else 292.dp),
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding(),
             ) {
                 ApprovedBrandHeader(
                     mode = state.mode,
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .width(maxWidth * if (state.mode == AuthMode.LOGIN) 0.58f else 0.69f)
-                        .padding(start = 28.dp, top = if (state.mode == AuthMode.LOGIN) 28.dp else 18.dp),
+                        .width(maxWidth * 0.58f)
+                        .padding(start = 28.dp, top = 28.dp),
                 )
+
+                // Anchor both actions to the safe bottom edge. This removes the outer page
+                // scroll and keeps the guest action above the system navigation bar.
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 12.dp)
+                        .imePadding(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    AuthFormCard(
+                        state = state,
+                        vm = vm,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+
+                    GuestReadingsEntryCard(
+                        onClick = { guestReadingsVisible = true },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
-
-            AuthFormCard(
-                state = state,
-                vm = vm,
+        } else {
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .offset(y = if (state.mode == AuthMode.LOGIN) (-42).dp else (-26).dp),
-            )
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .statusBarsPadding()
+                    .navigationBarsPadding(),
+            ) {
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(292.dp),
+                ) {
+                    ApprovedBrandHeader(
+                        mode = state.mode,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .width(maxWidth * 0.69f)
+                            .padding(start = 28.dp, top = 18.dp),
+                    )
+                }
 
-            if (state.mode == AuthMode.LOGIN) {
-                GuestReadingsEntryCard(
-                    onClick = { guestReadingsVisible = true },
+                AuthFormCard(
+                    state = state,
+                    vm = vm,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp)
-                        .offset(y = (-24).dp),
+                        .offset(y = (-26).dp),
                 )
-            }
 
-            // Leave the lower part of the approved canvas visible: waves, orange pipe and foliage.
-            Spacer(Modifier.height(if (state.mode == AuthMode.LOGIN) 150.dp else 54.dp))
+                Spacer(Modifier.height(54.dp))
+            }
         }
     }
 }
