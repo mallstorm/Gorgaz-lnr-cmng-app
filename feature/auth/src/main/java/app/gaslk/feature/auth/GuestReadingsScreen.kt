@@ -66,8 +66,11 @@ internal fun GuestReadingsScreen(onBack: () -> Unit) {
     }
 
     Box(Modifier.fillMaxSize()) {
-        // Same fixed 1080x2400 background as the login screen; no crop or hero re-framing.
-        ApprovedAuthBackdrop(Modifier.matchParentSize())
+        // Match the pulled-back login scene without moving the native title vertically.
+        ApprovedAuthBackdrop(
+            modifier = Modifier.matchParentSize(),
+            sceneScale = 0.92f,
+        )
 
         Column(
             modifier = Modifier
@@ -103,17 +106,17 @@ internal fun GuestReadingsScreen(onBack: () -> Unit) {
                 }
             }
 
-            Spacer(Modifier.height(42.dp))
+            Spacer(Modifier.height(8.dp))
 
             Surface(
-                modifier = Modifier.padding(start = 22.dp),
+                modifier = Modifier.padding(start = 16.dp),
                 shape = RoundedCornerShape(22.dp),
                 color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
                 tonalElevation = 2.dp,
                 shadowElevation = 3.dp,
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 15.dp, vertical = 10.dp),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(9.dp),
                 ) {
@@ -132,14 +135,14 @@ internal fun GuestReadingsScreen(onBack: () -> Unit) {
                 }
             }
 
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(8.dp))
 
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp, bottomStart = 22.dp, bottomEnd = 22.dp),
+                    .padding(start = 8.dp, end = 8.dp, bottom = 4.dp),
+                shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp, bottomStart = 22.dp, bottomEnd = 22.dp),
                 color = MaterialTheme.colorScheme.surface,
                 tonalElevation = 4.dp,
                 shadowElevation = 6.dp,
