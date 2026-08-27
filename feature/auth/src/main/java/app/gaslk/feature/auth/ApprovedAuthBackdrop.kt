@@ -6,11 +6,13 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 
@@ -22,7 +24,10 @@ import androidx.compose.ui.platform.LocalContext
  * canvas instead of re-cropping the house, meter, pipes, waves or lower foliage.
  */
 @Composable
-internal fun ApprovedAuthBackdrop(modifier: Modifier = Modifier) {
+internal fun ApprovedAuthBackdrop(
+    modifier: Modifier = Modifier,
+    sceneScale: Float = 1f,
+) {
     val context = LocalContext.current
     val image = remember(context.resources) {
         fun readRaw(rawId: Int): String =
@@ -58,13 +63,21 @@ internal fun ApprovedAuthBackdrop(modifier: Modifier = Modifier) {
     }
 
     Box(
-        modifier = modifier.background(MaterialTheme.colorScheme.background),
+        modifier = modifier.background(Color(0xFFF4F9FD)),
     ) {
         image?.let {
             Image(
                 bitmap = it,
                 contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = sceneScale
+                        scaleY = sceneScale
+                        // Scale around the centre so the lower orange pipe stays close to the
+                        // bottom action instead of being pulled upward with the house.
+                        transformOrigin = TransformOrigin.Center
+                    },
                 contentScale = ContentScale.FillBounds,
             )
         }
