@@ -1,4 +1,4 @@
-# Building ЧМНГ Луганск 0.8.1-beta02
+# Building ЧМНГ Луганск 0.14.5-beta18
 
 ## Toolchain
 
