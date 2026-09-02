@@ -270,6 +270,7 @@ fun NotificationsScreen(
                             if (index > 0) HorizontalDivider()
                             VerificationDateEditor(
                                 entry = entry,
+                                onEnabledChange = { vm.setEquipmentVerificationEnabled(entry.id, it) },
                                 onSetDate = { vm.setManualVerificationDate(entry.id, it) },
                                 onUseServer = { vm.setManualVerificationDate(entry.id, null) },
                             )
@@ -334,6 +335,7 @@ private fun PaymentDateButton(
 @Composable
 private fun VerificationDateEditor(
     entry: VerificationEquipmentEntry,
+    onEnabledChange: (Boolean) -> Unit,
     onSetDate: (LocalDate) -> Unit,
     onUseServer: () -> Unit,
 ) {
@@ -343,6 +345,7 @@ private fun VerificationDateEditor(
     val source = when (entry.source) {
         VerificationDateSource.SERVER -> "С сервера"
         VerificationDateSource.MANUAL -> "Вручную"
+        VerificationDateSource.DISABLED -> "Отключено"
         VerificationDateSource.UNKNOWN -> "Не определено"
     }
 
@@ -356,9 +359,26 @@ private fun VerificationDateEditor(
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
+                Text("Учитывать поверку", fontWeight = FontWeight.Medium)
+                Text(
+                    "Если выключить, этот прибор не будет считаться просроченным и не попадёт в напоминания.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = entry.verificationEnabled,
+                onCheckedChange = onEnabledChange,
+            )
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
                 Text("Дата поверки", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(date?.format(formatter) ?: "Не определено", fontWeight = FontWeight.SemiBold)
-                if (date?.isBefore(LocalDate.now()) == true) {
+                Text(
+                    if (entry.verificationEnabled) date?.format(formatter) ?: "Не определено" else "Поверка отключена",
+                    fontWeight = FontWeight.SemiBold,
+                )
+                if (entry.verificationEnabled && date?.isBefore(LocalDate.now()) == true) {
                     Text(
                         "Дата находится в прошлом — информационный статус.",
                         style = MaterialTheme.typography.labelSmall,
@@ -366,15 +386,16 @@ private fun VerificationDateEditor(
                     )
                 }
             }
-            OutlinedButton(onClick = {
-                showLocalDatePicker(context, date ?: LocalDate.now(), onSetDate)
-            }) {
+            OutlinedButton(
+                onClick = { showLocalDatePicker(context, date ?: LocalDate.now(), onSetDate) },
+                enabled = entry.verificationEnabled,
+            ) {
                 Icon(Icons.Outlined.EditCalendar, null)
                 Spacer(Modifier.width(6.dp))
                 Text("Изменить")
             }
         }
-        if (entry.source == VerificationDateSource.MANUAL) {
+        if (entry.verificationEnabled && entry.source == VerificationDateSource.MANUAL) {
             TextButton(onClick = onUseServer) {
                 Text(if (entry.serverDate == null) "Очистить ручную дату" else "Использовать дату сервера")
             }
