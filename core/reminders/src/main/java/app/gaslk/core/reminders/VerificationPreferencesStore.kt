@@ -7,7 +7,7 @@ import app.gaslk.core.security.EncryptedStringStore
 import java.security.MessageDigest
 import java.time.LocalDate
 
-enum class VerificationDateSource { SERVER, MANUAL, UNKNOWN }
+enum class VerificationDateSource { SERVER, MANUAL, DISABLED, UNKNOWN }
 
 data class VerificationEquipmentEntry(
     val id: String,
@@ -16,9 +16,11 @@ data class VerificationEquipmentEntry(
     val serialNumber: String?,
     val serverDate: LocalDate?,
     val manualDate: LocalDate?,
+    val verificationEnabled: Boolean = true,
 ) {
-    val effectiveDate: LocalDate? get() = manualDate ?: serverDate
+    val effectiveDate: LocalDate? get() = if (verificationEnabled) manualDate ?: serverDate else null
     val source: VerificationDateSource get() = when {
+        !verificationEnabled -> VerificationDateSource.DISABLED
         manualDate != null -> VerificationDateSource.MANUAL
         serverDate != null -> VerificationDateSource.SERVER
         else -> VerificationDateSource.UNKNOWN
@@ -76,6 +78,7 @@ class VerificationPreferencesStore(
                 serialNumber = unb64(parts[3]).takeIf { it.isNotBlank() },
                 serverDate = parseDate(parts[4]),
                 manualDate = secureStore.get(manualKey(id))?.let(::parseDate),
+                verificationEnabled = prefs.getBoolean(enabledKey(id), true),
             )
         }.toList()
     }
@@ -85,18 +88,30 @@ class VerificationPreferencesStore(
         else secureStore.put(manualKey(equipmentId), date.toString())
     }
 
+    fun setEquipmentVerificationEnabled(equipmentId: String, enabled: Boolean) {
+        prefs.edit().putBoolean(enabledKey(equipmentId), enabled).apply()
+    }
+
     fun resolvedEquipment(accountNumber: String?, equipment: List<GasEquipment>): List<GasEquipment> {
         val accountFp = fingerprint(accountNumber)
         return equipment.map { item ->
-            val manual = secureStore.get(manualKey(equipmentId(accountFp, item)))?.let(::parseDate)
-            if (manual == null) item else item.copy(verificationDate = manual)
+            val id = equipmentId(accountFp, item)
+            val enabled = prefs.getBoolean(enabledKey(id), true)
+            val manual = secureStore.get(manualKey(id))?.let(::parseDate)
+            item.copy(
+                verificationDate = if (enabled) manual ?: item.verificationDate else null,
+                verificationTrackingEnabled = enabled,
+            )
         }
     }
 
     fun sourceFor(accountNumber: String?, equipment: GasEquipment): VerificationDateSource {
         val accountFp = fingerprint(accountNumber)
-        val manual = secureStore.get(manualKey(equipmentId(accountFp, equipment)))?.let(::parseDate)
+        val id = equipmentId(accountFp, equipment)
+        val enabled = prefs.getBoolean(enabledKey(id), true)
+        val manual = secureStore.get(manualKey(id))?.let(::parseDate)
         return when {
+            !enabled -> VerificationDateSource.DISABLED
             manual != null -> VerificationDateSource.MANUAL
             equipment.verificationDate != null -> VerificationDateSource.SERVER
             else -> VerificationDateSource.UNKNOWN
@@ -119,6 +134,7 @@ class VerificationPreferencesStore(
 
     private fun snapshotKey(accountFp: String) = "verification_equipment_snapshot_$accountFp"
     private fun manualKey(id: String) = "verification_manual_$id"
+    private fun enabledKey(id: String) = "verification_enabled_$id"
     private fun noticeKey(id: String, bucket: String) = "verification_notice_${bucket}_$id"
 
     private fun parseDate(raw: String?): LocalDate? = raw
