@@ -59,8 +59,15 @@ class NotificationsViewModel @Inject constructor(
         _state.update { it.copy(verificationEnabled = enabled) }
     }
 
+    fun setEquipmentVerificationEnabled(equipmentId: String, enabled: Boolean) {
+        verificationStore.setEquipmentVerificationEnabled(equipmentId, enabled)
+        verificationScheduler.syncSchedule()
+        _state.update { it.copy(verificationEquipment = verificationStore.currentEntries()) }
+    }
+
     fun setManualVerificationDate(equipmentId: String, date: LocalDate?) {
         verificationStore.setManualDate(equipmentId, date)
+        verificationScheduler.syncSchedule()
         _state.update { it.copy(verificationEquipment = verificationStore.currentEntries()) }
     }
 
