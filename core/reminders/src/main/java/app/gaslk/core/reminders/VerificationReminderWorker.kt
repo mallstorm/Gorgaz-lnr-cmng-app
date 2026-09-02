@@ -33,6 +33,7 @@ class VerificationReminderWorker(
         val today = LocalDate.now()
         val candidate = store.currentEntries()
             .mapNotNull { entry ->
+                if (!entry.verificationEnabled) return@mapNotNull null
                 val date = entry.effectiveDate ?: return@mapNotNull null
                 val days = ChronoUnit.DAYS.between(today, date)
                 val bucket = when {
