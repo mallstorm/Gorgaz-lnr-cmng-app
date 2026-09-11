@@ -24,13 +24,10 @@ class ProfileGateway(
         val builder = BackendConfig.baseUrl.newBuilder().addPathSegment("lk").addPathSegment("profile.php")
         if (!accountSelector.isNullOrBlank()) builder.addQueryParameter("account", accountSelector)
         if (section != null) builder.addQueryParameter("open", section.backendValue)
-        val response = client.newCall(Request.Builder().url(builder.build()).get().build()).execute()
+        val response = SessionPageClient(client).get(Request.Builder().url(builder.build()).get().build())
         response.use {
-            if (it.code in 300..399) {
-                val location = it.header("Location").orEmpty().lowercase()
-                if ("/lk" in location || "login" in location) throw SessionExpiredException()
-            }
             val html = it.body.string()
+            if (!it.isSuccessful) throw BackendHttpException(it.code)
             when (BackendPageClassifier.classify(html)) {
                 BackendPageKind.LOGIN -> throw SessionExpiredException()
                 BackendPageKind.DDOS_GUARD -> throw BackendCompatibilityException(
@@ -38,7 +35,6 @@ class ProfileGateway(
                 )
                 BackendPageKind.CONTENT -> Unit
             }
-            if (!it.isSuccessful) throw BackendHttpException(it.code)
             val parsed = parser.parse(html, it.request.url)
             sessionContext.updateSessid(parsed.sessid)
             operationContextStore.replace(parsed.operationContext)
@@ -52,3 +48,4 @@ class ProfileGateway(
         }
     }
 }
+

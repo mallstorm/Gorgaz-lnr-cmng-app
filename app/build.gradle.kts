@@ -25,8 +25,8 @@ android {
         applicationId = "app.gaslk"
         minSdk = 28
         targetSdk = 36
-        versionCode = 14019
-        versionName = "0.14.6-beta19"
+        versionCode = 14021
+        versionName = "0.14.7-beta21"
     }
 
     buildFeatures { compose = true; buildConfig = true }
@@ -93,3 +93,4 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:5.4.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
 }
+

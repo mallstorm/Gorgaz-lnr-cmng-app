@@ -45,10 +45,10 @@ class PersistentCookieJar private constructor(
 
     override fun loadForRequest(url: HttpUrl): List<Cookie> = synchronized(lock) {
         removeExpired()
-        cookies.values.filter { it.matches(url) }
+        cookies.values.filter { it.matches(url) }.sortedByDescending { it.path.length }
     }
 
-    fun hasCookiesFor(url: HttpUrl = BackendConfig.baseUrl): Boolean = synchronized(lock) {
+    fun hasCookiesFor(url: HttpUrl = BackendConfig.baseUrl.resolve("/lk/profile.php")!!): Boolean = synchronized(lock) {
         removeExpired()
         cookies.values.any { it.matches(url) }
     }
@@ -152,3 +152,4 @@ private data class StoredCookie(
         )
     }
 }
+

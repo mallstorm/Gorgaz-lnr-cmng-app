@@ -48,6 +48,41 @@ class PersistentCookieJarTest {
     }
 
     @Test
+    fun lkScopedRememberCookieRestoresWithoutPhpSession() {
+        val url = "https://luganskgaz.chmng.ru/lk/profile.php".toHttpUrl()
+        val remembered = checkNotNull(Cookie.parse(url,
+            "BITRIX_SM_UIDH=remember-fixture; Path=/lk/; Max-Age=2592000; Secure; HttpOnly"))
+        newJar().saveFromResponse(url, listOf(remembered))
+        assertTrue(newJar().hasCookiesFor())
+        assertEquals("remember-fixture", newJar().loadForRequest(url).single().value)
+    }
+
+    @Test
+    fun expiredPhpSessionDoesNotDeleteRememberCookie() {
+        val url = "https://luganskgaz.chmng.ru/lk/profile.php".toHttpUrl()
+        val jar = newJar()
+        jar.saveFromResponse(url, listOf(
+            checkNotNull(Cookie.parse(url, "PHPSESSID=old; Path=/; Secure")),
+            checkNotNull(Cookie.parse(url, "BITRIX_SM_UIDH=remember; Path=/; Max-Age=2592000; Secure")),
+        ))
+        jar.saveFromResponse(url, listOf(checkNotNull(Cookie.parse(url,
+            "PHPSESSID=deleted; Path=/; Max-Age=0; Secure"))))
+        val restored = newJar().loadForRequest(url)
+        assertEquals(1, restored.size)
+        assertEquals("BITRIX_SM_UIDH", restored.single().name)
+    }
+
+    @Test
+    fun pathSpecificSessionIsSentBeforeRootSession() {
+        val url = "https://luganskgaz.chmng.ru/lk/profile.php".toHttpUrl()
+        newJar().saveFromResponse(url, listOf(
+            checkNotNull(Cookie.parse(url, "PHPSESSID=root; Path=/; Secure")),
+            checkNotNull(Cookie.parse(url, "PHPSESSID=lk; Path=/lk/; Secure")),
+        ))
+        assertEquals(listOf("lk", "root"), newJar().loadForRequest(url).map { it.value })
+    }
+
+    @Test
     fun saveDoesNotReturnBeforeDurableWriteCompletes() {
         val url = "https://luganskgaz.chmng.ru/lk/".toHttpUrl()
         val cookie = checkNotNull(Cookie.parse(url, "PHPSESSID=fixture; Path=/; Secure"))
@@ -82,3 +117,4 @@ class PersistentCookieJarTest {
         newJar(writeResult = false).saveFromResponse(url, listOf(cookie))
     }
 }
+

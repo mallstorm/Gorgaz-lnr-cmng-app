@@ -31,6 +31,7 @@ class AuthGateway(
             .add("backurl", "/lk/")
             .add("USER_LOGIN", login.trim())
             .add("USER_PASSWORD", password)
+            .add("USER_REMEMBER", "Y")
             .add("Login", "Войти")
             .build()
         val request = Request.Builder()
@@ -46,9 +47,32 @@ class AuthGateway(
             }
             if (response.code in 300..399) {
                 val location = response.header("Location").orEmpty()
-                if (location.contains("profile.php")) return@withContext
+                val target = url.resolve(location)
+                if (target == null || !SessionPageClient.sameOrigin(url, target)) {
+                    throw BackendCompatibilityException("Unexpected login redirect")
+                }
+                SessionPageClient(client).get(
+                    Request.Builder().url(target).get().build(),
+                ).use { confirmed ->
+                    val html = confirmed.body.string()
+                    if (ChallengeDetector.isDdosGuardPage(html)) {
+                        throw BackendCompatibilityException("Session confirmation requires additional verification")
+                    }
+                    if (!confirmed.isSuccessful) throw BackendHttpException(confirmed.code)
+                    if (BackendPageClassifier.classify(html) == BackendPageKind.LOGIN || !looksAuthenticated(html)) {
+                        throw AuthenticationRejectedException(extractAuthError(html))
+                    }
+                }
+                cookieJar.checkpoint()
+                return@withContext
             }
-            if (response.isSuccessful && looksAuthenticated(responseBody)) return@withContext
+            if (response.isSuccessful &&
+                BackendPageClassifier.classify(responseBody) != BackendPageKind.LOGIN &&
+                looksAuthenticated(responseBody)
+            ) {
+                cookieJar.checkpoint()
+                return@withContext
+            }
             if (response.isSuccessful) throw AuthenticationRejectedException(extractAuthError(responseBody))
             throw BackendHttpException(response.code)
         }
@@ -141,7 +165,7 @@ class AuthGateway(
 
     private fun loadLandingHtml(): String {
         val request = Request.Builder().url(BackendConfig.baseUrl.resolve("/lk/")!!).get().build()
-        return client.newCall(request).execute().use { response ->
+        return SessionPageClient(client).get(request).use { response ->
             val html = response.body.string()
             if (ChallengeDetector.isDdosGuardPage(html)) {
                 throw BackendCompatibilityException("DDoS-Guard challenge requires compatibility update")
@@ -182,3 +206,4 @@ class AuthGateway(
 
 
 }
+
