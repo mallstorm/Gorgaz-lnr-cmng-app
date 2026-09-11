@@ -62,8 +62,9 @@ object MeterPresentationResolver {
             operationKey = "display-equipment-$index",
             name = model,
             serialNumber = serialNumber ?: extractSerial(name, type),
-            nextVerificationDate = verificationDate,
+            nextVerificationDate = if (verificationTrackingEnabled) verificationDate else null,
             lastReading = latest?.value,
+            verificationTrackingEnabled = verificationTrackingEnabled,
         )
     }
 
@@ -77,11 +78,17 @@ object MeterPresentationResolver {
             else -> meter.name
         }
         val latest = meter.lastReading ?: latestReading(readings, betterName)?.value
+        val trackingEnabled = equipment?.verificationTrackingEnabled ?: meter.verificationTrackingEnabled
         return meter.copy(
             name = betterName,
             serialNumber = meter.serialNumber ?: equipment?.serialNumber,
-            nextVerificationDate = meter.nextVerificationDate ?: equipment?.nextVerificationDate,
+            nextVerificationDate = if (trackingEnabled) {
+                meter.nextVerificationDate ?: equipment?.nextVerificationDate
+            } else {
+                null
+            },
             lastReading = latest,
+            verificationTrackingEnabled = trackingEnabled,
         )
     }
 

@@ -4,8 +4,10 @@ import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -13,6 +15,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -23,6 +26,8 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+
+private val GuestOrange = Color(0xFFFF8B2C)
 
 @Composable
 fun AuthScreen(onAuthenticated: () -> Unit, vm: AuthViewModel = hiltViewModel()) {
@@ -35,110 +40,345 @@ fun AuthScreen(onAuthenticated: () -> Unit, vm: AuthViewModel = hiltViewModel())
     val state by vm.state.collectAsStateWithLifecycle()
     LaunchedEffect(vm) { vm.effects.collect { if (it is AuthEffect.Authenticated) onAuthenticated() } }
 
-    Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp), contentAlignment = Alignment.Center) {
-            Card(
-                shape = RoundedCornerShape(32.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.primaryContainer) {
-                            Icon(Icons.Outlined.LocalFireDepartment, null, Modifier.padding(14.dp).size(30.dp), tint = MaterialTheme.colorScheme.primary)
-                        }
-                        Column {
-                            Text("Газ · Личный кабинет", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                when (state.mode) {
-                                    AuthMode.LOGIN -> "Вход в существующий аккаунт"
-                                    AuthMode.REGISTER -> "Регистрация в сервисе"
-                                    AuthMode.RECOVER -> "Восстановление доступа"
-                                },
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
+    Box(Modifier.fillMaxSize()) {
+        // Pull the scene back without cropping it. The native brand block stays at the exact
+        // same vertical position while more of the house, pipes and lower artwork remain visible.
+        ApprovedAuthBackdrop(
+            modifier = Modifier.matchParentSize(),
+            sceneScale = 0.92f,
+        )
 
-                    OutlinedTextField(
-                        value = state.login,
-                        onValueChange = vm::setLogin,
-                        label = { Text("E-mail / логин") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+        if (state.mode == AuthMode.LOGIN) {
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding(),
+            ) {
+                ApprovedBrandHeader(
+                    mode = state.mode,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .width(maxWidth * 0.58f)
+                        .padding(start = 28.dp, top = 28.dp),
+                )
+
+                // Anchor both actions to the safe bottom edge. This removes the outer page
+                // scroll and keeps the guest action above the system navigation bar.
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 12.dp)
+                        .imePadding(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    AuthFormCard(
+                        state = state,
+                        vm = vm,
                         modifier = Modifier.fillMaxWidth(),
                     )
 
-                    if (state.mode != AuthMode.RECOVER) {
-                        PasswordField("Пароль", state.password, vm::setPassword, state.passwordVisible, vm::togglePassword)
-                    }
-                    if (state.mode == AuthMode.REGISTER) {
-                        PasswordField("Повторите пароль", state.passwordRetype, vm::setPasswordRetype, state.passwordVisible, vm::togglePassword)
-                        CaptchaPane(state, vm)
-                        Row(verticalAlignment = Alignment.Top) {
-                            Checkbox(checked = state.consent, onCheckedChange = vm::setConsent)
-                            Text(
-                                "Даю согласие на обработку персональных данных для регистрации в существующем сервисе.",
-                                modifier = Modifier.padding(top = 10.dp).clickable { vm.setConsent(!state.consent) },
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
-                    }
+                    GuestReadingsEntryCard(
+                        onClick = { guestReadingsVisible = true },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .statusBarsPadding()
+                    .navigationBarsPadding(),
+            ) {
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(292.dp),
+                ) {
+                    ApprovedBrandHeader(
+                        mode = state.mode,
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .width(maxWidth * 0.69f)
+                            .padding(start = 28.dp, top = 18.dp),
+                    )
+                }
 
-                    state.info?.let { Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium) }
-                    state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
+                AuthFormCard(
+                    state = state,
+                    vm = vm,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                        .offset(y = (-26).dp),
+                )
 
-                    Button(
-                        onClick = vm::submit,
-                        enabled = !state.submitting,
-                        modifier = Modifier.fillMaxWidth().height(54.dp),
-                        shape = RoundedCornerShape(18.dp),
-                    ) {
-                        if (state.submitting) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                        else Text(when (state.mode) { AuthMode.LOGIN -> "Войти"; AuthMode.REGISTER -> "Зарегистрироваться"; AuthMode.RECOVER -> "Отправить инструкцию" })
-                    }
+                Spacer(Modifier.height(54.dp))
+            }
+        }
+    }
+}
 
-                    when (state.mode) {
-                        AuthMode.LOGIN -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            TextButton(onClick = { vm.setMode(AuthMode.REGISTER) }) { Text("Регистрация") }
-                            TextButton(onClick = { vm.setMode(AuthMode.RECOVER) }) { Text("Забыли пароль?") }
-                        }
-                        else -> TextButton(onClick = { vm.setMode(AuthMode.LOGIN) }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                            Icon(Icons.Outlined.ArrowBack, null); Spacer(Modifier.width(6.dp)); Text("Вернуться ко входу")
-                        }
-                    }
-                    if (state.mode == AuthMode.LOGIN) {
-                        Text(
-                            "Пароль не сохраняется. После входа хранится только зашифрованная серверная сессия.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+@Composable
+private fun ApprovedBrandHeader(
+    mode: AuthMode,
+    modifier: Modifier = Modifier,
+) {
+    val title = when (mode) {
+        AuthMode.LOGIN -> "Личный кабинет"
+        AuthMode.REGISTER -> "Регистрация"
+        AuthMode.RECOVER -> "Восстановление доступа"
+    }
+    val subtitle = when (mode) {
+        AuthMode.LOGIN -> "Управляйте объектами,\nплатежами и показаниями\nв одном месте"
+        AuthMode.REGISTER -> "Создайте учётную запись в существующем сервисе ЧМНГ"
+        AuthMode.RECOVER -> "Восстановите доступ к личному кабинету ЧМНГ"
+    }
+
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+        horizontalAlignment = Alignment.Start,
+    ) {
+        GasFlameMark(
+            modifier = Modifier
+                .size(if (mode == AuthMode.LOGIN) 58.dp else 44.dp)
+                .padding(start = 4.dp),
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "ЧМНГ",
+            style = if (mode == AuthMode.LOGIN) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+            color = Color(0xFF0B2747),
+        )
+        Text(
+            title,
+            style = if (mode == AuthMode.LOGIN) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+            color = Color(0xFF0B2747),
+        )
+        Spacer(Modifier.height(5.dp))
+        Text(
+            subtitle,
+            style = MaterialTheme.typography.bodyMedium,
+            color = Color(0xFF52637A),
+        )
+    }
+}
+
+@Composable
+private fun AuthFormCard(
+    state: AuthUiState,
+    vm: AuthViewModel,
+    modifier: Modifier = Modifier,
+) {
+    Card(
+        shape = RoundedCornerShape(32.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.975f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 5.dp),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(
+            Modifier.padding(horizontal = 22.dp, vertical = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(15.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.88f),
+                ) {
+                    Icon(
+                        when (state.mode) {
+                            AuthMode.LOGIN -> Icons.Outlined.PersonOutline
+                            AuthMode.REGISTER -> Icons.Outlined.PersonAdd
+                            AuthMode.RECOVER -> Icons.Outlined.MarkEmailRead
+                        },
+                        contentDescription = null,
+                        modifier = Modifier.padding(13.dp).size(30.dp),
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                Column {
+                    Text(
+                        when (state.mode) {
+                            AuthMode.LOGIN -> "Вход в аккаунт"
+                            AuthMode.REGISTER -> "Создать учётную запись"
+                            AuthMode.RECOVER -> "Восстановить доступ"
+                        },
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        when (state.mode) {
+                            AuthMode.LOGIN -> "Используйте данные личного кабинета ЧМНГ"
+                            AuthMode.REGISTER -> "Регистрация в существующем сервисе"
+                            AuthMode.RECOVER -> "Получите инструкцию по восстановлению"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            OutlinedTextField(
+                value = state.login,
+                onValueChange = vm::setLogin,
+                label = { Text("E-mail / логин") },
+                leadingIcon = { Icon(Icons.Outlined.PersonOutline, contentDescription = null) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+            )
+
+            if (state.mode != AuthMode.RECOVER) {
+                PasswordField("Пароль", state.password, vm::setPassword, state.passwordVisible, vm::togglePassword)
+            }
+            if (state.mode == AuthMode.REGISTER) {
+                PasswordField("Повторите пароль", state.passwordRetype, vm::setPasswordRetype, state.passwordVisible, vm::togglePassword)
+                CaptchaPane(state, vm)
+                Row(verticalAlignment = Alignment.Top) {
+                    Checkbox(checked = state.consent, onCheckedChange = vm::setConsent)
+                    Text(
+                        "Даю согласие на обработку персональных данных для регистрации в существующем сервисе.",
+                        modifier = Modifier.padding(top = 10.dp).clickable { vm.setConsent(!state.consent) },
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+
+            state.info?.let {
+                AssistChip(
+                    onClick = {},
+                    label = { Text(it) },
+                    leadingIcon = { Icon(Icons.Outlined.Info, contentDescription = null, Modifier.size(18.dp)) },
+                )
+            }
+            state.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
+
+            Button(
+                onClick = vm::submit,
+                enabled = !state.submitting,
+                modifier = Modifier.fillMaxWidth().height(58.dp),
+                shape = RoundedCornerShape(20.dp),
+            ) {
+                if (state.submitting) {
+                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                } else {
+                    Icon(
+                        when (state.mode) {
+                            AuthMode.LOGIN -> Icons.Outlined.Login
+                            AuthMode.REGISTER -> Icons.Outlined.PersonAdd
+                            AuthMode.RECOVER -> Icons.Outlined.MarkEmailRead
+                        },
+                        contentDescription = null,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        when (state.mode) {
+                            AuthMode.LOGIN -> "Войти"
+                            AuthMode.REGISTER -> "Зарегистрироваться"
+                            AuthMode.RECOVER -> "Отправить инструкцию"
+                        },
+                    )
+                }
+            }
+
+            when (state.mode) {
+                AuthMode.LOGIN -> Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    TextButton(onClick = { vm.setMode(AuthMode.REGISTER) }) { Text("Регистрация") }
+                    TextButton(onClick = { vm.setMode(AuthMode.RECOVER) }) { Text("Забыли пароль?") }
+                }
+                else -> TextButton(
+                    onClick = { vm.setMode(AuthMode.LOGIN) },
+                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                ) {
+                    Icon(Icons.Outlined.ArrowBack, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Вернуться ко входу")
                 }
             }
 
             if (state.mode == AuthMode.LOGIN) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .padding(horizontal = 24.dp, vertical = 28.dp),
+                Row(
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Button(
-                        onClick = { guestReadingsVisible = true },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(54.dp),
-                        shape = RoundedCornerShape(18.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        ),
-                    ) {
-                        Text("Передать показания")
-                    }
+                    Icon(
+                        Icons.Outlined.Lock,
+                        contentDescription = null,
+                        tint = Color(0xFF24A04A),
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        "Пароль не сохраняется. После входа хранится только зашифрованная серверная сессия.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun GuestReadingsEntryCard(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier,
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.985f),
+        tonalElevation = 3.dp,
+        shadowElevation = 5.dp,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 17.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = GuestOrange,
+            ) {
+                Icon(
+                    Icons.Outlined.Speed,
+                    contentDescription = null,
+                    modifier = Modifier.padding(13.dp).size(29.dp),
+                    tint = Color.White,
+                )
+            }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "Передать показания без входа",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF0B2747),
+                )
+                Text(
+                    "Откроется официальная гостевая форма",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Icon(
+                Icons.Outlined.ChevronRight,
+                contentDescription = null,
+                tint = GuestOrange,
+                modifier = Modifier.size(30.dp),
+            )
         }
     }
 }
@@ -149,19 +389,23 @@ private fun PasswordField(label: String, value: String, onValue: (String) -> Uni
         value = value,
         onValueChange = onValue,
         label = { Text(label) },
+        leadingIcon = { Icon(Icons.Outlined.Lock, contentDescription = null) },
         singleLine = true,
         visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
-        trailingIcon = { IconButton(onClick = toggle) { Icon(if (visible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, null) } },
+        trailingIcon = {
+            IconButton(onClick = toggle) {
+                Icon(if (visible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, contentDescription = null)
+            }
+        },
         modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
     )
 }
 
 @Composable
 private fun CaptchaPane(state: AuthUiState, vm: AuthViewModel) {
     val captchaBitmap = remember(state.captchaBytes) {
-        state.captchaBytes?.let { bytes ->
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-        }
+        state.captchaBytes?.let { bytes -> BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }
     }
     var expanded by remember { mutableStateOf(false) }
 
@@ -185,10 +429,7 @@ private fun CaptchaPane(state: AuthUiState, vm: AuthViewModel) {
                         Icon(
                             Icons.Outlined.ZoomIn,
                             contentDescription = "Увеличить CAPTCHA",
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(8.dp)
-                                .size(20.dp),
+                            modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).size(20.dp),
                             tint = MaterialTheme.colorScheme.primary,
                         )
                     }
@@ -204,10 +445,17 @@ private fun CaptchaPane(state: AuthUiState, vm: AuthViewModel) {
                 label = { Text("Код с картинки") },
                 singleLine = true,
                 modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(18.dp),
             )
-            IconButton(onClick = vm::refreshCaptcha, enabled = !state.captchaLoading) { Icon(Icons.Outlined.Refresh, "Обновить CAPTCHA") }
+            IconButton(onClick = vm::refreshCaptcha, enabled = !state.captchaLoading) {
+                Icon(Icons.Outlined.Refresh, "Обновить CAPTCHA")
+            }
         }
-        Text("CAPTCHA запрашивается у сервера и не распознаётся автоматически.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            "CAPTCHA запрашивается у сервера и не распознаётся автоматически.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 
     if (expanded && captchaBitmap != null) {
@@ -223,20 +471,13 @@ private fun CaptchaPane(state: AuthUiState, vm: AuthViewModel) {
                     Image(
                         bitmap = captchaBitmap.asImageBitmap(),
                         contentDescription = "Увеличенная CAPTCHA",
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(150.dp)
-                            .padding(12.dp),
+                        modifier = Modifier.fillMaxWidth().height(150.dp).padding(12.dp),
                         contentScale = ContentScale.FillWidth,
                         filterQuality = FilterQuality.None,
                     )
                 }
             },
-            confirmButton = {
-                TextButton(onClick = { expanded = false }) {
-                    Text("Закрыть")
-                }
-            },
+            confirmButton = { TextButton(onClick = { expanded = false }) { Text("Закрыть") } },
         )
     }
 }

@@ -18,11 +18,25 @@ class EncryptedStringStore(context: Context) {
         prefs.edit().putString(key, cipher.encrypt(value)).apply()
     }
 
+    /**
+     * Synchronous durable write for authentication/session material.
+     *
+     * A server session must be on disk before the network call that created it is allowed to
+     * complete from the application's point of view. Otherwise a very fast task swipe/process
+     * death can race SharedPreferences.apply() and make a valid PHP session disappear on the
+     * next launch.
+     */
+    fun putDurable(key: String, value: String): Boolean =
+        prefs.edit().putString(key, cipher.encrypt(value)).commit()
+
     fun get(key: String): String? = prefs.getString(key, null)?.let(cipher::decrypt)
 
     fun remove(key: String) {
         prefs.edit().remove(key).apply()
     }
+
+    /** Synchronous counterpart used when invalidating persisted authentication state. */
+    fun removeDurable(key: String): Boolean = prefs.edit().remove(key).commit()
 
     fun clear() {
         prefs.edit().clear().apply()

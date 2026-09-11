@@ -11,12 +11,18 @@ data class UserProfile(
     val residentsCount: Int? = null,
 )
 
+data class DebtPeriod(
+    val month: Int,
+    val year: Int,
+)
+
 data class Balance(
     val headline: MoneyAmount? = null,
     val headlineKind: BalanceKind = BalanceKind.UNKNOWN,
     val debtAtPeriodStart: MoneyAmount? = null,
     val accrued: MoneyAmount? = null,
     val paid: MoneyAmount? = null,
+    val debtPeriod: DebtPeriod? = null,
 )
 
 enum class BalanceKind { DEBT, OVERPAYMENT, ZERO, UNKNOWN }
@@ -29,6 +35,7 @@ data class GasMeter(
     val serialNumber: String? = null,
     val nextVerificationDate: LocalDate? = null,
     val lastReading: Double? = null,
+    val verificationTrackingEnabled: Boolean = true,
 )
 
 data class GasEquipment(
@@ -37,6 +44,7 @@ data class GasEquipment(
     val verificationDate: LocalDate? = null,
     /** Factory / meter serial number when the backend exposes it in the equipment table. */
     val serialNumber: String? = null,
+    val verificationTrackingEnabled: Boolean = true,
 )
 
 data class MeterReading(
@@ -57,6 +65,7 @@ data class Receipt(
 data class ServiceCenter(
     val name: String,
     val phones: List<String>,
+    val department: String? = null,
 )
 
 data class Appeal(

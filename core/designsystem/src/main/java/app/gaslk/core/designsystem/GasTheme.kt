@@ -1,13 +1,48 @@
 package app.gaslk.core.designsystem
 
+import android.content.Context
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 
-private val Light = lightColorScheme(
+/** Stable user-facing theme identifiers persisted in app settings. */
+enum class AppThemeMode(val storageKey: String, val title: String, val description: String) {
+    CLASSIC("classic", "Классическая", "Текущее оформление приложения"),
+    ARCTIC_BLUE("arctic_blue", "Арктический синий", "Глубокий холодный синий с контрастной карточкой"),
+    ICE_GLASS("ice_glass", "Ледяной светлый", "Светлый морозный стиль с голубым стеклом");
+
+    companion object {
+        fun fromStorage(value: String?): AppThemeMode = entries.firstOrNull { it.storageKey == value } ?: CLASSIC
+    }
+}
+
+/** Extra visual tokens that MaterialTheme does not model directly. */
+data class AppThemeDecor(
+    val heroStart: Color,
+    val heroMiddle: Color,
+    val heroEnd: Color,
+    val heroContent: Color,
+    val heroMuted: Color,
+    val heroDivider: Color,
+    val heroStatSurface: Color,
+    val heroPayContainer: Color,
+    val heroPayContent: Color,
+    val accountSelectorContainer: Color,
+    val cardContainer: Color,
+    val cardOutline: Color,
+    val activeNavContainer: Color,
+    val useLightHero: Boolean = false,
+)
+
+private val ClassicLight = lightColorScheme(
     primary = Color(0xFF0B6E8E),
     onPrimary = Color.White,
     primaryContainer = Color(0xFFD2F2FF),
@@ -19,7 +54,7 @@ private val Light = lightColorScheme(
     background = Color(0xFFF5F9FC),
 )
 
-private val Dark = darkColorScheme(
+private val ClassicDark = darkColorScheme(
     primary = Color(0xFF73D1F3),
     primaryContainer = Color(0xFF004D65),
     secondary = Color(0xFFA3D18B),
@@ -29,10 +64,164 @@ private val Dark = darkColorScheme(
     background = Color(0xFF0D1114),
 )
 
+private val Arctic = lightColorScheme(
+    primary = Color(0xFF0A5FBD),
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFDCEEFF),
+    onPrimaryContainer = Color(0xFF001C39),
+    secondary = Color(0xFF0C86C6),
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFD6F0FF),
+    onSecondaryContainer = Color(0xFF002B43),
+    tertiary = Color(0xFF10A8D4),
+    onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFD9F6FF),
+    onTertiaryContainer = Color(0xFF003642),
+    surface = Color(0xFFFCFDFF),
+    surfaceContainer = Color(0xFFF0F5FA),
+    surfaceContainerLow = Color(0xFFF6F9FC),
+    background = Color(0xFFF5F8FC),
+    onBackground = Color(0xFF151B23),
+)
+
+private val IceGlass = lightColorScheme(
+    primary = Color(0xFF0A72D6),
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFE0F2FF),
+    onPrimaryContainer = Color(0xFF001D35),
+    secondary = Color(0xFF3A8FC9),
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFE8F6FF),
+    onSecondaryContainer = Color(0xFF11344A),
+    tertiary = Color(0xFF67BCEB),
+    onTertiary = Color(0xFF00344B),
+    tertiaryContainer = Color(0xFFE7F7FF),
+    onTertiaryContainer = Color(0xFF00354A),
+    surface = Color(0xFFFEFFFF),
+    surfaceContainer = Color(0xFFF3F9FD),
+    surfaceContainerLow = Color(0xFFF8FCFF),
+    background = Color(0xFFF8FBFE),
+    onBackground = Color(0xFF101B2A),
+)
+
+private val ClassicDecor = AppThemeDecor(
+    heroStart = Color(0xFF0B6E8E),
+    heroMiddle = Color(0xFF1C7896),
+    heroEnd = Color(0xFF2D7885),
+    heroContent = Color.White,
+    heroMuted = Color.White.copy(alpha = .72f),
+    heroDivider = Color.White.copy(alpha = .24f),
+    heroStatSurface = Color.White.copy(alpha = .09f),
+    heroPayContainer = Color.White,
+    heroPayContent = Color(0xFF0B6E8E),
+    accountSelectorContainer = Color(0xFFF0F5F8),
+    cardContainer = Color(0xFFFAFCFE),
+    cardOutline = Color.Transparent,
+    activeNavContainer = Color(0xFFE9DFFC),
+)
+
+private val ArcticDecor = AppThemeDecor(
+    heroStart = Color(0xFF093E8E),
+    heroMiddle = Color(0xFF0966C4),
+    heroEnd = Color(0xFF08A6D2),
+    heroContent = Color.White,
+    heroMuted = Color(0xFFD9EEFF),
+    heroDivider = Color.White.copy(alpha = .24f),
+    heroStatSurface = Color.White.copy(alpha = .09f),
+    heroPayContainer = Color.White,
+    heroPayContent = Color(0xFF0A5FBD),
+    accountSelectorContainer = Color(0xFFF2F6FA),
+    cardContainer = Color(0xFFFCFDFF),
+    cardOutline = Color(0xFFDCE6F0),
+    activeNavContainer = Color(0xFFE7DDFB),
+)
+
+private val IceDecor = AppThemeDecor(
+    heroStart = Color(0xFFF5FBFF),
+    heroMiddle = Color(0xFFDDF2FF),
+    heroEnd = Color(0xFFC9E9FA),
+    heroContent = Color(0xFF092A63),
+    heroMuted = Color(0xFF40607D),
+    heroDivider = Color(0xFF2D77B7).copy(alpha = .20f),
+    heroStatSurface = Color.White.copy(alpha = .72f),
+    heroPayContainer = Color(0xFF0873D6),
+    heroPayContent = Color.White,
+    accountSelectorContainer = Color(0xFFF7FBFE),
+    cardContainer = Color(0xFFFEFFFF),
+    cardOutline = Color(0xFFBFDFF3),
+    activeNavContainer = Color(0xFFE2F2FF),
+    useLightHero = true,
+)
+
+val LocalAppThemeMode = staticCompositionLocalOf { AppThemeMode.CLASSIC }
+val LocalAppThemeDecor = staticCompositionLocalOf { ClassicDecor }
+
+/**
+ * Tiny process-wide theme controller. The current selection is persisted and also exposed as Compose State,
+ * so changing it in Settings immediately recomposes the root GasTheme without recreating activities.
+ */
+object AppThemeController {
+    private const val PREFS = "gaslk_ui_theme_v1"
+    private const val KEY = "theme"
+    private val mutableMode = mutableStateOf(AppThemeMode.CLASSIC)
+    private var initialized = false
+
+    val modeState: State<AppThemeMode> get() = mutableMode
+    val current: AppThemeMode get() = mutableMode.value
+
+    @Synchronized
+    fun ensureInitialized(context: Context) {
+        if (initialized) return
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        mutableMode.value = AppThemeMode.fromStorage(prefs.getString(KEY, null))
+        initialized = true
+    }
+
+    @Synchronized
+    fun set(context: Context, mode: AppThemeMode) {
+        ensureInitialized(context)
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY, mode.storageKey)
+            .apply()
+        mutableMode.value = mode
+    }
+}
+
 @Composable
 fun GasTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = if (isSystemInDarkTheme()) Dark else Light,
-        content = content,
-    )
+    val context = LocalContext.current
+    AppThemeController.ensureInitialized(context)
+    val mode = AppThemeController.modeState.value
+    val colors = when (mode) {
+        AppThemeMode.CLASSIC -> if (isSystemInDarkTheme()) ClassicDark else ClassicLight
+        AppThemeMode.ARCTIC_BLUE -> Arctic
+        AppThemeMode.ICE_GLASS -> IceGlass
+    }
+    val decor = when (mode) {
+        AppThemeMode.CLASSIC -> ClassicDecor
+        AppThemeMode.ARCTIC_BLUE -> ArcticDecor
+        AppThemeMode.ICE_GLASS -> IceDecor
+    }
+
+    /*
+     * The financial hero now has one geometry profile for Classic and Arctic. Classic remains a
+     * distinct user-selected theme (AppThemeController.current == CLASSIC) and keeps its own
+     * Material/Decor palette; only layout/background-profile decisions see the modern Arctic
+     * profile. This removes the legacy flame Canvas that visually looked like an extra divider.
+     */
+    val heroLayoutMode = when (mode) {
+        AppThemeMode.CLASSIC -> AppThemeMode.ARCTIC_BLUE
+        else -> mode
+    }
+
+    CompositionLocalProvider(
+        LocalAppThemeMode provides heroLayoutMode,
+        LocalAppThemeDecor provides decor,
+    ) {
+        MaterialTheme(
+            colorScheme = colors,
+            content = content,
+        )
+    }
 }

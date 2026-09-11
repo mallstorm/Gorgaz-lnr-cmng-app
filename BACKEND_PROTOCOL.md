@@ -1,6 +1,6 @@
 # Backend protocol — sanitized
 
-Compatibility id: `CHMNG_LK_2026_08`.
+Compatibility id: `CHMNG_LK_2026_08_GUEST_NATIVE_01`.
 
 Исходные реальные значения удалены. Документ описывает только структуру протокола, необходимую клиенту.
 
@@ -152,13 +152,114 @@ deleteAccount=1
 
 `idLKforDelete` никогда не вычисляется из номера ЛС — он должен быть получен со страницы управления.
 
+## Public guest readings — native contract
+
+Публичный процесс использует отдельный origin/session и не связан с `/lk/`:
+
+```text
+https://www.chmng.ru/pokazania/
+```
+
+### Bootstrap
+
+```http
+GET /pokazania/
+```
+
+HTML используется только как contract descriptor. Native parser извлекает:
+
+- список филиалов и их backend values/base scope;
+- список управлений/участков;
+- фактические `name` обязательных form fields;
+- 12-значный account field;
+- current-reading field;
+- meter selector field;
+- `captcha_code`, CAPTCHA image URL и user CAPTCHA field;
+- consent field/value.
+
+Если обязательный semantic marker исчезает, операция останавливается fail-closed.
+
+### Meter lookup
+
+```http
+POST /pokazania/response.php
+Content-Type: application/json
+```
+
+```json
+{
+  "listMeters": 1,
+  "<account-field-from-form>": "<12 digits>",
+  "base": "<selected branch base>"
+}
+```
+
+Expected response:
+
+```json
+{
+  "meters": [
+    { "uuid": "<runtime>", "name": "<display>", "serial": "<display>" }
+  ]
+}
+```
+
+### Verification
+
+Первый mutation не является финальной отправкой. Он передаёт значения полей официальной формы, выбранный `equipmUuid`, CAPTCHA/consent и `base`.
+
+Успешный verification обязан вернуть минимум:
+
+```json
+{
+  "abonentUuid": "<runtime>",
+  "equipmUuid": "<runtime>",
+  "beforeValue": "<previous reading>",
+  "pay": "<runtime>"
+}
+```
+
+`date` используется из ответа, когда присутствует; иначе native client формирует текущую дату в формате `dd.MM.yyyy` для confirmation/final contract.
+
+### Final submission
+
+Только после отдельного пользовательского подтверждения:
+
+```json
+{
+  "meter-before": "<verified old>",
+  "meter-new": "<verified new>",
+  "date": "<verification date>",
+  "abonentUuid": "<runtime>",
+  "equipmUuid": "<runtime>",
+  "sendEquipments": 1,
+  "base": "<selected branch base>"
+}
+```
+
+Финальная операция считается успешной только при явном positive acknowledgement (`success`, `result` или `status`). HTTP 2xx без такого маркера = compatibility/unknown, не success.
+
+При IOException, HTTP 5xx или неизвестном ответе после final POST повтор блокируется: сервер мог выполнить запрос до разрыва соединения.
+
+### Guest session boundary
+
+- отдельный memory-only CookieJar;
+- не используется `PersistentCookieJar` личного кабинета;
+- HTTPS only;
+- host allowlist: `chmng.ru` и поддомены;
+- redirects запрещены;
+- CAPTCHA не распознаётся автоматически;
+- guest cookies очищаются при выходе из flow;
+- guest account/UUID/pay/CAPTCHA token не записываются в Room/DataStore/SharedPreferences.
+
 ## PDF
 
 Receipt URL берётся из authenticated HTML. Клиент проверяет backend host и PDF signature.
 
-## Alpha verification note
+## Beta verification note
 
-Registration, password recovery, e-receipt toggle, account add/delete and payment creation должны пройти live device smoke-test перед release promotion: наличие поля в захваченном/web contract не заменяет проверку реального серверного результата.
+Registration, password recovery, e-receipt toggle, account add/delete, payment creation и native guest readings должны пройти live device smoke-test перед release promotion: наличие поля в recovered/web contract не заменяет проверку реального серверного результата.
 
 ## Service-center parsing
+
 `profile.php?open=centr` is parsed for service-center name/phones and, when present, the appeal-history table. The app does not invent an online appeal submission endpoint when the backend page does not expose one.

@@ -1,0 +1,36 @@
+<!doctype html>
+<html><body>
+<form action="/pokazania/response.php">
+  <label>Филиал</label>
+  <select name="branch">
+    <option value="">Выберите филиал</option>
+    <option value="lugansk" data-base="lnr">Луганскгаз</option>
+    <option value="donbass" data-base="dnr">Донбассгаз</option>
+  </select>
+
+  <label>Управление / участок</label>
+  <select name="management">
+    <option value="">Выберите управление</option>
+    <option value="alchevsk" data-base="lnr">Алчевское управление</option>
+    <option value="lugansk-city" data-base="lnr">Луганское управление</option>
+    <option value="donetsk" data-base="dnr">Донецкое управление</option>
+  </select>
+
+  <label>Номер лицевого счета</label>
+  <input name="account-number" placeholder="Номер лицевого счета" maxlength="12" />
+
+  <label>Текущие показания</label>
+  <input name="meter-new" placeholder="Текущие показания" />
+
+  <label>Выберите счётчик</label>
+  <select name="equipmUuid"><option value="">Выберите счётчик</option></select>
+
+  <input type="hidden" name="captcha_code" value="fixture-code" />
+  <img src="/pokazania/captcha/fixture.jpg" alt="CAPTCHA" />
+  <label>Введите код с картинки</label>
+  <input name="captcha_word" placeholder="Введите код с картинки" />
+
+  <label><input type="checkbox" name="consent" value="Y" /> Согласие на обработку персональных данных</label>
+  <input type="hidden" name="base" value="" />
+</form>
+</body></html>

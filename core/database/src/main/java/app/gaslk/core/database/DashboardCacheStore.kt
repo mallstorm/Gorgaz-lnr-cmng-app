@@ -26,9 +26,7 @@ class DashboardCacheStore(
     }
 
     suspend fun get(accountKey: String): DashboardSnapshot? = dao.get(fingerprint(accountKey))?.decode()
-
     suspend fun latest(): DashboardSnapshot? = dao.latest()?.decode()
-
     suspend fun clear() = dao.clear()
 
     private fun fingerprint(value: String): String {
@@ -91,9 +89,39 @@ private data class CachedDashboardDto(
     fun toModel() = UserProfile(fullName,email,address,accountNumber,totalAreaM2,residentsCount)
     companion object { fun from(v:UserProfile)=CachedProfile(v.fullName,v.email,v.address,v.accountNumber,v.totalAreaM2,v.residentsCount) }
 }
-@Serializable private data class CachedBalance(val headline:Double?, val kind:String, val debtStart:Double?, val accrued:Double?, val paid:Double?) {
-    fun toModel()=Balance(headline?.let(::MoneyAmount), runCatching { BalanceKind.valueOf(kind) }.getOrDefault(BalanceKind.UNKNOWN), debtStart?.let(::MoneyAmount), accrued?.let(::MoneyAmount), paid?.let(::MoneyAmount))
-    companion object { fun from(v:Balance)=CachedBalance(v.headline?.rubles,v.headlineKind.name,v.debtAtPeriodStart?.rubles,v.accrued?.rubles,v.paid?.rubles) }
+@Serializable private data class CachedBalance(
+    val headline:Double?,
+    val kind:String,
+    val debtStart:Double?,
+    val accrued:Double?,
+    val paid:Double?,
+    val debtMonth:Int? = null,
+    val debtYear:Int? = null,
+) {
+    fun toModel(): Balance {
+        val month = debtMonth
+        val year = debtYear
+        val period = if (month != null && month in 1..12 && year != null) DebtPeriod(month, year) else null
+        return Balance(
+            headline = headline?.let(::MoneyAmount),
+            headlineKind = runCatching { BalanceKind.valueOf(kind) }.getOrDefault(BalanceKind.UNKNOWN),
+            debtAtPeriodStart = debtStart?.let(::MoneyAmount),
+            accrued = accrued?.let(::MoneyAmount),
+            paid = paid?.let(::MoneyAmount),
+            debtPeriod = period,
+        )
+    }
+    companion object {
+        fun from(v:Balance)=CachedBalance(
+            v.headline?.rubles,
+            v.headlineKind.name,
+            v.debtAtPeriodStart?.rubles,
+            v.accrued?.rubles,
+            v.paid?.rubles,
+            v.debtPeriod?.month,
+            v.debtPeriod?.year,
+        )
+    }
 }
 @Serializable private data class CachedMeter(val operationKey:String,val name:String,val serialNumber:String?,val nextVerificationDate:String?,val lastReading:Double?) {
     fun toModel()=GasMeter(operationKey,name,serialNumber,nextVerificationDate?.let { LocalDate.parse(it) },lastReading)
@@ -111,11 +139,10 @@ private data class CachedDashboardDto(
     fun toModel()=Receipt(monthLabel,url,suggestedFileName)
     companion object { fun from(v:Receipt)=CachedReceipt(v.monthLabel,v.url,v.suggestedFileName) }
 }
-@Serializable private data class CachedServiceCenter(val name:String,val phones:List<String>) {
-    fun toModel()=ServiceCenter(name,phones)
-    companion object { fun from(v:ServiceCenter)=CachedServiceCenter(v.name,v.phones) }
+@Serializable private data class CachedServiceCenter(val name:String,val phones:List<String>,val department:String? = null) {
+    fun toModel()=ServiceCenter(name,phones,department)
+    companion object { fun from(v:ServiceCenter)=CachedServiceCenter(v.name,v.phones,v.department) }
 }
-
 @Serializable private data class CachedAppeal(val date:String?,val number:String?,val accountNumber:String?,val status:String?,val topic:String?) {
     fun toModel()=Appeal(date?.let { LocalDate.parse(it) },number,accountNumber,status,topic)
     companion object { fun from(v:Appeal)=CachedAppeal(v.date?.toString(),v.number,v.accountNumber,v.status,v.topic) }

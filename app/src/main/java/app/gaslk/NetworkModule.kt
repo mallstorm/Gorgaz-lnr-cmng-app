@@ -7,8 +7,12 @@ import app.gaslk.core.database.DashboardCacheStore
 import app.gaslk.core.database.GasLkDatabase
 import app.gaslk.core.network.*
 import app.gaslk.core.network.parsers.ProfilePageParser
+import app.gaslk.core.reminders.PaymentReminderScheduler
+import app.gaslk.core.reminders.PaymentReminderSettingsStore
 import app.gaslk.core.reminders.ReminderScheduler
 import app.gaslk.core.reminders.ReminderSettingsStore
+import app.gaslk.core.reminders.VerificationPreferencesStore
+import app.gaslk.core.reminders.VerificationReminderScheduler
 import app.gaslk.core.security.EncryptedStringStore
 import app.gaslk.core.security.EncryptedFileStore
 import app.gaslk.core.security.BiometricSettingsStore
@@ -48,6 +52,20 @@ object NetworkModule {
 
     @Provides @Singleton fun reminderSettings(@ApplicationContext context: Context) = ReminderSettingsStore(context)
     @Provides @Singleton fun reminderScheduler(@ApplicationContext context: Context, store: ReminderSettingsStore) = ReminderScheduler(context, store)
+    @Provides @Singleton fun verificationPreferences(
+        @ApplicationContext context: Context,
+        secureStore: EncryptedStringStore,
+    ) = VerificationPreferencesStore(context, secureStore)
+    @Provides @Singleton fun verificationReminderScheduler(
+        @ApplicationContext context: Context,
+        store: VerificationPreferencesStore,
+    ) = VerificationReminderScheduler(context, store)
+    @Provides @Singleton fun paymentReminderSettings(@ApplicationContext context: Context) =
+        PaymentReminderSettingsStore(context)
+    @Provides @Singleton fun paymentReminderScheduler(
+        @ApplicationContext context: Context,
+        store: PaymentReminderSettingsStore,
+    ) = PaymentReminderScheduler(context, store)
 
     @Provides @Singleton fun okHttp(cookieJar: PersistentCookieJar): OkHttpClient {
         val builder = OkHttpClient.Builder()
@@ -61,6 +79,20 @@ object NetworkModule {
             .retryOnConnectionFailure(true)
         if (BuildConfig.DEBUG) builder.addInterceptor(SafeNetworkMetricsInterceptor())
         return builder.build()
+    }
+
+    @Provides @Singleton fun guestReadingsGateway(json: Json): GuestReadingsGateway {
+        val guestCookieJar = GuestReadingsCookieJar()
+        val guestClient = OkHttpClient.Builder()
+            .cookieJar(guestCookieJar)
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .connectTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .writeTimeout(30, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(false)
+            .build()
+        return GuestReadingsGateway(guestClient, guestCookieJar, json)
     }
 
     @Provides @Singleton fun responsePhpClient(client: OkHttpClient, json: Json) = ResponsePhpClient(client, json)

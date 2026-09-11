@@ -27,6 +27,7 @@ import app.gaslk.core.model.GasMeter
 import app.gaslk.core.network.AuthGateway
 import app.gaslk.core.network.SessionExpiredException
 import app.gaslk.core.network.UserFacingErrorMapper
+import app.gaslk.core.reminders.VerificationPreferencesStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
@@ -52,6 +53,7 @@ sealed interface EquipmentEffect { data object SessionExpired : EquipmentEffect 
 class EquipmentViewModel @Inject constructor(
     private val repository: DashboardRepository,
     private val authGateway: AuthGateway,
+    private val verificationStore: VerificationPreferencesStore,
 ) : ViewModel() {
     private val _state = MutableStateFlow<EquipmentUiState>(EquipmentUiState.Loading)
     val state = _state.asStateFlow()
@@ -67,10 +69,14 @@ class EquipmentViewModel @Inject constructor(
             try {
                 val loaded = if (forceNetwork) repository.refreshNetwork() else repository.load()
                 val snapshot = loaded.snapshot
+                val resolvedEquipment = verificationStore.resolvedEquipment(
+                    snapshot.profile.accountNumber,
+                    snapshot.equipment,
+                )
                 _state.value = EquipmentUiState.Content(
                     items = MeterPresentationResolver.resolve(
                         meters = snapshot.meters,
-                        equipment = snapshot.equipment,
+                        equipment = resolvedEquipment,
                         readings = snapshot.readings,
                     ),
                     accountNumber = snapshot.profile.accountNumber,
@@ -245,8 +251,9 @@ private fun MeterDetailsCard(
     today: LocalDate,
 ) = SectionCard {
     val date = meter.nextVerificationDate
-    val overdue = date?.isBefore(today) == true
-    val dueSoon = date != null && !overdue && !date.isAfter(today.plusDays(90))
+    val verificationEnabled = meter.verificationTrackingEnabled
+    val overdue = verificationEnabled && date?.isBefore(today) == true
+    val dueSoon = verificationEnabled && date != null && !overdue && !date.isAfter(today.plusDays(90))
     val drawable = when (MeterVisualCatalog.resolve(meter.name)) {
         MeterVisualKind.VIZAR -> R.drawable.ic_meter_vizar
         MeterVisualKind.GENERIC -> R.drawable.ic_meter_generic
@@ -291,7 +298,7 @@ private fun MeterDetailsCard(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        VerificationBadge(overdue, dueSoon, date != null)
+        VerificationBadge(verificationEnabled, overdue, dueSoon, date != null)
     }
 
     HorizontalDivider()
@@ -299,6 +306,10 @@ private fun MeterDetailsCard(
         Text("Последние показания: ${formatReading(it)}")
     }
     when {
+        !verificationEnabled -> Text(
+            "Поверка отключена вручную. Серверная дата не используется для статуса и напоминаний.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         date == null -> Text(
             "Дата следующей поверки не указана",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -318,12 +329,18 @@ private fun MeterDetailsCard(
 }
 
 @Composable
-private fun VerificationBadge(overdue: Boolean, dueSoon: Boolean, hasDate: Boolean) {
+private fun VerificationBadge(enabled: Boolean, overdue: Boolean, dueSoon: Boolean, hasDate: Boolean) {
     val label: String
     val container: Color
     val content: Color
     val icon: androidx.compose.ui.graphics.vector.ImageVector
     when {
+        !enabled -> {
+            label = "Отключена"
+            container = MaterialTheme.colorScheme.surfaceContainerHigh
+            content = MaterialTheme.colorScheme.onSurfaceVariant
+            icon = Icons.Outlined.NotificationsOff
+        }
         overdue -> {
             label = "Просрочено"
             container = MaterialTheme.colorScheme.errorContainer
