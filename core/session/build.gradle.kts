@@ -5,6 +5,7 @@ android {
     defaultConfig { minSdk = 28 }
 }
 dependencies {
+    testImplementation("junit:junit:4.13.2")
     implementation(project(":core:network"))
     implementation(project(":core:security"))
     implementation(project(":core:database"))

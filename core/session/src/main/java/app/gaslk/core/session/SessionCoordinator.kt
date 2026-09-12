@@ -12,7 +12,7 @@ import java.io.IOException
 sealed interface AppSessionState {
     data object Booting : AppSessionState
     data object Guest : AppSessionState
-    data object Locked : AppSessionState
+    data class Locked(val resume: AppSessionState? = null) : AppSessionState
     data object Validating : AppSessionState
     data object Authenticated : AppSessionState
     data object AuthenticatedOffline : AppSessionState
@@ -20,86 +20,121 @@ sealed interface AppSessionState {
     data class CompatibilityError(val message: String) : AppSessionState
 }
 
-/** Single source of truth for the application-level login/session lifecycle. */
-class SessionCoordinator(
-    private val cookieJar: PersistentCookieJar,
-    private val authGateway: AuthGateway,
-    private val profileGateway: ProfileGateway,
-    private val biometricSettings: BiometricSettingsStore,
-    private val dashboardCache: DashboardCacheStore,
-    private val privateFiles: PrivateFilesCleaner,
-    private val accountSelection: AccountSelectionContext,
-) {
+/** Dependencies are separated so lifecycle transitions can be tested without Android or a live account. */
+internal interface SessionActions {
+    fun hasCookies(): Boolean
+    fun biometricEnabled(): Boolean
+    fun timeoutSeconds(): Int
+    fun clearSelection()
+    fun clearSession()
+    suspend fun validate()
+    suspend fun clearPrivateData()
+}
+
+/** Remote authentication and the local screen lock have independent lifecycles. */
+class SessionCoordinator internal constructor(private val actions: SessionActions) {
+    constructor(
+        cookieJar: PersistentCookieJar,
+        authGateway: AuthGateway,
+        profileGateway: ProfileGateway,
+        biometricSettings: BiometricSettingsStore,
+        dashboardCache: DashboardCacheStore,
+        privateFiles: PrivateFilesCleaner,
+        accountSelection: AccountSelectionContext,
+    ) : this(object : SessionActions {
+        override fun hasCookies() = cookieJar.hasCookiesFor()
+        override fun biometricEnabled() = biometricSettings.isEnabled()
+        override fun timeoutSeconds() = biometricSettings.relockTimeoutSeconds()
+        override fun clearSelection() = accountSelection.clear()
+        override fun clearSession() = authGateway.clearLocalSession()
+        override suspend fun validate() { profileGateway.loadDashboard() }
+        override suspend fun clearPrivateData() {
+            runCatching { dashboardCache.clear() }
+            privateFiles.clear()
+        }
+    })
+
     private val _state = MutableStateFlow<AppSessionState>(AppSessionState.Booting)
     val state = _state.asStateFlow()
     private var backgroundedAtMillis: Long? = null
+    private var generation = 0L
 
     suspend fun bootstrap() {
-        if (!cookieJar.hasCookiesFor()) {
-            accountSelection.clear()
+        if (_state.value != AppSessionState.Booting) return
+        if (!actions.hasCookies()) {
+            actions.clearSelection()
             _state.value = AppSessionState.Guest
             return
         }
-        if (biometricSettings.isEnabled()) {
-            _state.value = AppSessionState.Locked
+        if (actions.biometricEnabled()) {
+            // Cold process: there is no in-memory authenticated screen to resume.
+            _state.value = AppSessionState.Locked()
             return
         }
         validateStoredSession()
     }
 
     suspend fun onBiometricUnlocked() {
+        val locked = _state.value as? AppSessionState.Locked ?: return
         backgroundedAtMillis = null
-        if (!cookieJar.hasCookiesFor()) {
-            accountSelection.clear()
+        locked.resume?.let {
+            // A local lock does not expire cookies, clear the account, or contact the server.
+            _state.value = it
+            return
+        }
+        if (!actions.hasCookies()) {
+            actions.clearSelection()
             _state.value = AppSessionState.Guest
             return
         }
-        validateStoredSession()
+        validateRemote()
     }
 
     fun onAuthenticated() {
+        generation++
         backgroundedAtMillis = null
-        // A fresh login must not inherit a selector from a previous account in the same process.
-        accountSelection.clear()
+        actions.clearSelection()
         _state.value = AppSessionState.Authenticated
     }
 
-    /** Records the instant at which sensitive authenticated UI actually leaves the foreground. */
     fun onAppBackgrounded(nowMillis: Long = System.currentTimeMillis()) {
-        if (_state.value == AppSessionState.Authenticated || _state.value == AppSessionState.AuthenticatedOffline) {
-            backgroundedAtMillis = nowMillis
-        }
+        if (isAuthenticated(_state.value)) backgroundedAtMillis = nowMillis
     }
 
-    /**
-     * Re-locks an already authenticated session after the configured background timeout.
-     * This is a local UI lock only: cookies and encrypted offline data remain intact.
-     */
     fun onAppForegrounded(nowMillis: Long = System.currentTimeMillis()) {
         val backgroundedAt = backgroundedAtMillis ?: return
         backgroundedAtMillis = null
-        val stateNow = _state.value
-        if (stateNow != AppSessionState.Authenticated && stateNow != AppSessionState.AuthenticatedOffline) return
-
-        if (
-            RelockPolicy.shouldRelock(
-                enabled = biometricSettings.isEnabled(),
-                timeoutSeconds = biometricSettings.relockTimeoutSeconds(),
+        val current = _state.value
+        if (!isAuthenticated(current)) return
+        if (RelockPolicy.shouldRelock(
+                enabled = actions.biometricEnabled(),
+                timeoutSeconds = actions.timeoutSeconds(),
                 backgroundedAtMillis = backgroundedAt,
                 foregroundedAtMillis = nowMillis,
             )
         ) {
-            _state.value = AppSessionState.Locked
+            _state.value = AppSessionState.Locked(resume = current)
         }
     }
 
     suspend fun validateStoredSession() {
+        // A retry callback cannot bypass the fingerprint gate.
+        if (_state.value is AppSessionState.Locked) {
+            // Only the successful biometric callback can enter validation for a cold start.
+            return
+        }
+        validateRemote()
+    }
+
+    private suspend fun validateRemote() {
+        val attempt = ++generation
         _state.value = AppSessionState.Validating
         try {
-            profileGateway.loadDashboard()
-            _state.value = AppSessionState.Authenticated
+            actions.validate()
+            if (attempt == generation) _state.value = AppSessionState.Authenticated
         } catch (t: Throwable) {
             if (t is kotlinx.coroutines.CancellationException) throw t
+            if (attempt != generation) return
             when (t) {
                 is SessionExpiredException -> expire()
                 is BackendCompatibilityException -> _state.value = AppSessionState.CompatibilityError(
@@ -121,23 +156,25 @@ class SessionCoordinator(
     suspend fun onSessionExpired() { expire() }
 
     suspend fun onLoggedOut() {
+        generation++
         backgroundedAtMillis = null
-        accountSelection.clear()
-        authGateway.clearLocalSession()
-        clearPrivateData()
+        actions.clearSelection()
+        actions.clearSession()
+        actions.clearPrivateData()
         _state.value = AppSessionState.Guest
     }
 
     private suspend fun expire() {
+        val wasLocked = _state.value is AppSessionState.Locked
+        generation++
         backgroundedAtMillis = null
-        accountSelection.clear()
-        authGateway.clearLocalSession()
-        clearPrivateData()
-        _state.value = AppSessionState.Expired
+        actions.clearSelection()
+        actions.clearSession()
+        actions.clearPrivateData()
+        // A late server response must not dismiss an active local lock.
+        _state.value = if (wasLocked) AppSessionState.Locked(AppSessionState.Expired) else AppSessionState.Expired
     }
 
-    private suspend fun clearPrivateData() {
-        runCatching { dashboardCache.clear() }
-        privateFiles.clear()
-    }
+    private fun isAuthenticated(state: AppSessionState) =
+        state == AppSessionState.Authenticated || state == AppSessionState.AuthenticatedOffline
 }

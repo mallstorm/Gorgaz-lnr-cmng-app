@@ -3,6 +3,7 @@ package app.gaslk
 import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -13,6 +14,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -102,32 +107,59 @@ class MainActivity : FragmentActivity() {
 
     @Composable
     private fun Root(state: AppSessionState, launchTarget: String?) {
-        when (state) {
-            AppSessionState.Booting,
-            AppSessionState.Validating -> FullLoading("Проверяем сессию…")
-
-            AppSessionState.Guest,
-            AppSessionState.Expired -> AuthScreen(onAuthenticated = vm::authenticated)
-
-            AppSessionState.Locked -> UnlockScreen(
-                onUnlock = ::requestUnlock,
-                onLogout = vm::loggedOut,
-            )
-
-            AppSessionState.Authenticated,
-            AppSessionState.AuthenticatedOffline -> AuthenticatedShell(
-                onSessionEnded = vm::sessionExpired,
-                onLoggedOut = vm::loggedOut,
-                launchTarget = launchTarget,
-                onLaunchTargetConsumed = { notificationTarget.value = null },
-            )
-
-            is AppSessionState.CompatibilityError -> CompatibilityPane(
-                message = state.message,
-                retry = vm::retryValidation,
-                logout = vm::loggedOut,
-            )
+        val locked = state as? AppSessionState.Locked
+        val keepCabinet = state == AppSessionState.Authenticated ||
+            state == AppSessionState.AuthenticatedOffline ||
+            locked?.resume == AppSessionState.Authenticated ||
+            locked?.resume == AppSessionState.AuthenticatedOffline
+        val focus = LocalFocusManager.current
+        LaunchedEffect(locked != null) {
+            if (locked != null) focus.clearFocus(force = true)
         }
+        if (keepCabinet) {
+            // Keep NavHost/ViewModels alive at the same composition location.
+            // The hidden cabinet cannot receive focus or expose accessibility content.
+            Box(Modifier.fillMaxSize()) {
+                Box(
+                    if (locked != null) Modifier.fillMaxSize().alpha(0f)
+                        .focusProperties { canFocus = false }
+                        .clearAndSetSemantics {}
+                    else Modifier.fillMaxSize(),
+                ) {
+                    AuthenticatedShell(
+                        onSessionEnded = vm::sessionExpired,
+                        onLoggedOut = vm::loggedOut,
+                        launchTarget = if (locked == null) launchTarget else null,
+                        onLaunchTargetConsumed = { notificationTarget.value = null },
+                    )
+                }
+                if (locked != null) {
+                    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                        UnlockScreen(onUnlock = ::requestUnlock, onLogout = vm::loggedOut)
+                    }
+                }
+            }
+        } else {
+            when (state) {
+                AppSessionState.Booting,
+                AppSessionState.Validating -> FullLoading("Проверяем сессию…")
+                AppSessionState.Guest,
+                AppSessionState.Expired -> AuthScreen(onAuthenticated = vm::authenticated)
+                is AppSessionState.Locked -> UnlockScreen(
+                    onUnlock = ::requestUnlock,
+                    onLogout = vm::loggedOut,
+                )
+                is AppSessionState.CompatibilityError -> CompatibilityPane(
+                    message = state.message,
+                    retry = vm::retryValidation,
+                    logout = vm::loggedOut,
+                )
+                AppSessionState.Authenticated,
+                AppSessionState.AuthenticatedOffline -> Unit
+            }
+        }
+        // Registered after the retained NavHost, so Back cannot navigate behind the lock.
+        BackHandler(enabled = locked != null) {}
     }
 
     private fun requestUnlock() {
