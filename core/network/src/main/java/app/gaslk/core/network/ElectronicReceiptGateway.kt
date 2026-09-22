@@ -8,14 +8,14 @@ class ElectronicReceiptGateway(
     private val responseClient: ResponsePhpClient,
     private val operationContextStore: OperationContextStore,
 ) {
-    suspend fun setEnabled(enabled: Boolean): AccountOperationResult {
-        val context = operationContextStore.electronicReceipt()
+    suspend fun setEnabled(enabled: Boolean, accountNumber: String? = null): AccountOperationResult {
+        val context = operationContextStore.electronicReceipt(accountNumber)
             ?: throw MissingOperationContextException("Electronic receipt operation context is unavailable")
         val response = responseClient.postCurrentForm("/lk/backend_functions.php", mapOf(
             "action" to "update_profile",
             "notify_enable" to if (enabled) "1" else "0",
             "notify_email" to if (enabled) context.email else "",
-        ))
+        ), refererPath = "/lk/kvitanci.php")
         responseClient.requireExplicitSuccess(response)
         val notification = responseClient.postCurrentForm("/lk/backend_functions.php", mapOf(
             "action" to "update_notifications",
@@ -23,7 +23,7 @@ class ElectronicReceiptGateway(
             "abonent_uuid" to context.abonentUuid,
             "email" to context.email,
             "enable" to if (enabled) "1" else "0",
-        ))
+        ), refererPath = "/lk/kvitanci.php")
         responseClient.requireExplicitSuccess(notification)
         return AccountOperationResult(
             success = true,

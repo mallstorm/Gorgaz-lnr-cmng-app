@@ -18,8 +18,10 @@ class CurrentServiceCenterParserTest {
               </div>
             </div>
         """.trimIndent()
-        val result = ProfilePageParser().parse(html,
-            "https://luganskgaz.chmng.ru/lk/profile.php?account=899999999901".toHttpUrl())
+        val result = ProfilePageParser().parse(
+            html,
+            "https://luganskgaz.chmng.ru/lk/profile.php?account=899999999901".toHttpUrl(),
+        )
         assertEquals(listOf("8(123)456-78-90", "+7(123)456-78-91"), result.dashboard.serviceCenter?.phones)
         assertEquals("Тестовое подразделение", result.dashboard.serviceCenter?.name)
     }

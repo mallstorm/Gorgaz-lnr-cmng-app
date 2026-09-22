@@ -1,6 +1,6 @@
 # Backend protocol — sanitized
 
-Compatibility id: `CHMNG_LK_2026_08_GUEST_NATIVE_01`.
+Compatibility id: `CHMNG_LK_2026_09_NATIVE_02`.
 
 Исходные реальные значения удалены. Документ описывает только структуру протокола, необходимую клиенту.
 
@@ -63,11 +63,28 @@ changePasswordLogin=<email>
 ```http
 GET /lk/profile.php
 GET /lk/profile.php?account=<selector>
-GET /lk/profile.php?open=pokazaniya
-GET /lk/profile.php?open=kvitanciya
+GET /lk/pokazania.php?account=<selector>
+GET /lk/kvitanci.php?account=<selector>
+GET /lk/edit_profile.php?account=<selector>
 GET /lk/profile.php?open=centr
-GET /lk/profile.php?open=addaccount
 ```
+
+## Current cabinet mutations
+
+```http
+POST /lk/backend_functions.php
+```
+
+Meter reading JSON fields: `action=submit_meter_reading`, `abonent_uuid`,
+`equipment_uuid`, `meter_value`.
+
+Receipt form fields: `action=get_receipt`, `uuid`, `date` (`YYYY-MM`). The
+successful JSON response contains Base64 field `receipt`; decoded bytes must
+start with `%PDF`.
+
+Payment form fields are posted to `/lk/profile.php`: `action=create_payment`,
+`payment_type=qr|card`, `amount`, `uuid`, `num_lk`, `sber_phone`. A successful
+response must contain an allowed payment `link`.
 
 ## JSON endpoint
 

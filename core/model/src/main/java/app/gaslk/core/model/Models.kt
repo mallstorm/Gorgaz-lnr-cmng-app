@@ -126,6 +126,7 @@ enum class PaymentMethod(val backendValue: String) {
 data class PaymentRequest(
     val amountRubles: Double,
     val method: PaymentMethod,
+    val accountNumber: String? = null,
 )
 
 data class PaymentLink(

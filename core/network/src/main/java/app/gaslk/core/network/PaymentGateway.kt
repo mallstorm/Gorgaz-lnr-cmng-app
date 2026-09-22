@@ -12,7 +12,7 @@ class PaymentGateway(
 ) {
     suspend fun createPayment(request: PaymentRequest): PaymentLink {
         require(request.amountRubles > 0.0) { "Payment amount must be positive" }
-        val context = operationContextStore.payment()
+        val context = operationContextStore.payment(request.accountNumber)
             ?: throw MissingOperationContextException("Payment operation context is unavailable")
         val response = responseClient.postCurrentForm("/lk/profile.php", mapOf(
             "action" to "create_payment",
@@ -20,6 +20,7 @@ class PaymentGateway(
             "amount" to BigDecimal.valueOf(request.amountRubles).setScale(2, RoundingMode.HALF_UP).toPlainString(),
             "uuid" to context.accountUuid,
             "num_lk" to context.accountNumber,
+            "sber_phone" to "",
         ))
         responseClient.requireExplicitSuccess(response)
         val obj = response as? JsonObject ?: throw BackendCompatibilityException("Payment response is not an object")

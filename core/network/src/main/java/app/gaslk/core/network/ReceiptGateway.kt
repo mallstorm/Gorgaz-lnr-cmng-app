@@ -25,8 +25,8 @@ class ReceiptGateway(
             if (!account.matches(Regex("""\d{12}"""))) {
                 throw BackendCompatibilityException("Receipt account is missing")
             }
-            // Resolve currentUserData.uuid from the fresh receipt page for THIS account,
-            // rather than reusing mutable global operation context from another screen.
+            // Resolve the identifier from a fresh page belonging to the selected account.
+            // This prevents another screen's background refresh from changing the PDF owner.
             val pageUrl = BackendConfig.baseUrl.resolve("/lk/kvitanci.php")!!.newBuilder()
                 .addQueryParameter("account", account).build()
             val uuid = SessionPageClient(client).get(
@@ -44,7 +44,7 @@ class ReceiptGateway(
             }
             val result = responseClient.postCurrentForm("/lk/backend_functions.php", mapOf(
                 "action" to "get_receipt", "uuid" to uuid, "date" to date,
-            )).jsonObject
+            ), refererPath = "/lk/kvitanci.php").jsonObject
             if (result["error"] != null) throw BackendOperationException("Сервис не предоставил квитанцию")
             val encoded = result["receipt"]?.jsonPrimitive?.content
                 ?: throw BackendCompatibilityException("Receipt field missing")

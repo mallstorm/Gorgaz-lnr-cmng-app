@@ -48,7 +48,11 @@ class ResponsePhpClient(
     }
 
     /** Current cabinet uses backend_functions.php (form or JSON), with explicit JSON acknowledgements. */
-    suspend fun postCurrentForm(path: String, fields: Map<String, String>): JsonElement = withContext(Dispatchers.IO) {
+    suspend fun postCurrentForm(
+        path: String,
+        fields: Map<String, String>,
+        refererPath: String = "/lk/profile.php",
+    ): JsonElement = withContext(Dispatchers.IO) {
         val url = BackendConfig.baseUrl.resolve(path) ?: throw BackendCompatibilityException("Invalid backend path")
         if (!SessionPageClient.sameOrigin(BackendConfig.baseUrl, url)) {
             throw BackendCompatibilityException("Cross-origin backend operation")
@@ -57,7 +61,7 @@ class ResponsePhpClient(
         executeJson(Request.Builder().url(url)
             .header("Accept", "application/json")
             .header("X-Requested-With", "XMLHttpRequest")
-            .header("Referer", BackendConfig.baseUrl.resolve("/lk/profile.php").toString())
+            .header("Referer", BackendConfig.baseUrl.resolve(refererPath).toString())
             .post(form).build())
     }
 

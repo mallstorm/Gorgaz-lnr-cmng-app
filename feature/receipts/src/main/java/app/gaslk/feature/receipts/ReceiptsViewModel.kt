@@ -12,6 +12,7 @@ import app.gaslk.core.network.*
 import app.gaslk.core.security.EncryptedFileStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -22,6 +23,7 @@ sealed interface ReceiptsUiState {
     data object Loading : ReceiptsUiState
     data class Content(
         val receipts: List<Receipt>,
+        val accountNumber: String? = null,
         val electronicReceipt: ElectronicReceiptPreference? = null,
         val busyUrl: String? = null,
         val preferenceBusy: Boolean = false,
@@ -46,6 +48,7 @@ class ReceiptsViewModel @Inject constructor(
     private val receiptGateway: ReceiptGateway,
     private val electronicReceiptGateway: ElectronicReceiptGateway,
     private val authGateway: AuthGateway,
+    private val accountScope: AccountSelectionContext,
     encryptedFileStore: EncryptedFileStore,
 ) : ViewModel() {
     private val archive = ReceiptArchive(context, encryptedFileStore)
@@ -53,10 +56,19 @@ class ReceiptsViewModel @Inject constructor(
     val state = _state.asStateFlow()
     private val _effects = Channel<ReceiptsEffect>(Channel.BUFFERED)
     val effects = _effects.receiveAsFlow()
+    private var loadJob: Job? = null
 
     init {
         archive.clearTransient()
         load()
+        viewModelScope.launch {
+            accountScope.selection.drop(1).distinctUntilChanged().collect { selected ->
+                val displayed = (_state.value as? ReceiptsUiState.Content)?.accountNumber ?: return@collect
+                if (!selected.accountNumber.isNullOrBlank() && selected.accountNumber != displayed) {
+                    load(force = true)
+                }
+            }
+        }
     }
 
     fun retry() = load(true)
@@ -75,7 +87,7 @@ class ReceiptsViewModel @Inject constructor(
         _state.value = current.copy(preferenceBusy = true)
         viewModelScope.launch {
             try {
-                electronicReceiptGateway.setEnabled(enabled)
+                electronicReceiptGateway.setEnabled(enabled, current.accountNumber)
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
                 if (t is SessionExpiredException) {
@@ -129,25 +141,29 @@ class ReceiptsViewModel @Inject constructor(
         }
     }
 
-    private fun load(force: Boolean = false) = viewModelScope.launch {
-        _state.value = ReceiptsUiState.Loading
-        try {
-            val loaded = if (force) repository.refreshNetwork(section = ProfileSection.RECEIPTS)
-            else repository.load(section = ProfileSection.RECEIPTS)
-            _state.value = content(loaded.snapshot, loaded.source is DashboardSource.Cache)
-        } catch (t: Throwable) {
-            if (t is kotlinx.coroutines.CancellationException) throw t
-            if (t is SessionExpiredException) {
-                authGateway.clearLocalSession()
-                _effects.send(ReceiptsEffect.SessionExpired)
-            } else {
-                _state.value = ReceiptsUiState.Error(mapLoadError(t))
+    private fun load(force: Boolean = false) {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            _state.value = ReceiptsUiState.Loading
+            try {
+                val loaded = if (force) repository.refreshNetwork(section = ProfileSection.RECEIPTS)
+                else repository.load(section = ProfileSection.RECEIPTS)
+                _state.value = content(loaded.snapshot, loaded.source is DashboardSource.Cache)
+            } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
+                if (t is SessionExpiredException) {
+                    authGateway.clearLocalSession()
+                    _effects.send(ReceiptsEffect.SessionExpired)
+                } else {
+                    _state.value = ReceiptsUiState.Error(mapLoadError(t))
+                }
             }
         }
     }
 
     private fun content(snapshot: DashboardSnapshot, offline: Boolean) = ReceiptsUiState.Content(
         receipts = snapshot.receipts,
+        accountNumber = snapshot.profile.accountNumber,
         electronicReceipt = snapshot.electronicReceipt,
         offline = offline,
         archivedUrls = snapshot.receipts.filter(archive::contains).map { it.url }.toSet(),

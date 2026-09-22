@@ -8,6 +8,7 @@ import app.gaslk.core.model.PaymentMethod
 import app.gaslk.core.model.PaymentRequest
 import app.gaslk.core.network.*
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -49,13 +50,23 @@ class PaymentsViewModel @Inject constructor(
     private val repository: DashboardRepository,
     private val paymentGateway: PaymentGateway,
     private val authGateway: AuthGateway,
+    private val accountScope: AccountSelectionContext,
 ) : ViewModel() {
     private val _state = MutableStateFlow<PaymentsUiState>(PaymentsUiState.Loading)
     val state = _state.asStateFlow()
     private val _effects = Channel<PaymentsEffect>(Channel.BUFFERED)
     val effects = _effects.receiveAsFlow()
+    private var loadJob: Job? = null
 
-    init { load() }
+    init {
+        load()
+        viewModelScope.launch {
+            accountScope.selection.drop(1).distinctUntilChanged().collect { selected ->
+                val displayed = (_state.value as? PaymentsUiState.Content)?.accountNumber ?: return@collect
+                if (!selected.accountNumber.isNullOrBlank() && selected.accountNumber != displayed) load()
+            }
+        }
+    }
     fun retry() = load()
 
     fun updateAmount(value: String) {
@@ -122,7 +133,7 @@ class PaymentsViewModel @Inject constructor(
             // Phase 2 mutates server state. Network/5xx/compatibility failure after this point can be
             // ambiguous, so a new payment is blocked until the user verifies or explicitly closes it.
             try {
-                val link = paymentGateway.createPayment(PaymentRequest(amount!!, state.method))
+                val link = paymentGateway.createPayment(PaymentRequest(amount!!, state.method, prepared.accountNumber))
                 _state.value = prepared.copy(
                     creating = false,
                     paymentLaunched = true,
@@ -212,21 +223,24 @@ class PaymentsViewModel @Inject constructor(
         }
     }
 
-    private fun load() = viewModelScope.launch {
-        _state.value = PaymentsUiState.Loading
-        try {
-            val data = repository.refreshNetwork().snapshot
-            val suggested = if (data.balance.headlineKind == app.gaslk.core.model.BalanceKind.DEBT) {
-                data.balance.headline?.rubles?.takeIf { it > 0.0 }?.let { String.format(java.util.Locale.US, "%.2f", it) }.orEmpty()
-            } else ""
-            _state.value = PaymentsUiState.Content(data.balance, data.profile.accountNumber, suggested)
-        } catch (e: Throwable) {
-            if (e is kotlinx.coroutines.CancellationException) throw e
-            if (e is SessionExpiredException) {
-                authGateway.clearLocalSession()
-                _effects.send(PaymentsEffect.SessionExpired)
-            } else {
-                _state.value = PaymentsUiState.Error(mapLoadError(e))
+    private fun load() {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            _state.value = PaymentsUiState.Loading
+            try {
+                val data = repository.refreshNetwork().snapshot
+                val suggested = if (data.balance.headlineKind == app.gaslk.core.model.BalanceKind.DEBT) {
+                    data.balance.headline?.rubles?.takeIf { it > 0.0 }?.let { String.format(java.util.Locale.US, "%.2f", it) }.orEmpty()
+                } else ""
+                _state.value = PaymentsUiState.Content(data.balance, data.profile.accountNumber, suggested)
+            } catch (e: Throwable) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                if (e is SessionExpiredException) {
+                    authGateway.clearLocalSession()
+                    _effects.send(PaymentsEffect.SessionExpired)
+                } else {
+                    _state.value = PaymentsUiState.Error(mapLoadError(e))
+                }
             }
         }
     }

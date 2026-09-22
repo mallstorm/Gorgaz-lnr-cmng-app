@@ -42,20 +42,47 @@ data class BackendOperationContext(
 
 class OperationContextStore {
     @Volatile private var current: BackendOperationContext = BackendOperationContext()
+    private val byAccount = linkedMapOf<String, BackendOperationContext>()
 
+    @Synchronized
     fun replace(value: BackendOperationContext) {
-        current = value
+        val account = value.accountNumber?.takeIf { it.isNotBlank() }
+        if (account == null) {
+            current = value
+            return
+        }
+        val previous = byAccount[account]
+        val merged = if (previous == null) value else BackendOperationContext(
+            accountNumber = account,
+            meters = value.meters.ifEmpty { previous.meters },
+            payment = value.payment ?: previous.payment,
+            accounts = value.accounts ?: previous.accounts,
+            electronicReceipt = value.electronicReceipt ?: previous.electronicReceipt,
+        )
+        byAccount[account] = merged
+        current = merged
     }
 
+    @Synchronized
     fun meter(operationKey: String, expectedAccount: String? = null): MeterOperationContext? {
-        if (expectedAccount.isNullOrBlank() || expectedAccount != current.accountNumber) return null
-        return current.meters[operationKey]
+        val context = forAccount(expectedAccount) ?: return null
+        return context.meters[operationKey]
     }
-    fun payment(): PaymentOperationContext? = current.payment
-    fun accounts(): AccountOperationContext? = current.accounts
-    fun electronicReceipt(): ElectronicReceiptOperationContext? = current.electronicReceipt
+    @Synchronized fun payment(expectedAccount: String? = null): PaymentOperationContext? =
+        forAccount(expectedAccount)?.payment
+    @Synchronized fun accounts(expectedAccount: String? = null): AccountOperationContext? =
+        forAccount(expectedAccount)?.accounts
+    @Synchronized fun electronicReceipt(expectedAccount: String? = null): ElectronicReceiptOperationContext? =
+        forAccount(expectedAccount)?.electronicReceipt
 
+    @Synchronized
     fun clear() {
+        byAccount.clear()
         current = BackendOperationContext()
+    }
+
+    private fun forAccount(expectedAccount: String?): BackendOperationContext? {
+        if (expectedAccount.isNullOrBlank()) return current
+        return byAccount[expectedAccount]
     }
 }

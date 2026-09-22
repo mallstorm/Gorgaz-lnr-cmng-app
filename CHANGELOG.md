@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.14.11-beta25 — 2026-09-22
+
+- протокол нового ЛК подтверждён по TLS-decrypted Chrome capture без сохранения пользовательских cookies и идентификаторов;
+- показания закреплены за `/lk/pokazania.php` и `submit_meter_reading` с `abonent_uuid`, `equipment_uuid`, `meter_value`;
+- квитанции закреплены за `/lk/kvitanci.php`; `get_receipt` проверяется как Base64 и PDF до открытия;
+- создание оплаты использует фактический контракт `create_payment` с `payment_type`, `amount`, `uuid`, `num_lk`, `sber_phone`;
+- runtime operation context хранится раздельно по каждому ЛС и merge-ится между показаниями, квитанциями и оплатой, поэтому фоновые загрузки экранов больше не обнуляют UUID соседнего раздела;
+- UUID квитанции извлекается приоритетно из `currentUserData`, показаний — из `profileData`/`pokazaniaData`;
+- подразделение разбирается из `.service-info` и `tel:`-ссылок; 12-значные лицевые счета больше не попадают в список телефонов;
+- referer для квитанций и электронных уведомлений совпадает с фактическим браузерным разделом;
+- добавлены regression-тесты account-scoped operation context, нового JS-object contract и фильтра телефонов;
+- versionCode 14025 / versionName 0.14.11-beta25.
+
 ## 0.10.0-beta06 — 2026-08-16
 
 - на экране входа добавлено отдельное действие «Передать показания» без авторизации;
