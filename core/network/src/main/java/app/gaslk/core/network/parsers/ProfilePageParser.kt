@@ -574,7 +574,8 @@ class ProfilePageParser {
 
     private fun extractCommonOperationValues(doc: Document, html: String, accountNumber: String?): CommonValues = CommonValues(
         userId = namedValue(doc, html, "UserID") ?: namedValue(doc, html, "userID") ?: namedValue(doc, html, "iduser"),
-        accountUuid = namedValue(doc, html, "abonentUuid") ?: namedValue(doc, html, "UUID") ?: namedValue(doc, html, "uuid") ?: Regex("(?i)\\b(?:uuid|abonentUuid)\\s*:\\s*[\\\"\u0027]([0-9a-f-]{36})[\\\"\u0027]").find(html)?.groupValues?.getOrNull(1),
+        accountUuid = (if (doc.selectFirst(".dropdown-item[data-account]") != null) namedValue(doc, html, "abonentUuid") else null)
+            ?: namedValue(doc, html, "UUID") ?: namedValue(doc, html, "uuid") ?: namedValue(doc, html, "abonentUuid") ?: Regex("(?i)\\b(?:uuid|abonentUuid)\\s*:\\s*[\\\"\u0027]([0-9a-f-]{36})[\\\"\u0027]").find(html)?.groupValues?.getOrNull(1),
         abonentUuid = namedValue(doc, html, "abonentUuid"),
         accountNumber = namedValue(doc, html, "NUMLK") ?: namedValue(doc, html, "numLK") ?: accountNumber,
         primaryAccountNumber = doc.selectFirst(".account-card.primary .account-number")?.text()?.let { extractAccount(it) }
