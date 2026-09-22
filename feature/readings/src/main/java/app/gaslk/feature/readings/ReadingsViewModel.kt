@@ -109,7 +109,7 @@ class ReadingsViewModel @Inject constructor(
         }
         _state.value = current.copy(
             validationError = null,
-            pendingConfirmation = ReadingSubmission(meter.operationKey, meter.lastReading, value!!),
+            pendingConfirmation = ReadingSubmission(meter.operationKey, meter.lastReading, value!!, current.dashboard.profile.accountNumber),
         )
     }
 
@@ -122,6 +122,10 @@ class ReadingsViewModel @Inject constructor(
         val current = _state.value as? ReadingsUiState.Content ?: return
         if (current.offline || current.requiresRefreshBeforeSubmit) return
         val request = current.pendingConfirmation ?: return
+        if (request.accountNumber.isNullOrBlank() || accountScope.currentAccountNumber() != request.accountNumber) {
+            _state.value = current.copy(pendingConfirmation = null, requiresRefreshBeforeSubmit = true)
+            return
+        }
         if (current.submitting) return
         _state.value = current.copy(submitting = true, pendingConfirmation = null)
 

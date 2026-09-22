@@ -33,6 +33,7 @@ data class ElectronicReceiptOperationContext(
 )
 
 data class BackendOperationContext(
+    val accountNumber: String? = null,
     val meters: Map<String, MeterOperationContext> = emptyMap(),
     val payment: PaymentOperationContext? = null,
     val accounts: AccountOperationContext? = null,
@@ -46,7 +47,10 @@ class OperationContextStore {
         current = value
     }
 
-    fun meter(operationKey: String): MeterOperationContext? = current.meters[operationKey]
+    fun meter(operationKey: String, expectedAccount: String? = null): MeterOperationContext? {
+        if (expectedAccount.isNullOrBlank() || expectedAccount != current.accountNumber) return null
+        return current.meters[operationKey]
+    }
     fun payment(): PaymentOperationContext? = current.payment
     fun accounts(): AccountOperationContext? = current.accounts
     fun electronicReceipt(): ElectronicReceiptOperationContext? = current.electronicReceipt

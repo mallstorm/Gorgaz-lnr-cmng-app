@@ -59,6 +59,7 @@ class ProfilePageParser {
             ),
             sessid = sessid,
             operationContext = BackendOperationContext(
+                accountNumber = profile.accountNumber,
                 meters = parsedMeters.contexts.mapNotNull { (key, meter) ->
                     val abonent = meter.abonentUuid ?: common.abonentUuid
                     val token = meter.payToken ?: common.payToken
@@ -439,7 +440,9 @@ class ProfilePageParser {
                 .find(item.selectFirst("button[onclick*=downloadReceipt]")?.attr("onclick").orEmpty())
                 ?.groupValues?.getOrNull(1) ?: return@mapNotNull null
             val label = ParserSupport.clean(item.selectFirst(".month-name")?.text()).ifBlank { date }
-            Receipt(label, "gaslk-receipt://month/$date", "Квитанция-$date.pdf")
+            val account = doc.selectFirst(".dropdown-item.active[data-account]")?.attr("data-account")
+                ?.takeIf { it.matches(Regex("\\d{12}")) } ?: return@mapNotNull null
+            Receipt(label, "gaslk-receipt://month/$date?account=$account", "Квитанция-$date-$account.pdf")
         }
         if (months.isNotEmpty()) return months.distinctBy { it.url }
         return doc.select("a[href]").mapNotNull { a ->

@@ -18,12 +18,17 @@ class ReceiptGateway(
 ) {
     suspend fun download(receipt: Receipt, target: File): File = withContext(Dispatchers.IO) {
         if (receipt.url.startsWith("gaslk-receipt://month/")) {
-            val date = receipt.url.substringAfter("gaslk-receipt://month/")
+            val date = receipt.url.substringAfter("gaslk-receipt://month/").substringBefore("?")
             if (!date.matches(Regex("20\\d{2}-(0[1-9]|1[0-2])"))) {
                 throw BackendCompatibilityException("Invalid receipt period")
             }
-            val uuid = operationContextStore.payment()?.accountUuid
+            val account = receipt.url.substringAfter("?account=", "")
+            val context = operationContextStore.payment()
                 ?: throw MissingOperationContextException("Receipt account id is unavailable")
+            if (!account.matches(Regex("\\d{12}")) || context.accountNumber != account) {
+                throw BackendCompatibilityException("Receipt belongs to a different account; refresh this section")
+            }
+            val uuid = context.accountUuid
             val result = responseClient.postCurrentForm("/lk/backend_functions.php", mapOf(
                 "action" to "get_receipt", "uuid" to uuid, "date" to date,
             )).jsonObject

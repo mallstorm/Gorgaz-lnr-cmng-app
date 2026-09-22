@@ -10,7 +10,7 @@ class ReadingGateway(
     private val operationContextStore: OperationContextStore,
 ) {
     suspend fun submit(request: ReadingSubmission): ReadingSubmitResult {
-        val context = operationContextStore.meter(request.meterOperationKey)
+        val context = operationContextStore.meter(request.meterOperationKey, request.accountNumber)
             ?: throw MissingOperationContextException("Meter operation context is unavailable")
         val payload = buildJsonObject {
             put("action", JsonPrimitive("submit_meter_reading"))

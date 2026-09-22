@@ -108,6 +108,7 @@ data class ReadingSubmission(
     val meterOperationKey: String,
     val previousValue: Double?,
     val newValue: Double,
+    val accountNumber: String? = null,
 ) {
     val consumption: Double? get() = previousValue?.let { newValue - it }
 }
