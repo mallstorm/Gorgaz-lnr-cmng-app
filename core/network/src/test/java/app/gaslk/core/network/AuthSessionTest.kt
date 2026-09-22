@@ -2,17 +2,17 @@ package app.gaslk.core.network
 
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
-import okhttp3.FormBody
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
-import org.junit.Assert.assertEquals
+import okio.Buffer
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AuthSessionTest {
-    @Test fun loginRequestsRememberAndConfirmsRedirectBeforeReturning() = runBlocking {
+    @Test fun loginUsesCurrentAjaxAndConfirmsProfileBeforeReturning() = runBlocking {
         val disk = mutableMapOf<String, String>()
         val jar = PersistentCookieJar(Json, { disk[it] }, { key, value -> disk[key] = value; true }, { disk.remove(it); true })
         var posted = false
@@ -20,20 +20,25 @@ class AuthSessionTest {
         val client = OkHttpClient.Builder().addInterceptor { chain ->
             val request = chain.request()
             val response = Response.Builder().request(request).protocol(Protocol.HTTP_1_1).message("fixture")
-            when {
-                request.method == "POST" -> {
-                    val form = request.body as FormBody
-                    val fields = (0 until form.size).associate { form.name(it) to form.value(it) }
-                    assertEquals("Y", fields["USER_REMEMBER"])
-                    assertEquals("fixture-password", fields["USER_PASSWORD"])
+            when (request.url.encodedPath) {
+                "/local/ajax/auth.php" -> {
+                    assertTrue(request.body is MultipartBody)
+                    val buffer = Buffer()
+                    request.body!!.writeTo(buffer)
+                    val encoded = buffer.readUtf8()
+                    assertTrue(encoded.contains("name=\"username\""))
+                    assertTrue(encoded.contains("name=\"remember\""))
+                    assertTrue(encoded.contains("fixture-password"))
                     posted = true
-                    response.code(302).header("Location", "/lk/profile.php").body("".toResponseBody())
+                    response.code(200).body("""{"success":true,"message":"OK"}""".toResponseBody())
                 }
-                posted -> {
-                    confirmed = true
-                    response.code(200).body("История показаний".toResponseBody())
+                "/lk/profile.php" -> {
+                    confirmed = posted
+                    response.code(200).body(
+                        "<div class='dropdown-item active' data-account='123456789012'>ЛС 123456789012</div>".toResponseBody()
+                    )
                 }
-                else -> response.code(200).body("login page".toResponseBody())
+                else -> response.code(200).body("<form id='loginForm'>Login</form>".toResponseBody())
             }.build()
         }.build()
         AuthGateway(client, jar, SessionContext(), OperationContextStore()).login("fixture", "fixture-password")
@@ -42,17 +47,18 @@ class AuthSessionTest {
     }
 
     @Test(expected = AuthenticationRejectedException::class)
-    fun redirectBackToLoginIsNotSuccessfulAuthentication() = runBlocking {
+    fun ajaxSuccessWithoutAnAuthenticatedProfileIsRejected() = runBlocking {
         val jar = PersistentCookieJar(Json, { null }, { _, _ -> true }, { true })
         val client = OkHttpClient.Builder().addInterceptor { chain ->
             Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).message("fixture")
-                .apply {
-                    if (chain.request().method == "POST") {
-                        code(302).header("Location", "/lk/").body("".toResponseBody())
+                .code(200)
+                .body(
+                    if (chain.request().url.encodedPath == "/local/ajax/auth.php") {
+                        """{"success":true}""".toResponseBody()
                     } else {
-                        code(200).body("USER_PASSWORD AUTH_FORM profile.php".toResponseBody())
+                        "<form id='loginForm'><input id='password' type='password'/></form>".toResponseBody()
                     }
-                }.build()
+                ).build()
         }.build()
         AuthGateway(client, jar, SessionContext(), OperationContextStore()).login("fixture", "password")
     }

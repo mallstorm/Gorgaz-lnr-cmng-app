@@ -238,12 +238,21 @@ private fun AuthFormCard(
                 shape = RoundedCornerShape(18.dp),
             )
 
+            if (state.mode == AuthMode.REGISTER) {
+                OutlinedTextField(state.firstName, vm::setFirstName, label = { Text("Имя") },
+                    singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(state.lastName, vm::setLastName, label = { Text("Фамилия") },
+                    singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(state.phone, vm::setPhone, label = { Text("Телефон") },
+                    singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    modifier = Modifier.fillMaxWidth())
+            }
+
             if (state.mode != AuthMode.RECOVER) {
                 PasswordField("Пароль", state.password, vm::setPassword, state.passwordVisible, vm::togglePassword)
             }
             if (state.mode == AuthMode.REGISTER) {
                 PasswordField("Повторите пароль", state.passwordRetype, vm::setPasswordRetype, state.passwordVisible, vm::togglePassword)
-                CaptchaPane(state, vm)
                 Row(verticalAlignment = Alignment.Top) {
                     Checkbox(checked = state.consent, onCheckedChange = vm::setConsent)
                     Text(

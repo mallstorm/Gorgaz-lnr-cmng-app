@@ -148,7 +148,9 @@ class ProfilePageParser {
                     name = labels.entries.firstOrNull { it.key.contains("тип") }?.value?.ifBlank { "Счётчик газа" } ?: "Счётчик газа",
                     serialNumber = labels.entries.firstOrNull { it.key.contains("номер") }?.value,
                     nextVerificationDate = ParserSupport.parseDate(verify),
-                    lastReading = null,
+                    lastReading = Regex("\\\"uuid\\\"\\\\s*:\\\\s*\\\"" + Regex.escape(uuid) +
+                        "\\\"[^}]{0,1000}?\\\"last_reading\\\"\\\\s*:\\\\s*([0-9]+(?:\\\\.[0-9]+)?)")
+                        .find(html)?.groupValues?.getOrNull(1)?.toDoubleOrNull(),
                 )
                 contexts[key] = RawMeterContext(uuid, abonent, "")
             }
@@ -557,8 +559,8 @@ class ProfilePageParser {
         }
 
         fun electronicReceiptContext(email: String?): ElectronicReceiptOperationContext? {
-            val uid = userId ?: return null
-            val token = payToken ?: return null
+            val uid = userId.orEmpty()
+            val token = payToken.orEmpty()
             val abonent = abonentUuid ?: accountUuid ?: return null
             val number = accountNumber ?: return null
             val safeEmail = email?.takeIf { it.isNotBlank() } ?: return null
@@ -568,7 +570,7 @@ class ProfilePageParser {
 
     private fun extractCommonOperationValues(doc: Document, html: String, accountNumber: String?): CommonValues = CommonValues(
         userId = namedValue(doc, html, "UserID") ?: namedValue(doc, html, "userID") ?: namedValue(doc, html, "iduser"),
-        accountUuid = namedValue(doc, html, "UUID") ?: namedValue(doc, html, "uuid") ?: Regex("(?i)\\b(?:uuid|abonentUuid)\\s*:\\s*[\\\"\u0027]([0-9a-f-]{36})[\\\"\u0027]").find(html)?.groupValues?.getOrNull(1),
+        accountUuid = namedValue(doc, html, "abonentUuid") ?: namedValue(doc, html, "UUID") ?: namedValue(doc, html, "uuid") ?: Regex("(?i)\\b(?:uuid|abonentUuid)\\s*:\\s*[\\\"\u0027]([0-9a-f-]{36})[\\\"\u0027]").find(html)?.groupValues?.getOrNull(1),
         abonentUuid = namedValue(doc, html, "abonentUuid"),
         accountNumber = namedValue(doc, html, "NUMLK") ?: namedValue(doc, html, "numLK") ?: accountNumber,
         primaryAccountNumber = doc.selectFirst(".account-card.primary .account-number")?.text()?.let { extractAccount(it) }

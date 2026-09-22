@@ -18,6 +18,9 @@ enum class AuthMode { LOGIN, REGISTER, RECOVER }
 data class AuthUiState(
     val mode: AuthMode = AuthMode.LOGIN,
     val login: String = "",
+    val firstName: String = "",
+    val lastName: String = "",
+    val phone: String = "",
     val password: String = "",
     val passwordRetype: String = "",
     val passwordVisible: Boolean = false,
@@ -42,10 +45,12 @@ class AuthViewModel @Inject constructor(private val gateway: AuthGateway) : View
 
     fun setMode(mode: AuthMode) {
         _state.update { it.copy(mode = mode, error = null, info = null, password = "", passwordRetype = "", captchaWord = "") }
-        if (mode == AuthMode.REGISTER) refreshCaptcha()
     }
 
     fun setLogin(value: String) = _state.update { it.copy(login = value, error = null, info = null) }
+    fun setFirstName(value: String) = _state.update { it.copy(firstName = value.take(100), error = null) }
+    fun setLastName(value: String) = _state.update { it.copy(lastName = value.take(100), error = null) }
+    fun setPhone(value: String) = _state.update { it.copy(phone = value.take(32), error = null) }
     fun setPassword(value: String) = _state.update { it.copy(password = value, error = null) }
     fun setPasswordRetype(value: String) = _state.update { it.copy(passwordRetype = value, error = null) }
     fun setCaptchaWord(value: String) = _state.update { it.copy(captchaWord = value.take(16), error = null) }
@@ -96,12 +101,13 @@ class AuthViewModel @Inject constructor(private val gateway: AuthGateway) : View
     private fun submitRegistration() {
         val state = _state.value
         val validation = when {
+            state.firstName.isBlank() -> "Укажите имя"
+            state.lastName.isBlank() -> "Укажите фамилию"
+            state.phone.isBlank() -> "Укажите телефон"
             state.login.isBlank() -> "Укажите e-mail"
             !state.login.contains('@') -> "Проверьте e-mail"
             state.password.length < 6 -> "Пароль должен содержать не менее 6 символов"
             state.password != state.passwordRetype -> "Пароли не совпадают"
-            state.captchaCode.isNullOrBlank() || state.captchaBytes == null -> "Обновите CAPTCHA"
-            state.captchaWord.isBlank() -> "Введите код с картинки"
             !state.consent -> "Для регистрации необходимо согласие на обработку персональных данных"
             else -> null
         }
@@ -113,11 +119,12 @@ class AuthViewModel @Inject constructor(private val gateway: AuthGateway) : View
             _state.update { it.copy(submitting = true, error = null, info = null) }
             try {
                 val result = gateway.register(
+                    state.firstName,
+                    state.lastName,
                     state.login,
+                    state.phone,
                     state.password,
                     state.passwordRetype,
-                    state.captchaCode!!,
-                    state.captchaWord,
                     state.consent,
                 )
                 _state.update {
@@ -133,7 +140,6 @@ class AuthViewModel @Inject constructor(private val gateway: AuthGateway) : View
             } catch (error: Throwable) {
                 if (error is kotlinx.coroutines.CancellationException) throw error
                 _state.update { it.copy(submitting = false, error = mapError(error)) }
-                refreshCaptcha()
             }
         }
     }

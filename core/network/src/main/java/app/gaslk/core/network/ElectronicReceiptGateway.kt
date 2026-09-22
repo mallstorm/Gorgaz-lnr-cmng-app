@@ -11,16 +11,20 @@ class ElectronicReceiptGateway(
     suspend fun setEnabled(enabled: Boolean): AccountOperationResult {
         val context = operationContextStore.electronicReceipt()
             ?: throw MissingOperationContextException("Electronic receipt operation context is unavailable")
-        val response = responseClient.post(buildJsonObject {
-            put("setEmailNotify", JsonPrimitive("1"))
-            put("isNotify", JsonPrimitive(if (enabled) "1" else "0"))
-            put("userID", JsonPrimitive(context.userId))
-            put("payToken", JsonPrimitive(context.payToken))
-            put("abonent_uuid", JsonPrimitive(context.abonentUuid))
-            put("numLK", JsonPrimitive(context.accountNumber))
-            put("email", JsonPrimitive(context.email))
-        })
+        val response = responseClient.postCurrentForm("/lk/backend_functions.php", mapOf(
+            "action" to "update_profile",
+            "notify_enable" to if (enabled) "1" else "0",
+            "notify_email" to if (enabled) context.email else "",
+        ))
         responseClient.requireExplicitSuccess(response)
+        val notification = responseClient.postCurrentForm("/lk/backend_functions.php", mapOf(
+            "action" to "update_notifications",
+            "account" to context.accountNumber,
+            "abonent_uuid" to context.abonentUuid,
+            "email" to context.email,
+            "enable" to if (enabled) "1" else "0",
+        ))
+        responseClient.requireExplicitSuccess(notification)
         return AccountOperationResult(
             success = true,
             message = responseClient.successMessage(

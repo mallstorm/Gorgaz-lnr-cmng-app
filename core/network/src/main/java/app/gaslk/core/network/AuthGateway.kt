@@ -87,52 +87,65 @@ class AuthGateway(
         }
     }
 
-    /**
-     * Public registration form contract recovered from the service landing page.
-     * The CAPTCHA is never bypassed or solved automatically.
-     */
+    /** Current site's AJAX registration fields; the server owns validation and consent checks. */
     suspend fun register(
-        login: String,
+        firstName: String,
+        lastName: String,
+        email: String,
+        phone: String,
         password: String,
         passwordRetype: String,
-        captchaCode: String,
-        captchaWord: String,
         consent: Boolean,
     ): PublicOperationResult = withContext(Dispatchers.IO) {
         require(consent) { "Consent is required" }
-        val url = BackendConfig.baseUrl.resolve("/lk/")!!
-        val body = FormBody.Builder()
-            .add("loginUser", login.trim())
-            .add("passwrd", password)
-            .add("passwordRetype", passwordRetype)
-            .add("captcha_code", captchaCode)
-            .add("captcha_word", captchaWord.trim())
-            .add("consent", "Y")
-            .add("register", "1")
-            .build()
-        val html = postPublicForm(url.toString(), body)
-        val error = publicAuthPageParser.registrationError(html)
-        if (error != null) throw BackendOperationException(error)
-        val message = when {
-            html.contains("успеш", true) -> "Регистрация выполнена. Теперь можно войти."
-            html.contains("зарегистр", true) -> "Запрос регистрации отправлен. Теперь попробуйте войти."
-            else -> "Регистрация отправлена. Проверьте результат входом в аккаунт."
+        loadLandingHtml()
+        val body = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("firstName", firstName.trim())
+            .addFormDataPart("lastName", lastName.trim())
+            .addFormDataPart("email", email.trim())
+            .addFormDataPart("phone", phone.trim())
+            .addFormDataPart("password", password)
+            .addFormDataPart("confirmPassword", passwordRetype)
+            .addFormDataPart("sessid", sessionContext.sessid().orEmpty())
+            .addFormDataPart("action", "register")
+            .addFormDataPart("ajax", "Y").build()
+        val obj = authJson(body)
+        if (obj["success"]?.jsonPrimitive?.booleanOrNull != true) {
+            throw BackendOperationException(obj["message"]?.jsonPrimitive?.content.orEmpty().ifBlank {
+                "Сервис отклонил регистрацию"
+            })
         }
-        PublicOperationResult(true, message)
+        PublicOperationResult(true, "Регистрация выполнена. Теперь можно войти.")
     }
 
     suspend fun recoverPassword(email: String): PublicOperationResult = withContext(Dispatchers.IO) {
-        val url = BackendConfig.baseUrl.resolve("/lk/")!!
-        val body = FormBody.Builder()
-            .add("changePassword", "1")
-            .add("changePasswordLogin", email.trim())
-            .build()
-        val html = postPublicForm(url.toString(), body)
-        val lower = html.lowercase()
-        if ("ошиб" in lower && "email" !in lower && "e-mail" !in lower) {
-            throw BackendOperationException("Сервис не принял запрос восстановления")
+        loadLandingHtml()
+        val body = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("email", email.trim())
+            .addFormDataPart("sessid", sessionContext.sessid().orEmpty())
+            .addFormDataPart("action", "forgot")
+            .addFormDataPart("ajax", "Y").build()
+        val obj = authJson(body)
+        if (obj["success"]?.jsonPrimitive?.booleanOrNull != true) {
+            throw BackendOperationException("Сервис не подтвердил отправку инструкции")
         }
-        PublicOperationResult(true, "Если адрес зарегистрирован в сервисе, инструкции по восстановлению будут отправлены на e-mail.")
+        PublicOperationResult(true, "Если адрес зарегистрирован, инструкция будет отправлена на e-mail.")
+    }
+
+    private fun authJson(body: MultipartBody): kotlinx.serialization.json.JsonObject {
+        val request = Request.Builder().url(BackendConfig.baseUrl.resolve("/local/ajax/auth.php")!!)
+            .header("Accept", "application/json")
+            .header("X-Requested-With", "XMLHttpRequest")
+            .header("Referer", BackendConfig.baseUrl.resolve("/lk/").toString())
+            .post(body).build()
+        return client.newCall(request).execute().use { response ->
+            val raw = response.body.string()
+            if (ChallengeDetector.isDdosGuardPage(raw)) throw BackendCompatibilityException("Authentication verification required")
+            if (!response.isSuccessful) throw BackendHttpException(response.code)
+            runCatching { Json.parseToJsonElement(raw).jsonObject }.getOrElse {
+                throw BackendCompatibilityException("Authentication returned non-JSON response")
+            }
+        }
     }
 
     suspend fun logout() = withContext(Dispatchers.IO) {
