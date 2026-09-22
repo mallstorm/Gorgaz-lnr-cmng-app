@@ -132,7 +132,7 @@ class ProfilePageParser {
             val contexts = linkedMapOf<String, RawMeterContext>()
             newCards.forEachIndexed { index, card ->
                 val form = card.selectFirst("form.reading-form") ?: return@forEachIndexed
-                val uuid = Regex("submitMeterReading\\\\s*\\\\(\\\\s*event\\\\s*,\\\\s*['\\\"]([0-9A-Za-z-]{8,})['\\\"]")
+                val uuid = Regex("submitMeterReading\\s*\\(\\s*event\\s*,\\s*['\\\"]([0-9A-Za-z-]{8,})['\\\"]")
                     .find(form.attr("onsubmit"))?.groupValues?.getOrNull(1)
                     ?: return@forEachIndexed
                 val abonent = form.selectFirst("input[name=abonentUuid]")?.attr("value")?.takeIf { it.isNotBlank() }
@@ -433,7 +433,7 @@ class ProfilePageParser {
 
     private fun parseReceipts(doc: Document, pageUrl: HttpUrl): List<Receipt> {
         val months = doc.select(".month-item").mapNotNull { item ->
-            val date = Regex("(20\\\\d{2}-\\\\d{2})")
+            val date = Regex("(20\\d{2}-\\d{2})")
                 .find(item.selectFirst("button[onclick*=downloadReceipt]")?.attr("onclick").orEmpty())
                 ?.groupValues?.getOrNull(1) ?: return@mapNotNull null
             val label = ParserSupport.clean(item.selectFirst(".month-name")?.text()).ifBlank { date }
