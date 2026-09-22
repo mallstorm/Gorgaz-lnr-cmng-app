@@ -22,7 +22,7 @@ class ProfileGateway(
 
     private suspend fun loadOnce(accountSelector: String?, section: ProfileSection?): DashboardSnapshot = withContext(Dispatchers.IO) {
         val page = when (section) {
-            ProfileSection.READINGS -> "pokazaniya.php"
+            ProfileSection.READINGS -> "pokazania.php"
             ProfileSection.RECEIPTS -> "kvitanci.php"
             ProfileSection.ACCOUNTS -> "edit_profile.php"
             else -> "profile.php"

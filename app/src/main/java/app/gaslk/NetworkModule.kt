@@ -119,7 +119,7 @@ object NetworkModule {
 
     @Provides @Singleton fun readingGateway(client: ResponsePhpClient, store: OperationContextStore) = ReadingGateway(client, store)
     @Provides @Singleton fun paymentGateway(client: ResponsePhpClient, store: OperationContextStore) = PaymentGateway(client, store)
-    @Provides @Singleton fun receiptGateway(client: OkHttpClient, response: ResponsePhpClient, store: OperationContextStore) = ReceiptGateway(client, response, store)
+    @Provides @Singleton fun receiptGateway(client: OkHttpClient, response: ResponsePhpClient) = ReceiptGateway(client, response)
     @Provides @Singleton fun electronicReceiptGateway(client: ResponsePhpClient, store: OperationContextStore) = ElectronicReceiptGateway(client, store)
     @Provides @Singleton fun accountGateway(client: OkHttpClient, response: ResponsePhpClient, store: OperationContextStore) = AccountGateway(client, response, store)
     @Provides @Singleton fun sessionCoordinator(

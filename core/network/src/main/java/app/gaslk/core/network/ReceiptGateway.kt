@@ -14,7 +14,6 @@ import java.io.File
 class ReceiptGateway(
     private val client: OkHttpClient,
     private val responseClient: ResponsePhpClient,
-    private val operationContextStore: OperationContextStore,
 ) {
     suspend fun download(receipt: Receipt, target: File): File = withContext(Dispatchers.IO) {
         if (receipt.url.startsWith("gaslk-receipt://month/")) {
@@ -23,12 +22,26 @@ class ReceiptGateway(
                 throw BackendCompatibilityException("Invalid receipt period")
             }
             val account = receipt.url.substringAfter("?account=", "")
-            val context = operationContextStore.payment()
-                ?: throw MissingOperationContextException("Receipt account id is unavailable")
-            if (!account.matches(Regex("\\d{12}")) || context.accountNumber != account) {
-                throw BackendCompatibilityException("Receipt belongs to a different account; refresh this section")
+            if (!account.matches(Regex("""\d{12}"""))) {
+                throw BackendCompatibilityException("Receipt account is missing")
             }
-            val uuid = context.accountUuid
+            // Resolve currentUserData.uuid from the fresh receipt page for THIS account,
+            // rather than reusing mutable global operation context from another screen.
+            val pageUrl = BackendConfig.baseUrl.resolve("/lk/kvitanci.php")!!.newBuilder()
+                .addQueryParameter("account", account).build()
+            val uuid = SessionPageClient(client).get(
+                Request.Builder().url(pageUrl).get().build(),
+            ).use { response ->
+                if (!response.isSuccessful) throw BackendHttpException(response.code)
+                val html = response.body.string()
+                if (ChallengeDetector.isDdosGuardPage(html)) {
+                    throw BackendCompatibilityException("Receipt page requires verification")
+                }
+                if (BackendPageClassifier.classify(html) == BackendPageKind.LOGIN) {
+                    throw SessionExpiredException()
+                }
+                CurrentReceiptPageParser.accountUuid(html, account)
+            }
             val result = responseClient.postCurrentForm("/lk/backend_functions.php", mapOf(
                 "action" to "get_receipt", "uuid" to uuid, "date" to date,
             )).jsonObject

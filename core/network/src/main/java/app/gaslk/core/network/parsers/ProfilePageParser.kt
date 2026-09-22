@@ -480,14 +480,37 @@ class ProfilePageParser {
     }
 
     private fun parseServiceCenter(doc: Document): ServiceCenter? {
-        val heading = doc.getAllElements().firstOrNull { ParserSupport.clean(it.ownText()).contains("Ваш центр", true) }
-        val root = heading?.closest("section,article") ?: heading?.parent() ?: doc
-        val text = ParserSupport.clean(root.text())
+        // The current LK has a dedicated contact card. Never scan the whole page:
+        // twelve-digit account numbers in its account switcher are NOT phone numbers.
+        val contact = doc.selectFirst(".card.payment-history-card .service-info")
+            ?: doc.selectFirst(".service-info")
+        if (contact != null) {
+            val name = ParserSupport.clean(contact.selectFirst(".service-name")?.text())
+                .ifBlank { "Центр обслуживания" }
+            val phones = contact.select("a.service-phone[href^=tel:]")
+                .map { ParserSupport.clean(it.text()) }
+                .filter { phone -> phone.count(Char::isDigit) in 10..11 }
+                .distinct()
+            return ServiceCenter(name, phones)
+        }
+
+        // Compatibility with legacy cabinet HTML: only search the explicit phone table row.
+        val heading = doc.getAllElements().firstOrNull {
+            ParserSupport.clean(it.ownText()).contains("Ваш центр", true)
+        } ?: return null
+        val root = heading.closest("section,article,div.card") ?: heading.parent() ?: return null
         val name = ParserSupport.labelValue(root, listOf("Название"))
-            ?: Regex("(?i)([А-ЯЁ][^\\n]{3,}(?:участок|МРУЭГХ)[^\\n]*)").find(text)?.groupValues?.get(1)
+            ?: "Центр обслуживания"
+        val phoneRow = root.select("tr").firstOrNull {
+            it.text().contains("Номер телефона", ignoreCase = true)
+        }
+        val phoneText = phoneRow?.select("td")?.lastOrNull()?.text().orEmpty()
         val phones = Regex("(?:\\+7|8)\\s*\\(?\\d{3,5}\\)?[\\d\\s-]{5,}")
-            .findAll(text).map { ParserSupport.clean(it.value) }.distinct().toList()
-        return if (name != null || phones.isNotEmpty()) ServiceCenter(name ?: "Центр обслуживания", phones) else null
+            .findAll(phoneText)
+            .map { ParserSupport.clean(it.value).trimEnd() }
+            .filter { it.count(Char::isDigit) in 10..11 }
+            .distinct().toList()
+        return if (name != "Центр обслуживания" || phones.isNotEmpty()) ServiceCenter(name, phones) else null
     }
 
     private fun parseAppeals(doc: Document): List<Appeal> {
