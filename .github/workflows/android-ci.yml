@@ -58,6 +58,21 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Package exact build sources
+        if: success()
+        shell: bash
+        run: |
+          git archive --format=zip --output="$RUNNER_TEMP/GasLK-source-${GITHUB_SHA}.zip" HEAD
+
+      - name: Upload source archive
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: GasLK-source-${{ github.sha }}
+          path: ${{ runner.temp }}/GasLK-source-${{ github.sha }}.zip
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Upload reports
         if: always()
         uses: actions/upload-artifact@v4

@@ -13,13 +13,12 @@ class ReadingGateway(
         val context = operationContextStore.meter(request.meterOperationKey)
             ?: throw MissingOperationContextException("Meter operation context is unavailable")
         val payload = buildJsonObject {
-            put("meter-new", JsonPrimitive(formatNumber(request.newValue)))
-            put("equipmUuid", JsonPrimitive(context.equipmentUuid))
-            put("abonentUuid", JsonPrimitive(context.abonentUuid))
-            put("sendEquipments", JsonPrimitive("1"))
-            put("payToken", JsonPrimitive(context.payToken))
+            put("action", JsonPrimitive("submit_meter_reading"))
+            put("abonent_uuid", JsonPrimitive(context.abonentUuid))
+            put("equipment_uuid", JsonPrimitive(context.equipmentUuid))
+            put("meter_value", JsonPrimitive(formatNumber(request.newValue)))
         }
-        val response = responseClient.post(payload)
+        val response = responseClient.postCurrentJson("/lk/backend_functions.php", payload)
         responseClient.requireExplicitSuccess(response)
         return ReadingSubmitResult(
             accepted = true,

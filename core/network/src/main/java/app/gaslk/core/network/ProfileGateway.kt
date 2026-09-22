@@ -21,9 +21,15 @@ class ProfileGateway(
         retry.run { loadOnce(accountSelector, section) }
 
     private suspend fun loadOnce(accountSelector: String?, section: ProfileSection?): DashboardSnapshot = withContext(Dispatchers.IO) {
-        val builder = BackendConfig.baseUrl.newBuilder().addPathSegment("lk").addPathSegment("profile.php")
+        val page = when (section) {
+            ProfileSection.READINGS -> "pokazaniya.php"
+            ProfileSection.RECEIPTS -> "kvitanci.php"
+            ProfileSection.ACCOUNTS -> "edit_profile.php"
+            else -> "profile.php"
+        }
+        val builder = BackendConfig.baseUrl.newBuilder().addPathSegment("lk").addPathSegment(page)
         if (!accountSelector.isNullOrBlank()) builder.addQueryParameter("account", accountSelector)
-        if (section != null) builder.addQueryParameter("open", section.backendValue)
+        if (section == ProfileSection.SERVICE_CENTER) builder.addQueryParameter("open", section.backendValue)
         val response = SessionPageClient(client).get(Request.Builder().url(builder.build()).get().build())
         response.use {
             val html = it.body.string()
@@ -36,6 +42,10 @@ class ProfileGateway(
                 BackendPageKind.CONTENT -> Unit
             }
             val parsed = parser.parse(html, it.request.url)
+            val requested = accountSelector?.takeIf { it.isNotBlank() }
+            if (requested != null && parsed.dashboard.profile.accountNumber != requested) {
+                throw BackendCompatibilityException("Response belongs to a different account")
+            }
             sessionContext.updateSessid(parsed.sessid)
             operationContextStore.replace(parsed.operationContext)
 

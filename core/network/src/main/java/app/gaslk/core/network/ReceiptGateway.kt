@@ -6,12 +6,41 @@ import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import android.util.Base64
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
 
 class ReceiptGateway(
     private val client: OkHttpClient,
+    private val responseClient: ResponsePhpClient,
+    private val operationContextStore: OperationContextStore,
 ) {
     suspend fun download(receipt: Receipt, target: File): File = withContext(Dispatchers.IO) {
+        if (receipt.url.startsWith("gaslk-receipt://month/")) {
+            val date = receipt.url.substringAfter("gaslk-receipt://month/")
+            if (!date.matches(Regex("20\\d{2}-(0[1-9]|1[0-2])"))) {
+                throw BackendCompatibilityException("Invalid receipt period")
+            }
+            val uuid = operationContextStore.payment()?.accountUuid
+                ?: throw MissingOperationContextException("Receipt account id is unavailable")
+            val result = responseClient.postCurrentForm("/lk/backend_functions.php", mapOf(
+                "action" to "get_receipt", "uuid" to uuid, "date" to date,
+            )).jsonObject
+            if (result["error"] != null) throw BackendOperationException("Сервис не предоставил квитанцию")
+            val encoded = result["receipt"]?.jsonPrimitive?.content
+                ?: throw BackendCompatibilityException("Receipt field missing")
+            if (encoded.length > 36_000_000) throw BackendCompatibilityException("Receipt exceeds safe size")
+            val decoded = try { Base64.decode(encoded, Base64.DEFAULT) } catch (e: IllegalArgumentException) {
+                throw BackendCompatibilityException("Invalid receipt encoding")
+            }
+            if (decoded.size < 4 || decoded.copyOfRange(0, 4).decodeToString() != "%PDF") {
+                throw BackendCompatibilityException("Receipt is not a PDF")
+            }
+            target.parentFile?.mkdirs()
+            target.writeBytes(decoded)
+            return@withContext target
+        }
         val url = receipt.url.toHttpUrlOrNull() ?: throw BackendCompatibilityException("Invalid receipt URL")
         if (!url.host.equals(BackendConfig.baseUrl.host, ignoreCase = true)) {
             throw BackendCompatibilityException("Receipt URL points to an unexpected host")

@@ -7,14 +7,14 @@ package app.gaslk.core.network
 data class MeterOperationContext(
     val equipmentUuid: String,
     val abonentUuid: String,
-    val payToken: String,
+    val payToken: String = "",
 )
 
 data class PaymentOperationContext(
     val userId: String,
     val accountUuid: String,
     val accountNumber: String,
-    val payToken: String,
+    val payToken: String = "",
 )
 
 data class AccountOperationContext(

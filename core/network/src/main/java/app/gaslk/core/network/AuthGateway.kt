@@ -3,6 +3,12 @@ package app.gaslk.core.network
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.FormBody
+import okhttp3.MultipartBody
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import org.jsoup.Jsoup
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import app.gaslk.core.network.parsers.PublicAuthPageParser
@@ -24,58 +30,45 @@ class AuthGateway(
 
     suspend fun login(login: String, password: String) = withContext(Dispatchers.IO) {
         loadLandingHtml()
-        val url = BackendConfig.baseUrl.resolve("/lk/?login=yes")!!
-        val body = FormBody.Builder()
-            .add("AUTH_FORM", "Y")
-            .add("TYPE", "AUTH")
-            .add("backurl", "/lk/")
-            .add("USER_LOGIN", login.trim())
-            .add("USER_PASSWORD", password)
-            .add("USER_REMEMBER", "Y")
-            .add("Login", "Войти")
+        val url = BackendConfig.baseUrl.resolve("/local/ajax/auth.php")!!
+        val body = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("username", login.trim())
+            .addFormDataPart("password", password)
+            .addFormDataPart("remember", "true")
+            .addFormDataPart("sessid", sessionContext.sessid().orEmpty())
+            .addFormDataPart("action", "login")
+            .addFormDataPart("ajax", "Y")
             .build()
-        val request = Request.Builder()
-            .url(url)
+        val request = Request.Builder().url(url)
+            .header("Accept", "application/json")
+            .header("X-Requested-With", "XMLHttpRequest")
             .header("Referer", BackendConfig.baseUrl.resolve("/lk/").toString())
-            .post(body)
-            .build()
-
+            .post(body).build()
         client.newCall(request).execute().use { response ->
-            val responseBody = response.body.string()
-            if (ChallengeDetector.isDdosGuardPage(responseBody)) {
-                throw BackendCompatibilityException("DDoS-Guard challenge requires compatibility update")
+            val raw = response.body.string()
+            if (ChallengeDetector.isDdosGuardPage(raw)) {
+                throw BackendCompatibilityException("Login requires additional verification")
             }
-            if (response.code in 300..399) {
-                val location = response.header("Location").orEmpty()
-                val target = url.resolve(location)
-                if (target == null || !SessionPageClient.sameOrigin(url, target)) {
-                    throw BackendCompatibilityException("Unexpected login redirect")
-                }
-                SessionPageClient(client).get(
-                    Request.Builder().url(target).get().build(),
-                ).use { confirmed ->
-                    val html = confirmed.body.string()
-                    if (ChallengeDetector.isDdosGuardPage(html)) {
-                        throw BackendCompatibilityException("Session confirmation requires additional verification")
-                    }
-                    if (!confirmed.isSuccessful) throw BackendHttpException(confirmed.code)
-                    if (BackendPageClassifier.classify(html) == BackendPageKind.LOGIN || !looksAuthenticated(html)) {
-                        throw AuthenticationRejectedException(extractAuthError(html))
-                    }
-                }
-                cookieJar.checkpoint()
-                return@withContext
+            if (!response.isSuccessful) throw BackendHttpException(response.code)
+            val obj = runCatching { Json.parseToJsonElement(raw).jsonObject }.getOrElse {
+                throw BackendCompatibilityException("Login returned non-JSON response")
             }
-            if (response.isSuccessful &&
-                BackendPageClassifier.classify(responseBody) != BackendPageKind.LOGIN &&
-                looksAuthenticated(responseBody)
-            ) {
-                cookieJar.checkpoint()
-                return@withContext
+            if (obj["success"]?.jsonPrimitive?.booleanOrNull != true) {
+                throw AuthenticationRejectedException(extractAuthError(obj["message"]?.jsonPrimitive?.content.orEmpty()))
             }
-            if (response.isSuccessful) throw AuthenticationRejectedException(extractAuthError(responseBody))
-            throw BackendHttpException(response.code)
         }
+        // An AJAX success alone is not an authenticated account. Confirm the server-side cookie session.
+        val profile = BackendConfig.baseUrl.resolve("/lk/profile.php")!!
+        SessionPageClient(client).get(Request.Builder().url(profile).get().build()).use { response ->
+            val html = response.body.string()
+            if (!response.isSuccessful || response.request.url.encodedPath != "/lk/profile.php" ||
+                BackendPageClassifier.classify(html) != BackendPageKind.CONTENT ||
+                Jsoup.parse(html).selectFirst(".dropdown-item.active[data-account], .account-info .account-number") == null
+            ) {
+                throw AuthenticationRejectedException("Сервис не подтвердил вход в личный кабинет")
+            }
+        }
+        cookieJar.checkpoint()
     }
 
     /** Loads a fresh CAPTCHA using the same cookie session as the registration form. */

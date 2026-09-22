@@ -15,8 +15,8 @@ object BackendPageClassifier {
 
     internal fun looksLikeLogin(html: String): Boolean {
         val text = html.lowercase()
-        val hasPasswordField = "user_password" in text || "name=\"password\"" in text || "name='password'" in text
-        val hasAuthMarker = "auth_form" in text || "authorization" in text || "авторизац" in text
+        val hasPasswordField = "user_password" in text || "name=\"password\"" in text || "name='password'" in text || "id=\"password\"" in text
+        val hasAuthMarker = "auth_form" in text || "authorization" in text || "авторизац" in text || "id=\"loginform\"" in text
         return hasPasswordField && hasAuthMarker
     }
 }

@@ -6,6 +6,7 @@ import kotlinx.serialization.json.*
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.FormBody
 import okhttp3.RequestBody.Companion.toRequestBody
 
 class ResponsePhpClient(
@@ -43,6 +44,44 @@ class ResponsePhpClient(
             runCatching { json.parseToJsonElement(body) }.getOrElse {
                 throw BackendCompatibilityException("response.php returned non-JSON payload")
             }
+        }
+    }
+
+    /** Current cabinet uses backend_functions.php (form or JSON), with explicit JSON acknowledgements. */
+    suspend fun postCurrentForm(path: String, fields: Map<String, String>): JsonElement = withContext(Dispatchers.IO) {
+        val url = BackendConfig.baseUrl.resolve(path) ?: throw BackendCompatibilityException("Invalid backend path")
+        if (!SessionPageClient.sameOrigin(BackendConfig.baseUrl, url)) {
+            throw BackendCompatibilityException("Cross-origin backend operation")
+        }
+        val form = FormBody.Builder().apply { fields.forEach { (k, v) -> add(k, v) } }.build()
+        executeJson(Request.Builder().url(url)
+            .header("Accept", "application/json")
+            .header("X-Requested-With", "XMLHttpRequest")
+            .header("Referer", BackendConfig.baseUrl.resolve("/lk/profile.php").toString())
+            .post(form).build())
+    }
+
+    suspend fun postCurrentJson(path: String, payload: JsonObject): JsonElement = withContext(Dispatchers.IO) {
+        val url = BackendConfig.baseUrl.resolve(path) ?: throw BackendCompatibilityException("Invalid backend path")
+        if (!SessionPageClient.sameOrigin(BackendConfig.baseUrl, url)) {
+            throw BackendCompatibilityException("Cross-origin backend operation")
+        }
+        executeJson(Request.Builder().url(url)
+            .header("Accept", "application/json")
+            .header("X-Requested-With", "XMLHttpRequest")
+            .header("Referer", BackendConfig.baseUrl.resolve("/lk/pokazania.php").toString())
+            .post(payload.toString().toRequestBody(mediaType)).build())
+    }
+
+    private fun executeJson(request: Request): JsonElement = client.newCall(request).execute().use { response ->
+        val body = response.body.string()
+        if (ChallengeDetector.isDdosGuardPage(body)) throw BackendCompatibilityException("Backend verification required")
+        if (response.code in 300..399 || BackendPageClassifier.classify(body) == BackendPageKind.LOGIN) {
+            throw SessionExpiredException()
+        }
+        if (!response.isSuccessful) throw BackendHttpException(response.code)
+        runCatching { json.parseToJsonElement(body) }.getOrElse {
+            throw BackendCompatibilityException("Backend returned non-JSON response")
         }
     }
 

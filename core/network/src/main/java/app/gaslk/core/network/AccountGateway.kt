@@ -18,44 +18,42 @@ class AccountGateway(
     suspend fun makePrimary(accountNumber: String): AccountOperationResult {
         val context = operationContextStore.accounts()
             ?: throw MissingOperationContextException("Account operation context is unavailable")
-        val userId = context.userId ?: throw MissingOperationContextException("User id is unavailable")
-        val token = context.payToken ?: throw MissingOperationContextException("Account token is unavailable")
-        val response = responseClient.post(buildJsonObject {
-            put("numLK", JsonPrimitive(accountNumber))
-            put("userId", JsonPrimitive(userId))
-            put("payToken", JsonPrimitive(token))
-            put("updateChiefLK", JsonPrimitive("1"))
-        })
+        val accountId = context.deleteTargets[accountNumber]
+            ?: throw MissingOperationContextException("Account id is unavailable")
+        val response = responseClient.postCurrentForm("/lk/backend_functions.php",
+            mapOf("action" to "set_primary_account", "account_id" to accountId))
         responseClient.requireExplicitSuccess(response)
-        return AccountOperationResult(true, responseClient.successMessage(response, "Запрос на изменение основного лицевого счёта принят"))
+        return AccountOperationResult(true, responseClient.successMessage(response, "Основной лицевой счёт изменён"))
     }
 
     /** Captured form contract. Final success is verified by reloading the account list. */
     suspend fun attach(request: AccountAttachRequest): AccountOperationResult = withContext(Dispatchers.IO) {
-        val context = operationContextStore.accounts()
-        val userId = context?.userId ?: throw MissingOperationContextException("User id is unavailable")
-        val primary = context.primaryAccountNumber ?: throw MissingOperationContextException("Primary account is unavailable")
-        val body = FormBody.Builder()
-            .add("iduser", userId)
-            .add("osnovNum", primary)
-            .add("numLK", request.accountNumber)
-            .add("address", request.address)
-            .add("numPU", request.verificationValue)
-            .build()
-        postAccountForm(body, "Сервер подтвердил добавление лицевого счёта")
+        // The new site distinguishes checking by payment amount and meter serial number.
+        // The current UI supplies one field. Treat a numeric decimal as amount, otherwise meter.
+        val verification = request.verificationValue.trim()
+        val amount = verification.matches(Regex("\\d+(?:[.,]\\d{1,2})?"))
+        val response = responseClient.postCurrentForm("/lk/backend_functions.php", mapOf(
+            "action" to "add_account",
+            "account_number" to request.accountNumber,
+            "account_name" to request.address,
+            "validation_type" to if (amount) "amount" else "meter",
+            "validation_value" to verification,
+            "is_primary" to "0",
+        ))
+        responseClient.requireExplicitSuccess(response)
+        AccountOperationResult(true, responseClient.successMessage(response, "Лицевой счёт добавлен"))
     }
 
     /** Captured form contract. Final success is verified by reloading the account list. */
     suspend fun delete(accountNumber: String): AccountOperationResult = withContext(Dispatchers.IO) {
         val context = operationContextStore.accounts()
             ?: throw MissingOperationContextException("Account operation context is unavailable")
-        val deleteTarget = context.deleteTargets[accountNumber]
-            ?: throw MissingOperationContextException("Delete target for the selected account is unavailable")
-        val body = FormBody.Builder()
-            .add("idLKforDelete", deleteTarget)
-            .add("deleteAccount", "1")
-            .build()
-        postAccountForm(body, "Сервер подтвердил удаление лицевого счёта")
+        val accountId = context.deleteTargets[accountNumber]
+            ?: throw MissingOperationContextException("Account id is unavailable")
+        val response = responseClient.postCurrentForm("/lk/backend_functions.php",
+            mapOf("action" to "delete_account", "account_id" to accountId))
+        responseClient.requireExplicitSuccess(response)
+        AccountOperationResult(true, responseClient.successMessage(response, "Лицевой счёт удалён"))
     }
 
     private fun postAccountForm(body: FormBody, successMessage: String): AccountOperationResult {
