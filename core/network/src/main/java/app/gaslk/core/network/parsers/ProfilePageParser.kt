@@ -149,9 +149,12 @@ class ProfilePageParser {
                     name = labels.entries.firstOrNull { it.key.contains("тип") }?.value?.ifBlank { "Счётчик газа" } ?: "Счётчик газа",
                     serialNumber = labels.entries.firstOrNull { it.key.contains("номер") }?.value,
                     nextVerificationDate = ParserSupport.parseDate(verify),
-                    lastReading = Regex("\\\"uuid\\\"\\\\s*:\\\\s*\\\"" + Regex.escape(uuid) +
-                        "\\\"[^}]{0,1000}?\\\"last_reading\\\"\\\\s*:\\\\s*([0-9]+(?:\\\\.[0-9]+)?)")
-                        .find(html)?.groupValues?.getOrNull(1)?.toDoubleOrNull(),
+                    lastReading = html.substringAfter("\\\"uuid\\\":\\\"" + uuid + "\\\"", "")
+                        .substringBefore("}")
+                        .let { meterJson ->
+                            Regex("\\\"last_reading\\\"\\\\s*:\\\\s*([0-9]+(?:\\\\.[0-9]+)?)")
+                                .find(meterJson)?.groupValues?.getOrNull(1)?.toDoubleOrNull()
+                        },
                 )
                 contexts[key] = RawMeterContext(uuid, abonent, "")
             }
