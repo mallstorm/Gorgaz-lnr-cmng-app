@@ -1,0 +1,734 @@
+diff --git a/BACKEND_PROTOCOL.md b/BACKEND_PROTOCOL.md
+index 1abebce..b6be038 100644
+--- a/BACKEND_PROTOCOL.md
++++ b/BACKEND_PROTOCOL.md
+@@ -1,6 +1,6 @@
+ # Backend protocol — sanitized
+ 
+-Compatibility id: `CHMNG_LK_2026_08_GUEST_NATIVE_01`.
++Compatibility id: `CHMNG_LK_2026_09_NATIVE_02`.
+ 
+ Исходные реальные значения удалены. Документ описывает только структуру протокола, необходимую клиенту.
+ 
+@@ -63,12 +63,29 @@ changePasswordLogin=<email>
+ ```http
+ GET /lk/profile.php
+ GET /lk/profile.php?account=<selector>
+-GET /lk/profile.php?open=pokazaniya
+-GET /lk/profile.php?open=kvitanciya
++GET /lk/pokazania.php?account=<selector>
++GET /lk/kvitanci.php?account=<selector>
++GET /lk/edit_profile.php?account=<selector>
+ GET /lk/profile.php?open=centr
+-GET /lk/profile.php?open=addaccount
+ ```
+ 
++## Current cabinet mutations
++
++```http
++POST /lk/backend_functions.php
++```
++
++Meter reading JSON fields: `action=submit_meter_reading`, `abonent_uuid`,
++`equipment_uuid`, `meter_value`.
++
++Receipt form fields: `action=get_receipt`, `uuid`, `date` (`YYYY-MM`). The
++successful JSON response contains Base64 field `receipt`; decoded bytes must
++start with `%PDF`.
++
++Payment form fields are posted to `/lk/profile.php`: `action=create_payment`,
++`payment_type=qr|card`, `amount`, `uuid`, `num_lk`, `sber_phone`. A successful
++response must contain an allowed payment `link`.
++
+ ## JSON endpoint
+ 
+ ```http
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 22ae0b0..e0387a8 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -1,5 +1,18 @@
+ # Changelog
+ 
++## 0.14.11-beta25 — 2026-09-22
++
++- протокол нового ЛК подтверждён по TLS-decrypted Chrome capture без сохранения пользовательских cookies и идентификаторов;
++- показания закреплены за `/lk/pokazania.php` и `submit_meter_reading` с `abonent_uuid`, `equipment_uuid`, `meter_value`;
++- квитанции закреплены за `/lk/kvitanci.php`; `get_receipt` проверяется как Base64 и PDF до открытия;
++- создание оплаты использует фактический контракт `create_payment` с `payment_type`, `amount`, `uuid`, `num_lk`, `sber_phone`;
++- runtime operation context хранится раздельно по каждому ЛС и merge-ится между показаниями, квитанциями и оплатой, поэтому фоновые загрузки экранов больше не обнуляют UUID соседнего раздела;
++- UUID квитанции извлекается приоритетно из `currentUserData`, показаний — из `profileData`/`pokazaniaData`;
++- подразделение разбирается из `.service-info` и `tel:`-ссылок; 12-значные лицевые счета больше не попадают в список телефонов;
++- referer для квитанций и электронных уведомлений совпадает с фактическим браузерным разделом;
++- добавлены regression-тесты account-scoped operation context, нового JS-object contract и фильтра телефонов;
++- versionCode 14025 / versionName 0.14.11-beta25.
++
+ ## 0.10.0-beta06 — 2026-08-16
+ 
+ - на экране входа добавлено отдельное действие «Передать показания» без авторизации;
+diff --git a/README.md b/README.md
+index 783d91f..c1c613e 100644
+--- a/README.md
++++ b/README.md
+@@ -1,4 +1,4 @@
+-# ЧМНГ Луганск — 0.14.8-beta22
++# ЧМНГ Луганск — 0.14.11-beta25
+ 
+ ## Локальная блокировка — Beta22
+ 
+@@ -15,7 +15,9 @@
+ - Перед завершением входа проверяется конечная страница и выполняется надёжное сохранение cookies.
+ - Долговременный вход зависит от срока и отзыва серверных cookies. После установки поверх предыдущей версии может потребоваться один вход, чтобы сервер выдал cookie запоминания.
+ 
+-Приведённые ниже сведения о версии Beta19 и CI относятся к исходной базе Verification Controls. Текущая версия APK — `0.14.8-beta22`, `versionCode=14022`.
++Приведённые ниже сведения о версии Beta19 и CI относятся к исходной базе Verification Controls. Текущая версия APK — `0.14.11-beta25`, `versionCode=14025`.
++
++Beta25 синхронизирована с новым личным кабинетом по расшифрованному HTTPS-захвату Chrome от 22 сентября 2026 года. Показания отправляются через `submit_meter_reading`, квитанции загружаются как проверенный Base64-PDF через `get_receipt`, а создание оплаты использует серверный `create_payment` для `qr` и `card`. Runtime-параметры операций изолированы по лицевому счёту и не перезаписываются при переходах между разделами.
+ 
+ ## База Verification Controls
+ 
+diff --git a/VERSION b/VERSION
+index 3f17ba6..9e86482 100644
+--- a/VERSION
++++ b/VERSION
+@@ -1 +1 @@
+-0.14.8-beta22
++0.14.11-beta25
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+index fa3befb..d594d55 100644
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -25,8 +25,8 @@ android {
+         applicationId = "app.gaslk"
+         minSdk = 28
+         targetSdk = 36
+-        versionCode = 14024
+-        versionName = "0.14.10-beta24"
++        versionCode = 14025
++        versionName = "0.14.11-beta25"
+     }
+ 
+     buildFeatures { compose = true; buildConfig = true }
+diff --git a/core/model/src/main/java/app/gaslk/core/model/Models.kt b/core/model/src/main/java/app/gaslk/core/model/Models.kt
+index 8ce529e..a89d3dc 100644
+--- a/core/model/src/main/java/app/gaslk/core/model/Models.kt
++++ b/core/model/src/main/java/app/gaslk/core/model/Models.kt
+@@ -126,6 +126,7 @@ enum class PaymentMethod(val backendValue: String) {
+ data class PaymentRequest(
+     val amountRubles: Double,
+     val method: PaymentMethod,
++    val accountNumber: String? = null,
+ )
+ 
+ data class PaymentLink(
+@@ -142,4 +143,4 @@ data class AccountAttachRequest(
+ data class AccountOperationResult(
+     val success: Boolean,
+     val message: String,
+-)
+\ No newline at end of file
++)
+diff --git a/core/network/src/main/java/app/gaslk/core/network/BackendConfig.kt b/core/network/src/main/java/app/gaslk/core/network/BackendConfig.kt
+index df7460b..d4f48d4 100644
+--- a/core/network/src/main/java/app/gaslk/core/network/BackendConfig.kt
++++ b/core/network/src/main/java/app/gaslk/core/network/BackendConfig.kt
+@@ -4,5 +4,5 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
+ 
+ object BackendConfig {
+     val baseUrl = "https://luganskgaz.chmng.ru/".toHttpUrl()
+-    const val compatibilityVersion = "CHMNG_LK_2026_08"
++    const val compatibilityVersion = "CHMNG_LK_2026_09_NATIVE_02"
+ }
+diff --git a/core/network/src/main/java/app/gaslk/core/network/ElectronicReceiptGateway.kt b/core/network/src/main/java/app/gaslk/core/network/ElectronicReceiptGateway.kt
+index 01b611d..46f28b3 100644
+--- a/core/network/src/main/java/app/gaslk/core/network/ElectronicReceiptGateway.kt
++++ b/core/network/src/main/java/app/gaslk/core/network/ElectronicReceiptGateway.kt
+@@ -8,14 +8,14 @@ class ElectronicReceiptGateway(
+     private val responseClient: ResponsePhpClient,
+     private val operationContextStore: OperationContextStore,
+ ) {
+-    suspend fun setEnabled(enabled: Boolean): AccountOperationResult {
+-        val context = operationContextStore.electronicReceipt()
++    suspend fun setEnabled(enabled: Boolean, accountNumber: String? = null): AccountOperationResult {
++        val context = operationContextStore.electronicReceipt(accountNumber)
+             ?: throw MissingOperationContextException("Electronic receipt operation context is unavailable")
+         val response = responseClient.postCurrentForm("/lk/backend_functions.php", mapOf(
+             "action" to "update_profile",
+             "notify_enable" to if (enabled) "1" else "0",
+             "notify_email" to if (enabled) context.email else "",
+-        ))
++        ), refererPath = "/lk/kvitanci.php")
+         responseClient.requireExplicitSuccess(response)
+         val notification = responseClient.postCurrentForm("/lk/backend_functions.php", mapOf(
+             "action" to "update_notifications",
+@@ -23,7 +23,7 @@ class ElectronicReceiptGateway(
+             "abonent_uuid" to context.abonentUuid,
+             "email" to context.email,
+             "enable" to if (enabled) "1" else "0",
+-        ))
++        ), refererPath = "/lk/kvitanci.php")
+         responseClient.requireExplicitSuccess(notification)
+         return AccountOperationResult(
+             success = true,
+diff --git a/core/network/src/main/java/app/gaslk/core/network/OperationContextStore.kt b/core/network/src/main/java/app/gaslk/core/network/OperationContextStore.kt
+index 82a0406..f63547d 100644
+--- a/core/network/src/main/java/app/gaslk/core/network/OperationContextStore.kt
++++ b/core/network/src/main/java/app/gaslk/core/network/OperationContextStore.kt
+@@ -42,20 +42,47 @@ data class BackendOperationContext(
+ 
+ class OperationContextStore {
+     @Volatile private var current: BackendOperationContext = BackendOperationContext()
++    private val byAccount = linkedMapOf<String, BackendOperationContext>()
+ 
++    @Synchronized
+     fun replace(value: BackendOperationContext) {
+-        current = value
++        val account = value.accountNumber?.takeIf { it.isNotBlank() }
++        if (account == null) {
++            current = value
++            return
++        }
++        val previous = byAccount[account]
++        val merged = if (previous == null) value else BackendOperationContext(
++            accountNumber = account,
++            meters = value.meters.ifEmpty { previous.meters },
++            payment = value.payment ?: previous.payment,
++            accounts = value.accounts ?: previous.accounts,
++            electronicReceipt = value.electronicReceipt ?: previous.electronicReceipt,
++        )
++        byAccount[account] = merged
++        current = merged
+     }
+ 
++    @Synchronized
+     fun meter(operationKey: String, expectedAccount: String? = null): MeterOperationContext? {
+-        if (expectedAccount.isNullOrBlank() || expectedAccount != current.accountNumber) return null
+-        return current.meters[operationKey]
++        val context = forAccount(expectedAccount) ?: return null
++        return context.meters[operationKey]
+     }
+-    fun payment(): PaymentOperationContext? = current.payment
+-    fun accounts(): AccountOperationContext? = current.accounts
+-    fun electronicReceipt(): ElectronicReceiptOperationContext? = current.electronicReceipt
++    @Synchronized fun payment(expectedAccount: String? = null): PaymentOperationContext? =
++        forAccount(expectedAccount)?.payment
++    @Synchronized fun accounts(expectedAccount: String? = null): AccountOperationContext? =
++        forAccount(expectedAccount)?.accounts
++    @Synchronized fun electronicReceipt(expectedAccount: String? = null): ElectronicReceiptOperationContext? =
++        forAccount(expectedAccount)?.electronicReceipt
+ 
++    @Synchronized
+     fun clear() {
++        byAccount.clear()
+         current = BackendOperationContext()
+     }
++
++    private fun forAccount(expectedAccount: String?): BackendOperationContext? {
++        if (expectedAccount.isNullOrBlank()) return current
++        return byAccount[expectedAccount]
++    }
+ }
+diff --git a/core/network/src/main/java/app/gaslk/core/network/PaymentGateway.kt b/core/network/src/main/java/app/gaslk/core/network/PaymentGateway.kt
+index 34628f6..092ff15 100644
+--- a/core/network/src/main/java/app/gaslk/core/network/PaymentGateway.kt
++++ b/core/network/src/main/java/app/gaslk/core/network/PaymentGateway.kt
+@@ -12,7 +12,7 @@ class PaymentGateway(
+ ) {
+     suspend fun createPayment(request: PaymentRequest): PaymentLink {
+         require(request.amountRubles > 0.0) { "Payment amount must be positive" }
+-        val context = operationContextStore.payment()
++        val context = operationContextStore.payment(request.accountNumber)
+             ?: throw MissingOperationContextException("Payment operation context is unavailable")
+         val response = responseClient.postCurrentForm("/lk/profile.php", mapOf(
+             "action" to "create_payment",
+@@ -20,6 +20,7 @@ class PaymentGateway(
+             "amount" to BigDecimal.valueOf(request.amountRubles).setScale(2, RoundingMode.HALF_UP).toPlainString(),
+             "uuid" to context.accountUuid,
+             "num_lk" to context.accountNumber,
++            "sber_phone" to "",
+         ))
+         responseClient.requireExplicitSuccess(response)
+         val obj = response as? JsonObject ?: throw BackendCompatibilityException("Payment response is not an object")
+diff --git a/core/network/src/main/java/app/gaslk/core/network/ReceiptGateway.kt b/core/network/src/main/java/app/gaslk/core/network/ReceiptGateway.kt
+index 96788cc..325321f 100644
+--- a/core/network/src/main/java/app/gaslk/core/network/ReceiptGateway.kt
++++ b/core/network/src/main/java/app/gaslk/core/network/ReceiptGateway.kt
+@@ -25,8 +25,8 @@ class ReceiptGateway(
+             if (!account.matches(Regex("""\d{12}"""))) {
+                 throw BackendCompatibilityException("Receipt account is missing")
+             }
+-            // Resolve currentUserData.uuid from the fresh receipt page for THIS account,
+-            // rather than reusing mutable global operation context from another screen.
++            // Resolve the identifier from a fresh page belonging to the selected account.
++            // This prevents another screen's background refresh from changing the PDF owner.
+             val pageUrl = BackendConfig.baseUrl.resolve("/lk/kvitanci.php")!!.newBuilder()
+                 .addQueryParameter("account", account).build()
+             val uuid = SessionPageClient(client).get(
+@@ -44,7 +44,7 @@ class ReceiptGateway(
+             }
+             val result = responseClient.postCurrentForm("/lk/backend_functions.php", mapOf(
+                 "action" to "get_receipt", "uuid" to uuid, "date" to date,
+-            )).jsonObject
++            ), refererPath = "/lk/kvitanci.php").jsonObject
+             if (result["error"] != null) throw BackendOperationException("Сервис не предоставил квитанцию")
+             val encoded = result["receipt"]?.jsonPrimitive?.content
+                 ?: throw BackendCompatibilityException("Receipt field missing")
+diff --git a/core/network/src/main/java/app/gaslk/core/network/ResponsePhpClient.kt b/core/network/src/main/java/app/gaslk/core/network/ResponsePhpClient.kt
+index fd82438..6db6bc5 100644
+--- a/core/network/src/main/java/app/gaslk/core/network/ResponsePhpClient.kt
++++ b/core/network/src/main/java/app/gaslk/core/network/ResponsePhpClient.kt
+@@ -48,7 +48,11 @@ class ResponsePhpClient(
+     }
+ 
+     /** Current cabinet uses backend_functions.php (form or JSON), with explicit JSON acknowledgements. */
+-    suspend fun postCurrentForm(path: String, fields: Map<String, String>): JsonElement = withContext(Dispatchers.IO) {
++    suspend fun postCurrentForm(
++        path: String,
++        fields: Map<String, String>,
++        refererPath: String = "/lk/profile.php",
++    ): JsonElement = withContext(Dispatchers.IO) {
+         val url = BackendConfig.baseUrl.resolve(path) ?: throw BackendCompatibilityException("Invalid backend path")
+         if (!SessionPageClient.sameOrigin(BackendConfig.baseUrl, url)) {
+             throw BackendCompatibilityException("Cross-origin backend operation")
+@@ -57,7 +61,7 @@ class ResponsePhpClient(
+         executeJson(Request.Builder().url(url)
+             .header("Accept", "application/json")
+             .header("X-Requested-With", "XMLHttpRequest")
+-            .header("Referer", BackendConfig.baseUrl.resolve("/lk/profile.php").toString())
++            .header("Referer", BackendConfig.baseUrl.resolve(refererPath).toString())
+             .post(form).build())
+     }
+ 
+diff --git a/core/network/src/main/java/app/gaslk/core/network/parsers/ProfilePageParser.kt b/core/network/src/main/java/app/gaslk/core/network/parsers/ProfilePageParser.kt
+index ae40976..7045711 100644
+--- a/core/network/src/main/java/app/gaslk/core/network/parsers/ProfilePageParser.kt
++++ b/core/network/src/main/java/app/gaslk/core/network/parsers/ProfilePageParser.kt
+@@ -480,37 +480,36 @@ class ProfilePageParser {
+     }
+ 
+     private fun parseServiceCenter(doc: Document): ServiceCenter? {
+-        // The current LK has a dedicated contact card. Never scan the whole page:
+-        // twelve-digit account numbers in its account switcher are NOT phone numbers.
+-        val contact = doc.selectFirst(".card.payment-history-card .service-info")
+-            ?: doc.selectFirst(".service-info")
+-        if (contact != null) {
+-            val name = ParserSupport.clean(contact.selectFirst(".service-name")?.text())
+-                .ifBlank { "Центр обслуживания" }
+-            val phones = contact.select("a.service-phone[href^=tel:]")
+-                .map { ParserSupport.clean(it.text()) }
+-                .filter { phone -> phone.count(Char::isDigit) in 10..11 }
+-                .distinct()
+-            return ServiceCenter(name, phones)
+-        }
+-
+-        // Compatibility with legacy cabinet HTML: only search the explicit phone table row.
++        val direct = doc.selectFirst(".service-info")
+         val heading = doc.getAllElements().firstOrNull {
+-            ParserSupport.clean(it.ownText()).contains("Ваш центр", true)
+-        } ?: return null
+-        val root = heading.closest("section,article,div.card") ?: heading.parent() ?: return null
+-        val name = ParserSupport.labelValue(root, listOf("Название"))
+-            ?: "Центр обслуживания"
+-        val phoneRow = root.select("tr").firstOrNull {
+-            it.text().contains("Номер телефона", ignoreCase = true)
++            val value = ParserSupport.clean(it.ownText())
++            value.contains("Ваш центр", true) ||
++                value.contains("Центр обслуживания", true) ||
++                value.contains("Ваше подразделение", true)
+         }
+-        val phoneText = phoneRow?.select("td")?.lastOrNull()?.text().orEmpty()
+-        val phones = Regex("(?:\\+7|8)\\s*\\(?\\d{3,5}\\)?[\\d\\s-]{5,}")
+-            .findAll(phoneText)
+-            .map { ParserSupport.clean(it.value).trimEnd() }
+-            .filter { it.count(Char::isDigit) in 10..11 }
+-            .distinct().toList()
+-        return if (name != "Центр обслуживания" || phones.isNotEmpty()) ServiceCenter(name, phones) else null
++        val root = direct ?: heading?.closest("section,article,.card") ?: heading?.parent() ?: return null
++        val text = ParserSupport.clean(root.text())
++        val name = root.selectFirst(".service-name")?.text()?.let(ParserSupport::clean)?.takeIf { it.isNotBlank() }
++            ?: ParserSupport.labelValue(root, listOf("Название"))
++            ?: Regex("(?i)([А-ЯЁ][^\\n]{3,}(?:участок|МРУЭГХ)[^\\n]*)").find(text)?.groupValues?.get(1)
++        val linkedPhones = root.select("a[href^=tel:], .service-phone").mapNotNull { link ->
++            val candidate = link.text().takeIf { it.isNotBlank() }
++                ?: link.attr("href").removePrefix("tel:")
++            normalizePhone(candidate)
++        }
++        val phones = linkedPhones.ifEmpty {
++            Regex("(?<!\\d)(?:\\+7|8)\\s*\\(?\\d{3,5}\\)?[\\d\\s-]{5,}(?!\\d)")
++                .findAll(text).mapNotNull { normalizePhone(it.value) }.toList()
++        }.distinct()
++        return if (name != null || phones.isNotEmpty()) ServiceCenter(name ?: "Центр обслуживания", phones) else null
++    }
++
++    private fun normalizePhone(value: String): String? {
++        val cleaned = ParserSupport.clean(value)
++        val digits = cleaned.filter(Char::isDigit)
++        // A 12-digit sequence is an account number, even when it starts with 8.
++        if (digits.length != 11 || (digits.firstOrNull() != '7' && digits.firstOrNull() != '8')) return null
++        return cleaned
+     }
+ 
+     private fun parseAppeals(doc: Document): List<Appeal> {
+@@ -597,10 +596,14 @@ class ProfilePageParser {
+ 
+     private fun extractCommonOperationValues(doc: Document, html: String, accountNumber: String?): CommonValues = CommonValues(
+         userId = namedValue(doc, html, "UserID") ?: namedValue(doc, html, "userID") ?: namedValue(doc, html, "iduser"),
+-        accountUuid = (if (doc.selectFirst(".dropdown-item[data-account]") != null) namedValue(doc, html, "abonentUuid") else null)
++        accountUuid = scriptObjectValue(html, listOf("currentUserData"), "uuid")
++            ?: scriptObjectValue(html, listOf("profileData", "pokazaniaData"), "abonentUuid")
++            ?: (if (doc.selectFirst(".dropdown-item[data-account]") != null) namedValue(doc, html, "abonentUuid") else null)
+             ?: namedValue(doc, html, "UUID") ?: namedValue(doc, html, "uuid") ?: namedValue(doc, html, "abonentUuid") ?: Regex("(?i)\\b(?:uuid|abonentUuid)\\s*:\\s*[\\\"\u0027]([0-9a-f-]{36})[\\\"\u0027]").find(html)?.groupValues?.getOrNull(1),
+-        abonentUuid = namedValue(doc, html, "abonentUuid"),
+-        accountNumber = namedValue(doc, html, "NUMLK") ?: namedValue(doc, html, "numLK") ?: accountNumber,
++        abonentUuid = scriptObjectValue(html, listOf("profileData", "pokazaniaData"), "abonentUuid")
++            ?: namedValue(doc, html, "abonentUuid"),
++        accountNumber = scriptObjectValue(html, listOf("currentUserData"), "accountNumber")
++            ?: namedValue(doc, html, "NUMLK") ?: namedValue(doc, html, "numLK") ?: accountNumber,
+         primaryAccountNumber = doc.selectFirst(".account-card.primary .account-number")?.text()?.let { extractAccount(it) }
+             ?: namedValue(doc, html, "osnovNum") ?: accountNumber,
+         payToken = namedValue(doc, html, "payToken"),
+@@ -613,12 +616,22 @@ class ProfilePageParser {
+         root.selectFirst("*[data-${name.lowercase()}]")?.attr("data-${name.lowercase()}")?.takeIf { it.isNotBlank() }?.let { return it }
+         val patterns = listOf(
+             Regex("(?i)[\"']${Regex.escape(name)}[\"']\\s*:\\s*[\"']([^\"']+)[\"']"),
++            Regex("(?i)\\b${Regex.escape(name)}\\s*:\\s*[\"']([^\"']+)[\"']"),
+             Regex("(?i)\\b${Regex.escape(name)}\\s*=\\s*[\"']([^\"']+)[\"']"),
+             Regex("(?i)${Regex.escape(name)}=([^&\"'\\s<>]+)"),
+         )
+         return patterns.firstNotNullOfOrNull { pattern -> pattern.find(fullHtml)?.groupValues?.getOrNull(1)?.let(::decode) }
+     }
+ 
++    private fun scriptObjectValue(html: String, objectNames: List<String>, property: String): String? =
++        objectNames.firstNotNullOfOrNull { objectName ->
++            val body = Regex(
++                "(?is)\\b(?:const|let|var)\\s+${Regex.escape(objectName)}\\s*=\\s*\\{(.{0,12000}?)\\}\\s*;",
++            ).find(html)?.groupValues?.getOrNull(1) ?: return@firstNotNullOfOrNull null
++            Regex("(?i)(?:[\"']${Regex.escape(property)}[\"']|\\b${Regex.escape(property)})\\s*:\\s*[\"']([^\"']+)[\"']")
++                .find(body)?.groupValues?.getOrNull(1)?.let(::decode)
++        }
++
+     private fun findDeleteTarget(doc: Document, accountNumber: String): String? {
+         doc.select(".account-card[data-account-id]").firstOrNull { card ->
+             card.selectFirst(".account-number")?.text()?.contains(accountNumber) == true
+diff --git a/core/network/src/test/java/app/gaslk/core/network/OperationContextStoreTest.kt b/core/network/src/test/java/app/gaslk/core/network/OperationContextStoreTest.kt
+new file mode 100644
+index 0000000..7d8db8a
+--- /dev/null
++++ b/core/network/src/test/java/app/gaslk/core/network/OperationContextStoreTest.kt
+@@ -0,0 +1,48 @@
++package app.gaslk.core.network
++
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertNotNull
++import org.junit.Assert.assertNull
++import org.junit.Test
++
++class OperationContextStoreTest {
++    @Test fun sectionRefreshKeepsOperationsBoundToTheirAccount() {
++        val store = OperationContextStore()
++        store.replace(
++            BackendOperationContext(
++                accountNumber = "111111111111",
++                meters = mapOf("meter-0" to MeterOperationContext("equipment-a", "abonent-a")),
++            ),
++        )
++        store.replace(
++            BackendOperationContext(
++                accountNumber = "111111111111",
++                payment = PaymentOperationContext("user-a", "account-a", "111111111111"),
++            ),
++        )
++        store.replace(
++            BackendOperationContext(
++                accountNumber = "222222222222",
++                payment = PaymentOperationContext("user-b", "account-b", "222222222222"),
++            ),
++        )
++
++        assertNotNull(store.meter("meter-0", "111111111111"))
++        assertEquals("account-a", store.payment("111111111111")?.accountUuid)
++        assertEquals("account-b", store.payment("222222222222")?.accountUuid)
++        assertNull(store.meter("meter-0", "222222222222"))
++    }
++
++    @Test fun clearRemovesEveryAccountContext() {
++        val store = OperationContextStore()
++        store.replace(
++            BackendOperationContext(
++                accountNumber = "111111111111",
++                payment = PaymentOperationContext("user", "account", "111111111111"),
++            ),
++        )
++        store.clear()
++        assertNull(store.payment("111111111111"))
++        assertNull(store.payment())
++    }
++}
+diff --git a/core/network/src/test/java/app/gaslk/core/network/parsers/CurrentServiceCenterParserTest.kt b/core/network/src/test/java/app/gaslk/core/network/parsers/CurrentServiceCenterParserTest.kt
+index 08c1baf..413a10c 100644
+--- a/core/network/src/test/java/app/gaslk/core/network/parsers/CurrentServiceCenterParserTest.kt
++++ b/core/network/src/test/java/app/gaslk/core/network/parsers/CurrentServiceCenterParserTest.kt
+@@ -18,8 +18,10 @@ class CurrentServiceCenterParserTest {
+               </div>
+             </div>
+         """.trimIndent()
+-        val result = ProfilePageParser().parse(html,
+-            "https://luganskgaz.chmng.ru/lk/profile.php?account=899999999901".toHttpUrl())
++        val result = ProfilePageParser().parse(
++            html,
++            "https://luganskgaz.chmng.ru/lk/profile.php?account=899999999901".toHttpUrl(),
++        )
+         assertEquals(listOf("8(123)456-78-90", "+7(123)456-78-91"), result.dashboard.serviceCenter?.phones)
+         assertEquals("Тестовое подразделение", result.dashboard.serviceCenter?.name)
+     }
+diff --git a/core/network/src/test/java/app/gaslk/core/network/parsers/CurrentSiteObjectParserTest.kt b/core/network/src/test/java/app/gaslk/core/network/parsers/CurrentSiteObjectParserTest.kt
+new file mode 100644
+index 0000000..8e83211
+--- /dev/null
++++ b/core/network/src/test/java/app/gaslk/core/network/parsers/CurrentSiteObjectParserTest.kt
+@@ -0,0 +1,28 @@
++package app.gaslk.core.network.parsers
++
++import okhttp3.HttpUrl.Companion.toHttpUrl
++import org.junit.Assert.assertEquals
++import org.junit.Test
++
++class CurrentSiteObjectParserTest {
++    @Test fun receiptContextUsesCurrentUserDataObject() {
++        val accountUuid = "11111111-1111-1111-1111-111111111111"
++        val html = """
++            <div class="dropdown-item active" data-account="123456789012">ЛС 123456789012</div>
++            <div class="month-item"><div class="month-name">Август 2026</div>
++              <button onclick="downloadReceipt('2026-08')">PDF</button></div>
++            <script>
++              const currentUserData = { uuid: '$accountUuid', accountNumber: '123456789012' };
++              const unrelated = { abonentUuid: '22222222-2222-2222-2222-222222222222' };
++            </script>
++        """.trimIndent()
++
++        val parsed = ProfilePageParser().parse(
++            html,
++            "https://luganskgaz.chmng.ru/lk/kvitanci.php".toHttpUrl(),
++        )
++
++        assertEquals(accountUuid, parsed.operationContext.payment?.accountUuid)
++        assertEquals("123456789012", parsed.operationContext.payment?.accountNumber)
++    }
++}
+diff --git a/core/network/src/test/java/app/gaslk/core/network/parsers/ServiceParserTest.kt b/core/network/src/test/java/app/gaslk/core/network/parsers/ServiceParserTest.kt
+index aadc589..b3f2b53 100644
+--- a/core/network/src/test/java/app/gaslk/core/network/parsers/ServiceParserTest.kt
++++ b/core/network/src/test/java/app/gaslk/core/network/parsers/ServiceParserTest.kt
+@@ -12,4 +12,26 @@ class ServiceParserTest {
+         assertEquals(1, parsed.dashboard.appeals.size)
+         assertEquals("Закрыто", parsed.dashboard.appeals.single().status)
+     }
++
++    @Test fun accountNumberIsNeverParsedAsServicePhone() {
++        val html = """
++            <div class="dropdown-item active" data-account="812345678901">ЛС 812345678901</div>
++            <div class="card">
++              <h3>Центр обслуживания</h3>
++              <div class="service-info">
++                <div class="service-name">Тестовое МРУЭГХ, тестовый участок</div>
++                <a class="service-phone" href="tel:88573572809">8 (85735) 7-28-09</a>
++                <a class="service-phone" href="tel:+79591202260">+7 959 120-22-60</a>
++              </div>
++            </div>
++        """.trimIndent()
++
++        val parsed = ProfilePageParser().parse(
++            html,
++            "https://luganskgaz.chmng.ru/lk/profile.php".toHttpUrl(),
++        )
++
++        assertEquals(2, parsed.dashboard.serviceCenter?.phones?.size)
++        assertFalse(parsed.dashboard.serviceCenter?.phones.orEmpty().any { it.filter(Char::isDigit).length == 12 })
++    }
+ }
+diff --git a/feature/payments/src/main/java/app/gaslk/feature/payments/PaymentsViewModel.kt b/feature/payments/src/main/java/app/gaslk/feature/payments/PaymentsViewModel.kt
+index d632a67..1f7af79 100644
+--- a/feature/payments/src/main/java/app/gaslk/feature/payments/PaymentsViewModel.kt
++++ b/feature/payments/src/main/java/app/gaslk/feature/payments/PaymentsViewModel.kt
+@@ -8,6 +8,7 @@ import app.gaslk.core.model.PaymentMethod
+ import app.gaslk.core.model.PaymentRequest
+ import app.gaslk.core.network.*
+ import dagger.hilt.android.lifecycle.HiltViewModel
++import kotlinx.coroutines.Job
+ import kotlinx.coroutines.channels.Channel
+ import kotlinx.coroutines.flow.*
+ import kotlinx.coroutines.launch
+@@ -49,13 +50,23 @@ class PaymentsViewModel @Inject constructor(
+     private val repository: DashboardRepository,
+     private val paymentGateway: PaymentGateway,
+     private val authGateway: AuthGateway,
++    private val accountScope: AccountSelectionContext,
+ ) : ViewModel() {
+     private val _state = MutableStateFlow<PaymentsUiState>(PaymentsUiState.Loading)
+     val state = _state.asStateFlow()
+     private val _effects = Channel<PaymentsEffect>(Channel.BUFFERED)
+     val effects = _effects.receiveAsFlow()
++    private var loadJob: Job? = null
+ 
+-    init { load() }
++    init {
++        load()
++        viewModelScope.launch {
++            accountScope.selection.drop(1).distinctUntilChanged().collect { selected ->
++                val displayed = (_state.value as? PaymentsUiState.Content)?.accountNumber ?: return@collect
++                if (!selected.accountNumber.isNullOrBlank() && selected.accountNumber != displayed) load()
++            }
++        }
++    }
+     fun retry() = load()
+ 
+     fun updateAmount(value: String) {
+@@ -122,7 +133,7 @@ class PaymentsViewModel @Inject constructor(
+             // Phase 2 mutates server state. Network/5xx/compatibility failure after this point can be
+             // ambiguous, so a new payment is blocked until the user verifies or explicitly closes it.
+             try {
+-                val link = paymentGateway.createPayment(PaymentRequest(amount!!, state.method))
++                val link = paymentGateway.createPayment(PaymentRequest(amount!!, state.method, prepared.accountNumber))
+                 _state.value = prepared.copy(
+                     creating = false,
+                     paymentLaunched = true,
+@@ -212,21 +223,24 @@ class PaymentsViewModel @Inject constructor(
+         }
+     }
+ 
+-    private fun load() = viewModelScope.launch {
+-        _state.value = PaymentsUiState.Loading
+-        try {
+-            val data = repository.refreshNetwork().snapshot
+-            val suggested = if (data.balance.headlineKind == app.gaslk.core.model.BalanceKind.DEBT) {
+-                data.balance.headline?.rubles?.takeIf { it > 0.0 }?.let { String.format(java.util.Locale.US, "%.2f", it) }.orEmpty()
+-            } else ""
+-            _state.value = PaymentsUiState.Content(data.balance, data.profile.accountNumber, suggested)
+-        } catch (e: Throwable) {
+-            if (e is kotlinx.coroutines.CancellationException) throw e
+-            if (e is SessionExpiredException) {
+-                authGateway.clearLocalSession()
+-                _effects.send(PaymentsEffect.SessionExpired)
+-            } else {
+-                _state.value = PaymentsUiState.Error(mapLoadError(e))
++    private fun load() {
++        loadJob?.cancel()
++        loadJob = viewModelScope.launch {
++            _state.value = PaymentsUiState.Loading
++            try {
++                val data = repository.refreshNetwork().snapshot
++                val suggested = if (data.balance.headlineKind == app.gaslk.core.model.BalanceKind.DEBT) {
++                    data.balance.headline?.rubles?.takeIf { it > 0.0 }?.let { String.format(java.util.Locale.US, "%.2f", it) }.orEmpty()
++                } else ""
++                _state.value = PaymentsUiState.Content(data.balance, data.profile.accountNumber, suggested)
++            } catch (e: Throwable) {
++                if (e is kotlinx.coroutines.CancellationException) throw e
++                if (e is SessionExpiredException) {
++                    authGateway.clearLocalSession()
++                    _effects.send(PaymentsEffect.SessionExpired)
++                } else {
++                    _state.value = PaymentsUiState.Error(mapLoadError(e))
++                }
+             }
+         }
+     }
+diff --git a/feature/receipts/src/main/java/app/gaslk/feature/receipts/ReceiptsViewModel.kt b/feature/receipts/src/main/java/app/gaslk/feature/receipts/ReceiptsViewModel.kt
+index 6021557..7c76e5b 100644
+--- a/feature/receipts/src/main/java/app/gaslk/feature/receipts/ReceiptsViewModel.kt
++++ b/feature/receipts/src/main/java/app/gaslk/feature/receipts/ReceiptsViewModel.kt
+@@ -12,6 +12,7 @@ import app.gaslk.core.network.*
+ import app.gaslk.core.security.EncryptedFileStore
+ import dagger.hilt.android.lifecycle.HiltViewModel
+ import dagger.hilt.android.qualifiers.ApplicationContext
++import kotlinx.coroutines.Job
+ import kotlinx.coroutines.channels.Channel
+ import kotlinx.coroutines.flow.*
+ import kotlinx.coroutines.launch
+@@ -22,6 +23,7 @@ sealed interface ReceiptsUiState {
+     data object Loading : ReceiptsUiState
+     data class Content(
+         val receipts: List<Receipt>,
++        val accountNumber: String? = null,
+         val electronicReceipt: ElectronicReceiptPreference? = null,
+         val busyUrl: String? = null,
+         val preferenceBusy: Boolean = false,
+@@ -46,6 +48,7 @@ class ReceiptsViewModel @Inject constructor(
+     private val receiptGateway: ReceiptGateway,
+     private val electronicReceiptGateway: ElectronicReceiptGateway,
+     private val authGateway: AuthGateway,
++    private val accountScope: AccountSelectionContext,
+     encryptedFileStore: EncryptedFileStore,
+ ) : ViewModel() {
+     private val archive = ReceiptArchive(context, encryptedFileStore)
+@@ -53,10 +56,19 @@ class ReceiptsViewModel @Inject constructor(
+     val state = _state.asStateFlow()
+     private val _effects = Channel<ReceiptsEffect>(Channel.BUFFERED)
+     val effects = _effects.receiveAsFlow()
++    private var loadJob: Job? = null
+ 
+     init {
+         archive.clearTransient()
+         load()
++        viewModelScope.launch {
++            accountScope.selection.drop(1).distinctUntilChanged().collect { selected ->
++                val displayed = (_state.value as? ReceiptsUiState.Content)?.accountNumber ?: return@collect
++                if (!selected.accountNumber.isNullOrBlank() && selected.accountNumber != displayed) {
++                    load(force = true)
++                }
++            }
++        }
+     }
+ 
+     fun retry() = load(true)
+@@ -75,7 +87,7 @@ class ReceiptsViewModel @Inject constructor(
+         _state.value = current.copy(preferenceBusy = true)
+         viewModelScope.launch {
+             try {
+-                electronicReceiptGateway.setEnabled(enabled)
++                electronicReceiptGateway.setEnabled(enabled, current.accountNumber)
+             } catch (t: Throwable) {
+                 if (t is kotlinx.coroutines.CancellationException) throw t
+                 if (t is SessionExpiredException) {
+@@ -129,25 +141,29 @@ class ReceiptsViewModel @Inject constructor(
+         }
+     }
+ 
+-    private fun load(force: Boolean = false) = viewModelScope.launch {
+-        _state.value = ReceiptsUiState.Loading
+-        try {
+-            val loaded = if (force) repository.refreshNetwork(section = ProfileSection.RECEIPTS)
+-            else repository.load(section = ProfileSection.RECEIPTS)
+-            _state.value = content(loaded.snapshot, loaded.source is DashboardSource.Cache)
+-        } catch (t: Throwable) {
+-            if (t is kotlinx.coroutines.CancellationException) throw t
+-            if (t is SessionExpiredException) {
+-                authGateway.clearLocalSession()
+-                _effects.send(ReceiptsEffect.SessionExpired)
+-            } else {
+-                _state.value = ReceiptsUiState.Error(mapLoadError(t))
++    private fun load(force: Boolean = false) {
++        loadJob?.cancel()
++        loadJob = viewModelScope.launch {
++            _state.value = ReceiptsUiState.Loading
++            try {
++                val loaded = if (force) repository.refreshNetwork(section = ProfileSection.RECEIPTS)
++                else repository.load(section = ProfileSection.RECEIPTS)
++                _state.value = content(loaded.snapshot, loaded.source is DashboardSource.Cache)
++            } catch (t: Throwable) {
++                if (t is kotlinx.coroutines.CancellationException) throw t
++                if (t is SessionExpiredException) {
++                    authGateway.clearLocalSession()
++                    _effects.send(ReceiptsEffect.SessionExpired)
++                } else {
++                    _state.value = ReceiptsUiState.Error(mapLoadError(t))
++                }
+             }
+         }
+     }
+ 
+     private fun content(snapshot: DashboardSnapshot, offline: Boolean) = ReceiptsUiState.Content(
+         receipts = snapshot.receipts,
++        accountNumber = snapshot.profile.accountNumber,
+         electronicReceipt = snapshot.electronicReceipt,
+         offline = offline,
+         archivedUrls = snapshot.receipts.filter(archive::contains).map { it.url }.toSet(),
