@@ -460,6 +460,7 @@ class ProfilePageParser {
 
     private fun parseElectronicReceiptPreference(doc: Document, profileEmail: String?): ElectronicReceiptPreference? {
         val notifyInput = doc.select("input").firstOrNull { input ->
+            input.id().equals("emailToggle", true) ||
             input.attr("name").equals("isNotify", true) ||
                 input.attr("name").contains("notify", true) ||
                 input.id().contains("notify", true)

@@ -68,4 +68,45 @@ class ProfilePageParserTest {
         assertEquals(12.0, dashboard.readings[0].consumption!!, 0.001)
         assertEquals("Принято", dashboard.readings[0].status)
     }
+
+    @Test fun currentEmailToggleIsRecognizedAndCanBeEnabled() {
+        val html = """
+            <div class="dropdown-item active" data-account="123456789012">123456789012</div>
+            <h1>Электронные квитанции</h1>
+            <form id="emailSettingsForm">
+              <label>Получать квитанции на e-mail</label>
+              <input type="checkbox" id="emailToggle" checked>
+              <input type="email" id="emailInput" value="test@example.invalid" disabled>
+            </form>
+            <script>const currentUserData = {
+              uuid: '11111111-2222-4333-8444-555555555555',
+              accountNumber: '123456789012'
+            };</script>
+        """.trimIndent()
+
+        val parsed = ProfilePageParser().parse(
+            html,
+            "https://luganskgaz.chmng.ru/lk/kvitanci.php?account=123456789012".toHttpUrl(),
+        )
+
+        assertEquals(true, parsed.dashboard.electronicReceipt?.enabled)
+        assertEquals("test@example.invalid", parsed.dashboard.electronicReceipt?.email)
+        assertEquals("11111111-2222-4333-8444-555555555555", parsed.operationContext.electronicReceipt?.abonentUuid)
+    }
+
+    @Test fun currentUncheckedEmailToggleIsRecognizedAsDisabled() {
+        val html = """
+            <h1>Электронные квитанции</h1>
+            <input type="checkbox" id="emailToggle">
+            <input type="email" id="emailInput" value="user@example.test">
+        """.trimIndent()
+
+        val parsed = ProfilePageParser().parse(
+            html,
+            "https://luganskgaz.chmng.ru/lk/kvitanci.php".toHttpUrl(),
+        )
+
+        assertEquals(false, parsed.dashboard.electronicReceipt?.enabled)
+        assertEquals("user@example.test", parsed.dashboard.electronicReceipt?.email)
+    }
 }

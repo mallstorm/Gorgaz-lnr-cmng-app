@@ -3,6 +3,7 @@ package app.gaslk.core.session
 import app.gaslk.core.database.DashboardCacheStore
 import app.gaslk.core.network.*
 import app.gaslk.core.security.BiometricSettingsStore
+import app.gaslk.core.security.EncryptedCredentialStore
 import app.gaslk.core.security.PrivateFilesCleaner
 import app.gaslk.core.security.RelockPolicy
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,11 +24,14 @@ sealed interface AppSessionState {
 /** Dependencies are separated so lifecycle transitions can be tested without Android or a live account. */
 internal interface SessionActions {
     fun hasCookies(): Boolean
+    fun hasSavedCredentials(): Boolean
     fun biometricEnabled(): Boolean
     fun timeoutSeconds(): Int
     fun clearSelection()
     fun clearSession()
+    fun clearSavedCredentials()
     suspend fun validate()
+    suspend fun reauthenticate(): Boolean
     suspend fun clearPrivateData()
 }
 
@@ -38,16 +42,24 @@ class SessionCoordinator internal constructor(private val actions: SessionAction
         authGateway: AuthGateway,
         profileGateway: ProfileGateway,
         biometricSettings: BiometricSettingsStore,
+        credentialStore: EncryptedCredentialStore,
         dashboardCache: DashboardCacheStore,
         privateFiles: PrivateFilesCleaner,
         accountSelection: AccountSelectionContext,
     ) : this(object : SessionActions {
         override fun hasCookies() = cookieJar.hasCookiesFor()
+        override fun hasSavedCredentials() = credentialStore.hasCredentials()
         override fun biometricEnabled() = biometricSettings.isEnabled()
         override fun timeoutSeconds() = biometricSettings.relockTimeoutSeconds()
         override fun clearSelection() = accountSelection.clear()
         override fun clearSession() = authGateway.clearLocalSession()
+        override fun clearSavedCredentials() { credentialStore.clear() }
         override suspend fun validate() { profileGateway.loadDashboard() }
+        override suspend fun reauthenticate(): Boolean {
+            val saved = credentialStore.load() ?: return false
+            authGateway.login(saved.login, saved.password)
+            return true
+        }
         override suspend fun clearPrivateData() {
             runCatching { dashboardCache.clear() }
             privateFiles.clear()
@@ -61,7 +73,7 @@ class SessionCoordinator internal constructor(private val actions: SessionAction
 
     suspend fun bootstrap() {
         if (_state.value != AppSessionState.Booting) return
-        if (!actions.hasCookies()) {
+        if (!actions.hasCookies() && !actions.hasSavedCredentials()) {
             actions.clearSelection()
             _state.value = AppSessionState.Guest
             return
@@ -71,7 +83,7 @@ class SessionCoordinator internal constructor(private val actions: SessionAction
             _state.value = AppSessionState.Locked()
             return
         }
-        validateStoredSession()
+        if (actions.hasCookies()) validateStoredSession() else restoreSavedCredentials()
     }
 
     suspend fun onBiometricUnlocked() {
@@ -79,15 +91,19 @@ class SessionCoordinator internal constructor(private val actions: SessionAction
         backgroundedAtMillis = null
         locked.resume?.let {
             // A local lock does not expire cookies, clear the account, or contact the server.
-            _state.value = it
+            if (it == AppSessionState.Expired && actions.hasSavedCredentials()) {
+                restoreSavedCredentials()
+            } else {
+                _state.value = it
+            }
             return
         }
-        if (!actions.hasCookies()) {
+        if (!actions.hasCookies() && !actions.hasSavedCredentials()) {
             actions.clearSelection()
             _state.value = AppSessionState.Guest
             return
         }
-        validateRemote()
+        if (actions.hasCookies()) validateRemote() else restoreSavedCredentials()
     }
 
     fun onAuthenticated() {
@@ -136,7 +152,7 @@ class SessionCoordinator internal constructor(private val actions: SessionAction
             if (t is kotlinx.coroutines.CancellationException) throw t
             if (attempt != generation) return
             when (t) {
-                is SessionExpiredException -> expire()
+                is SessionExpiredException -> recoverExpiredSession(attempt)
                 is BackendCompatibilityException -> _state.value = AppSessionState.CompatibilityError(
                     "Формат личного кабинета изменился или сервис запросил дополнительную проверку.",
                 )
@@ -153,18 +169,76 @@ class SessionCoordinator internal constructor(private val actions: SessionAction
         }
     }
 
-    suspend fun onSessionExpired() { expire() }
+    suspend fun onSessionExpired() {
+        // Several visible features may observe the same expired cookie at once. The first one
+        // owns recovery; later callbacks must not clear cookies in the middle of that login.
+        if (_state.value == AppSessionState.Validating) return
+        if (_state.value is AppSessionState.Locked) {
+            generation++
+            backgroundedAtMillis = null
+            _state.value = AppSessionState.Locked(AppSessionState.Expired)
+            return
+        }
+        recoverExpiredSession(++generation)
+    }
 
     suspend fun onLoggedOut() {
         generation++
         backgroundedAtMillis = null
         actions.clearSelection()
         actions.clearSession()
+        actions.clearSavedCredentials()
         actions.clearPrivateData()
         _state.value = AppSessionState.Guest
     }
 
-    private suspend fun expire() {
+    private suspend fun restoreSavedCredentials() {
+        recoverExpiredSession(++generation)
+    }
+
+    private suspend fun recoverExpiredSession(attempt: Long) {
+        if (attempt != generation) return
+        if (!actions.hasSavedCredentials()) {
+            expirePermanently()
+            return
+        }
+        _state.value = AppSessionState.Validating
+        actions.clearSession()
+        try {
+            if (!actions.reauthenticate()) {
+                actions.clearSavedCredentials()
+                expirePermanently()
+                return
+            }
+            if (attempt == generation) {
+                actions.clearSelection()
+                _state.value = AppSessionState.Authenticated
+            }
+        } catch (t: Throwable) {
+            if (t is kotlinx.coroutines.CancellationException) throw t
+            if (attempt != generation) return
+            when (t) {
+                is AuthenticationRejectedException -> {
+                    actions.clearSavedCredentials()
+                    expirePermanently()
+                }
+                is BackendCompatibilityException -> _state.value = AppSessionState.CompatibilityError(
+                    "Сервис запросил дополнительную проверку, поэтому автоматический вход временно недоступен.",
+                )
+                is IOException -> _state.value = AppSessionState.AuthenticatedOffline
+                is BackendHttpException -> if (t.status >= 500) {
+                    _state.value = AppSessionState.AuthenticatedOffline
+                } else {
+                    _state.value = AppSessionState.CompatibilityError(
+                        "Сервис не смог восстановить сохранённый вход.",
+                    )
+                }
+                else -> _state.value = AppSessionState.AuthenticatedOffline
+            }
+        }
+    }
+
+    private suspend fun expirePermanently() {
         val wasLocked = _state.value is AppSessionState.Locked
         generation++
         backgroundedAtMillis = null

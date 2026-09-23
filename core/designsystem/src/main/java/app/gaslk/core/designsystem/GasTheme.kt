@@ -17,7 +17,9 @@ import androidx.compose.ui.platform.LocalContext
 enum class AppThemeMode(val storageKey: String, val title: String, val description: String) {
     CLASSIC("classic", "Классическая", "Текущее оформление приложения"),
     ARCTIC_BLUE("arctic_blue", "Арктический синий", "Глубокий холодный синий с контрастной карточкой"),
-    ICE_GLASS("ice_glass", "Ледяной светлый", "Светлый морозный стиль с голубым стеклом");
+    ICE_GLASS("ice_glass", "Ледяной светлый", "Светлый морозный стиль с голубым стеклом"),
+    SOFT_LIME("soft_lime", "Мягкий салатовый", "Спокойная светло-зелёная гамма без резкого контраста"),
+    SILVER_GLOSS("silver_gloss", "Серебристый блеск", "Светлая серая гамма с серебристым градиентом");
 
     companion object {
         fun fromStorage(value: String?): AppThemeMode = entries.firstOrNull { it.storageKey == value } ?: CLASSIC
@@ -104,6 +106,46 @@ private val IceGlass = lightColorScheme(
     onBackground = Color(0xFF101B2A),
 )
 
+private val SoftLime = lightColorScheme(
+    primary = Color(0xFF4F7F23),
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFE4F6CF),
+    onPrimaryContainer = Color(0xFF173900),
+    secondary = Color(0xFF719C43),
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFE8F4D9),
+    onSecondaryContainer = Color(0xFF243B11),
+    tertiary = Color(0xFF91AE42),
+    onTertiary = Color(0xFF233000),
+    tertiaryContainer = Color(0xFFF0F7CF),
+    onTertiaryContainer = Color(0xFF2B3600),
+    surface = Color(0xFFFCFFF8),
+    surfaceContainer = Color(0xFFF0F6E9),
+    surfaceContainerLow = Color(0xFFF7FBF2),
+    background = Color(0xFFF4F9EE),
+    onBackground = Color(0xFF1B2415),
+)
+
+private val SilverGloss = lightColorScheme(
+    primary = Color(0xFF566573),
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFE1E7EC),
+    onPrimaryContainer = Color(0xFF17232D),
+    secondary = Color(0xFF727D87),
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFE8ECEF),
+    onSecondaryContainer = Color(0xFF252E35),
+    tertiary = Color(0xFF8B969F),
+    onTertiary = Color(0xFF1C252C),
+    tertiaryContainer = Color(0xFFF0F3F5),
+    onTertiaryContainer = Color(0xFF293238),
+    surface = Color(0xFFFCFDFE),
+    surfaceContainer = Color(0xFFF0F2F4),
+    surfaceContainerLow = Color(0xFFF7F8F9),
+    background = Color(0xFFF3F5F6),
+    onBackground = Color(0xFF20262B),
+)
+
 private val ClassicDecor = AppThemeDecor(
     heroStart = Color(0xFF0B6E8E),
     heroMiddle = Color(0xFF1C7896),
@@ -153,6 +195,40 @@ private val IceDecor = AppThemeDecor(
     useLightHero = true,
 )
 
+private val SoftLimeDecor = AppThemeDecor(
+    heroStart = Color(0xFFEEF9DF),
+    heroMiddle = Color(0xFFD9EFBE),
+    heroEnd = Color(0xFFBEDB91),
+    heroContent = Color(0xFF23430C),
+    heroMuted = Color(0xFF527038),
+    heroDivider = Color(0xFF4F7F23).copy(alpha = .20f),
+    heroStatSurface = Color.White.copy(alpha = .62f),
+    heroPayContainer = Color(0xFF4F7F23),
+    heroPayContent = Color.White,
+    accountSelectorContainer = Color(0xFFF3F8ED),
+    cardContainer = Color(0xFFFCFFF8),
+    cardOutline = Color(0xFFD2E4BE),
+    activeNavContainer = Color(0xFFE1F1CD),
+    useLightHero = true,
+)
+
+private val SilverGlossDecor = AppThemeDecor(
+    heroStart = Color(0xFFFAFBFC),
+    heroMiddle = Color(0xFFE4E8EB),
+    heroEnd = Color(0xFFBBC3CA),
+    heroContent = Color(0xFF26313A),
+    heroMuted = Color(0xFF5E6A74),
+    heroDivider = Color(0xFF53616D).copy(alpha = .20f),
+    heroStatSurface = Color.White.copy(alpha = .68f),
+    heroPayContainer = Color(0xFF566573),
+    heroPayContent = Color.White,
+    accountSelectorContainer = Color(0xFFF1F3F5),
+    cardContainer = Color(0xFFFCFDFE),
+    cardOutline = Color(0xFFD1D7DC),
+    activeNavContainer = Color(0xFFE0E5E9),
+    useLightHero = true,
+)
+
 val LocalAppThemeMode = staticCompositionLocalOf { AppThemeMode.CLASSIC }
 val LocalAppThemeDecor = staticCompositionLocalOf { ClassicDecor }
 
@@ -197,11 +273,15 @@ fun GasTheme(content: @Composable () -> Unit) {
         AppThemeMode.CLASSIC -> if (isSystemInDarkTheme()) ClassicDark else ClassicLight
         AppThemeMode.ARCTIC_BLUE -> Arctic
         AppThemeMode.ICE_GLASS -> IceGlass
+        AppThemeMode.SOFT_LIME -> SoftLime
+        AppThemeMode.SILVER_GLOSS -> SilverGloss
     }
     val decor = when (mode) {
         AppThemeMode.CLASSIC -> ClassicDecor
         AppThemeMode.ARCTIC_BLUE -> ArcticDecor
         AppThemeMode.ICE_GLASS -> IceDecor
+        AppThemeMode.SOFT_LIME -> SoftLimeDecor
+        AppThemeMode.SILVER_GLOSS -> SilverGlossDecor
     }
 
     /*
@@ -212,6 +292,7 @@ fun GasTheme(content: @Composable () -> Unit) {
      */
     val heroLayoutMode = when (mode) {
         AppThemeMode.CLASSIC -> AppThemeMode.ARCTIC_BLUE
+        AppThemeMode.SOFT_LIME, AppThemeMode.SILVER_GLOSS -> AppThemeMode.ICE_GLASS
         else -> mode
     }
 

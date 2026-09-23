@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.gaslk.core.network.AuthGateway
 import app.gaslk.core.network.UserFacingErrorMapper
+import app.gaslk.core.security.EncryptedCredentialStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,7 +38,10 @@ data class AuthUiState(
 sealed interface AuthEffect { data object Authenticated : AuthEffect }
 
 @HiltViewModel
-class AuthViewModel @Inject constructor(private val gateway: AuthGateway) : ViewModel() {
+class AuthViewModel @Inject constructor(
+    private val gateway: AuthGateway,
+    private val credentialStore: EncryptedCredentialStore,
+) : ViewModel() {
     private val _state = MutableStateFlow(AuthUiState())
     val state = _state.asStateFlow()
     private val _effects = Channel<AuthEffect>(Channel.BUFFERED)
@@ -89,6 +93,18 @@ class AuthViewModel @Inject constructor(private val gateway: AuthGateway) : View
             _state.update { it.copy(submitting = true, error = null, info = null) }
             try {
                 gateway.login(state.login, state.password)
+                val credentialsStored = runCatching {
+                    credentialStore.save(state.login, state.password)
+                }.getOrElse {
+                    gateway.clearLocalSession()
+                    throw IllegalStateException("Не удалось зашифровать данные автоматического входа", it)
+                }
+                if (!credentialsStored) {
+                    // Do not leave an authenticated cookie behind when the user was promised a
+                    // durable automatic login but the encrypted write could not be committed.
+                    gateway.clearLocalSession()
+                    error("Не удалось безопасно сохранить данные для автоматического входа")
+                }
                 _state.update { it.copy(password = "", submitting = false) }
                 _effects.send(AuthEffect.Authenticated)
             } catch (error: Throwable) {

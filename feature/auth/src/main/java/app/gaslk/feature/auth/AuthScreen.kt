@@ -330,7 +330,7 @@ private fun AuthFormCard(
                         modifier = Modifier.size(18.dp),
                     )
                     Text(
-                        "Пароль не сохраняется. После входа хранится только зашифрованная серверная сессия.",
+                        "Логин и пароль хранятся только в зашифрованном виде с ключом Android Keystore и используются для скрытого восстановления входа. Ручной выход удаляет их.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

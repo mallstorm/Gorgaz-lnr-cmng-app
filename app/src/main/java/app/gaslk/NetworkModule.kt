@@ -14,6 +14,7 @@ import app.gaslk.core.reminders.ReminderSettingsStore
 import app.gaslk.core.reminders.VerificationPreferencesStore
 import app.gaslk.core.reminders.VerificationReminderScheduler
 import app.gaslk.core.security.EncryptedStringStore
+import app.gaslk.core.security.EncryptedCredentialStore
 import app.gaslk.core.security.EncryptedFileStore
 import app.gaslk.core.security.BiometricSettingsStore
 import app.gaslk.core.security.PrivateFilesCleaner
@@ -33,6 +34,7 @@ import javax.inject.Singleton
 object NetworkModule {
     @Provides @Singleton fun json(): Json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     @Provides @Singleton fun secureStore(@ApplicationContext context: Context) = EncryptedStringStore(context)
+    @Provides @Singleton fun credentialStore(store: EncryptedStringStore) = EncryptedCredentialStore(store)
     @Provides @Singleton fun encryptedFileStore() = EncryptedFileStore()
     @Provides @Singleton fun biometricSettings(@ApplicationContext context: Context) = BiometricSettingsStore(context)
     @Provides @Singleton fun privateFilesCleaner(@ApplicationContext context: Context) = PrivateFilesCleaner(context)
@@ -127,8 +129,9 @@ object NetworkModule {
         auth: AuthGateway,
         profile: ProfileGateway,
         biometric: BiometricSettingsStore,
+        credentials: EncryptedCredentialStore,
         dashboardCache: DashboardCacheStore,
         privateFiles: PrivateFilesCleaner,
         accountSelection: AccountSelectionContext,
-    ) = SessionCoordinator(cookieJar, auth, profile, biometric, dashboardCache, privateFiles, accountSelection)
+    ) = SessionCoordinator(cookieJar, auth, profile, biometric, credentials, dashboardCache, privateFiles, accountSelection)
 }

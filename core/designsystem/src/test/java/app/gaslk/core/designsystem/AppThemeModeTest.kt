@@ -9,6 +9,8 @@ class AppThemeModeTest {
         assertEquals(AppThemeMode.CLASSIC, AppThemeMode.fromStorage("classic"))
         assertEquals(AppThemeMode.ARCTIC_BLUE, AppThemeMode.fromStorage("arctic_blue"))
         assertEquals(AppThemeMode.ICE_GLASS, AppThemeMode.fromStorage("ice_glass"))
+        assertEquals(AppThemeMode.SOFT_LIME, AppThemeMode.fromStorage("soft_lime"))
+        assertEquals(AppThemeMode.SILVER_GLOSS, AppThemeMode.fromStorage("silver_gloss"))
     }
 
     @Test

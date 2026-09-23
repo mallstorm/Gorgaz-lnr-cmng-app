@@ -125,16 +125,21 @@ Expected response: object containing `link`.
 
 ### Electronic receipt preference
 
-```json
-{
-  "setEmailNotify": "1",
-  "isNotify": "0 | 1",
-  "userID": "<runtime>",
-  "payToken": "<runtime>",
-  "abonent_uuid": "<runtime>",
-  "numLK": "<current account>",
-  "email": "<profile email>"
-}
+Текущее состояние читается из checkbox `#emailToggle` на `/lk/kvitanci.php`.
+Изменение повторяет подтверждённый браузерный двухэтапный контракт:
+
+```text
+POST /lk/backend_functions.php
+action=update_profile
+notify_enable=0|1
+notify_email=<profile email or empty>
+
+POST /lk/backend_functions.php
+action=update_notifications
+account=<current account>
+abonent_uuid=<currentUserData.uuid>
+email=<profile email>
+enable=0|1
 ```
 
 ### Make account primary

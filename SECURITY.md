@@ -1,12 +1,13 @@
-# Security — GasLK 0.11.0-beta07
+# Security — GasLK 0.14.12-beta26
 
 ## Session
 
 - cleartext traffic запрещён;
-- password не сохраняется и удаляется из UI state после успешного login;
+- после успешного login логин и пароль сохраняются только в AES/GCM ciphertext в private SharedPreferences; AES key создаётся в Android Keystore и не экспортируется;
+- открытый пароль удаляется из UI state после успешного login и загружается из ciphertext только на время автоматической повторной авторизации;
 - CookieJar личного кабинета сохраняется только в AES/GCM ciphertext;
 - AES key создаётся в Android Keystore и не экспортируется;
-- logout очищает runtime operation context и cookies;
+- logout очищает runtime operation context, cookies и сохранённые учётные данные;
 - optional local re-lock не уничтожает действующую backend PHP-сессию.
 
 ## Public guest readings session
@@ -117,4 +118,4 @@ Optional lock uses Android BiometricPrompt/device credential. GasLK never receiv
 
 ## Logout / expiry wipe
 
-Подтверждённый logout и подтверждённое истечение backend session удаляют cookies/runtime tokens, runtime account selector, encrypted Room snapshot, encrypted receipt archive и transient receipt files. Обычный network outage этого не делает. Guest cookies очищаются независимо при завершении публичного flow.
+Ручной logout и подтверждённый отказ автоматической авторизации удаляют cookies/runtime tokens, сохранённые учётные данные, runtime account selector, encrypted Room snapshot, encrypted receipt archive и transient receipt files. Истечение backend cookie сначала запускает автоматический вход по локальному ciphertext и само по себе не удаляет данные. Обычный network outage, 5xx или compatibility challenge сохранённый вход не стирают. Guest cookies очищаются независимо при завершении публичного flow.

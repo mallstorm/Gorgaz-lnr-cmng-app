@@ -167,7 +167,7 @@ fun SettingsScreen(
                     Icon(Icons.Outlined.Security, null, tint = MaterialTheme.colorScheme.primary)
                     Text("Локальные данные", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Text(
-                        "Кэш личного кабинета хранится локально для просмотра без сети. Содержимое шифруется AES-GCM ключом из Android Keystore перед записью в базу данных.",
+                        "Кэш кабинета и данные автоматического входа хранятся на устройстве только в зашифрованном виде. Для AES-GCM используется неэкспортируемый ключ Android Keystore. Ручной выход удаляет сохранённый вход и локальные данные.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -183,6 +183,8 @@ private fun ThemeChoice(mode: AppThemeMode, selected: Boolean, onSelect: () -> U
         AppThemeMode.CLASSIC -> listOf(Color(0xFF0B6E8E), Color(0xFF2D7885))
         AppThemeMode.ARCTIC_BLUE -> listOf(Color(0xFF093E8E), Color(0xFF0966C4), Color(0xFF08A6D2))
         AppThemeMode.ICE_GLASS -> listOf(Color(0xFFF5FBFF), Color(0xFFDDF2FF), Color(0xFF8CCDF4))
+        AppThemeMode.SOFT_LIME -> listOf(Color(0xFFEEF9DF), Color(0xFFD9EFBE), Color(0xFF91AE42))
+        AppThemeMode.SILVER_GLOSS -> listOf(Color(0xFFFAFBFC), Color(0xFFE4E8EB), Color(0xFF9CA6AE))
     }
     Surface(
         modifier = Modifier
