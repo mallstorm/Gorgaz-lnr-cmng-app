@@ -96,6 +96,7 @@ class ProfilePageParserTest {
 
     @Test fun currentUncheckedEmailToggleIsRecognizedAsDisabled() {
         val html = """
+            <div class="dropdown-item active" data-account="123456789012">123456789012</div>
             <h1>Электронные квитанции</h1>
             <input type="checkbox" id="emailToggle">
             <input type="email" id="emailInput" value="user@example.test">

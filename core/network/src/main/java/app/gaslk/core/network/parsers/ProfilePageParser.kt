@@ -75,7 +75,7 @@ class ProfilePageParser {
                         findDeleteTarget(doc, account.number)?.let { account.number to it }
                     }.toMap(),
                 ),
-                electronicReceipt = common.electronicReceiptContext(profile.email),
+                electronicReceipt = common.electronicReceiptContext(electronicReceipt?.email ?: profile.email),
             ),
         )
     }
