@@ -1,0 +1,54 @@
+name: Apply Beta26 email context hotfix
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Apply tested parser correction
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^)" = "321c57b1f4ba2b3fc7a1f817063774f350926135"
+          git apply --index <<'PATCH'
+          diff --git a/core/network/src/main/java/app/gaslk/core/network/parsers/ProfilePageParser.kt b/core/network/src/main/java/app/gaslk/core/network/parsers/ProfilePageParser.kt
+          index ac4bb63..506c9cd 100644
+          --- a/core/network/src/main/java/app/gaslk/core/network/parsers/ProfilePageParser.kt
+          +++ b/core/network/src/main/java/app/gaslk/core/network/parsers/ProfilePageParser.kt
+          @@ -75,7 +75,7 @@ class ProfilePageParser {
+                                   findDeleteTarget(doc, account.number)?.let { account.number to it }
+                               }.toMap(),
+                           ),
+          -                electronicReceipt = common.electronicReceiptContext(profile.email),
+          +                electronicReceipt = common.electronicReceiptContext(electronicReceipt?.email ?: profile.email),
+                       ),
+                   )
+               }
+          diff --git a/core/network/src/test/java/app/gaslk/core/network/parsers/ProfilePageParserTest.kt b/core/network/src/test/java/app/gaslk/core/network/parsers/ProfilePageParserTest.kt
+          index dbc4fda..846406b 100644
+          --- a/core/network/src/test/java/app/gaslk/core/network/parsers/ProfilePageParserTest.kt
+          +++ b/core/network/src/test/java/app/gaslk/core/network/parsers/ProfilePageParserTest.kt
+          @@ -96,6 +96,7 @@ class ProfilePageParserTest {
+           
+               @Test fun currentUncheckedEmailToggleIsRecognizedAsDisabled() {
+                   val html = """
+          +            <div class="dropdown-item active" data-account="123456789012">123456789012</div>
+                       <h1>Электронные квитанции</h1>
+                       <input type="checkbox" id="emailToggle">
+                       <input type="email" id="emailInput" value="user@example.test">
+          PATCH
+          git rm .github/workflows/apply-beta26-email-hotfix.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Fix Beta26 receipt email operation context"
+          git push origin HEAD:main
