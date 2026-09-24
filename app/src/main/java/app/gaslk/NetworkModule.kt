@@ -5,6 +5,7 @@ import androidx.room.Room
 import app.gaslk.core.data.DashboardRepository
 import app.gaslk.core.database.DashboardCacheStore
 import app.gaslk.core.database.GasLkDatabase
+import app.gaslk.core.database.WidgetSnapshotStore
 import app.gaslk.core.network.*
 import app.gaslk.core.network.parsers.ProfilePageParser
 import app.gaslk.core.reminders.PaymentReminderScheduler
@@ -51,6 +52,11 @@ object NetworkModule {
 
     @Provides @Singleton fun dashboardCacheStore(db: GasLkDatabase, secureStore: EncryptedStringStore, json: Json) =
         DashboardCacheStore(db.dashboardCacheDao(), secureStore, json)
+    @Provides @Singleton fun widgetSnapshotStore(
+        @ApplicationContext context: Context,
+        secureStore: EncryptedStringStore,
+        json: Json,
+    ) = WidgetSnapshotStore(context, secureStore, json)
 
     @Provides @Singleton fun reminderSettings(@ApplicationContext context: Context) = ReminderSettingsStore(context)
     @Provides @Singleton fun reminderScheduler(@ApplicationContext context: Context, store: ReminderSettingsStore) = ReminderScheduler(context, store)
@@ -120,7 +126,8 @@ object NetworkModule {
         gateway: ProfileGateway,
         cache: DashboardCacheStore,
         accountSelection: AccountSelectionContext,
-    ) = DashboardRepository(gateway, cache, accountSelection)
+        widgetStore: WidgetSnapshotStore,
+    ) = DashboardRepository(gateway, cache, accountSelection, widgetStore)
 
     @Provides @Singleton fun readingGateway(client: ResponsePhpClient, store: OperationContextStore) = ReadingGateway(client, store)
     @Provides @Singleton fun paymentGateway(client: ResponsePhpClient, store: OperationContextStore) = PaymentGateway(client, store)
@@ -134,7 +141,18 @@ object NetworkModule {
         biometric: BiometricSettingsStore,
         credentials: EncryptedCredentialStore,
         dashboardCache: DashboardCacheStore,
+        widgetSnapshot: WidgetSnapshotStore,
         privateFiles: PrivateFilesCleaner,
         accountSelection: AccountSelectionContext,
-    ) = SessionCoordinator(cookieJar, auth, profile, biometric, credentials, dashboardCache, privateFiles, accountSelection)
+    ) = SessionCoordinator(
+        cookieJar,
+        auth,
+        profile,
+        biometric,
+        credentials,
+        dashboardCache,
+        widgetSnapshot,
+        privateFiles,
+        accountSelection,
+    )
 }

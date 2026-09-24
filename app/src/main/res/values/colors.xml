@@ -1,1 +1,10 @@
-<resources><color name="launcher_bg">#EAF7FC</color></resources>
+<resources>
+    <color name="launcher_bg">#EAF7FC</color>
+    <color name="widget_title">#12213B</color>
+    <color name="widget_muted">#60708A</color>
+    <color name="widget_action">#126BCA</color>
+    <color name="widget_debt">#B42318</color>
+    <color name="widget_overpayment">#16803C</color>
+    <color name="widget_neutral">#34506F</color>
+    <color name="widget_receipt_text">#176638</color>
+</resources>

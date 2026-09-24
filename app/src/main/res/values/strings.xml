@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">ЧМНГ Луганск</string>
+    <string name="widget_description">Баланс, квитанции и быстрые действия по выбранному лицевому счёту</string>
 </resources>

@@ -1,6 +1,7 @@
 package app.gaslk.core.data
 
 import app.gaslk.core.database.DashboardCacheStore
+import app.gaslk.core.database.WidgetSnapshotStore
 import app.gaslk.core.model.DashboardSnapshot
 import app.gaslk.core.model.UserProfile
 import app.gaslk.core.network.AccountSelectionContext
@@ -25,6 +26,7 @@ class DashboardRepository(
     private val gateway: ProfileGateway,
     private val cache: DashboardCacheStore,
     private val accountScope: AccountSelectionContext,
+    private val widgetStore: WidgetSnapshotStore,
 ) {
     private data class RequestKey(val selector: String?, val section: ProfileSection?)
 
@@ -44,6 +46,7 @@ class DashboardRepository(
             memory[key] = stored
             stored.profile.accountNumber?.takeIf { it.isNotBlank() }?.let { memory[it] = stored }
             accountScope.update(selector, stored)
+            widgetStore.put(selector, stored)
             return DashboardLoad(stored, DashboardSource.Cache)
         }
         return null
@@ -60,6 +63,7 @@ class DashboardRepository(
         }
         keys.forEach { memory[it] = snapshot }
         keys.forEach { cache.put(it, snapshot) }
+        widgetStore.put(selector, snapshot)
         recentNetworkFetches[RequestKey(selector, null)] = System.currentTimeMillis()
     }
 
@@ -115,6 +119,7 @@ class DashboardRepository(
             keys.forEach { cache.put(it, cacheValue) }
             keys.forEach { memory[it] = cacheValue }
             accountScope.update(effectiveSelector, fresh)
+            widgetStore.put(effectiveSelector, cacheValue)
             recentNetworkFetches[requestKey] = System.currentTimeMillis()
             return DashboardLoad(cacheValue, DashboardSource.Network)
     }
@@ -126,6 +131,7 @@ class DashboardRepository(
         memory.clear()
         recentNetworkFetches.clear()
         cache.clear()
+        widgetStore.clear()
     }
 
     private fun sameAccount(old: DashboardSnapshot, fresh: DashboardSnapshot): Boolean {

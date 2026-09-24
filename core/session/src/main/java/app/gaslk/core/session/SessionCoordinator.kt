@@ -1,6 +1,7 @@
 package app.gaslk.core.session
 
 import app.gaslk.core.database.DashboardCacheStore
+import app.gaslk.core.database.WidgetSnapshotStore
 import app.gaslk.core.network.*
 import app.gaslk.core.security.BiometricSettingsStore
 import app.gaslk.core.security.EncryptedCredentialStore
@@ -44,6 +45,7 @@ class SessionCoordinator internal constructor(private val actions: SessionAction
         biometricSettings: BiometricSettingsStore,
         credentialStore: EncryptedCredentialStore,
         dashboardCache: DashboardCacheStore,
+        widgetSnapshot: WidgetSnapshotStore,
         privateFiles: PrivateFilesCleaner,
         accountSelection: AccountSelectionContext,
     ) : this(object : SessionActions {
@@ -62,6 +64,7 @@ class SessionCoordinator internal constructor(private val actions: SessionAction
         }
         override suspend fun clearPrivateData() {
             runCatching { dashboardCache.clear() }
+            widgetSnapshot.clear()
             privateFiles.clear()
         }
     })

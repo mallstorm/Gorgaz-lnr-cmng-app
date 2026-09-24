@@ -99,7 +99,11 @@ class MainActivity : FragmentActivity() {
 
     private fun consumeNavigationIntent(intent: Intent?) {
         val target = intent?.getStringExtra(ReminderNavigation.EXTRA_TARGET)
-        if (target == ReminderNavigation.TARGET_READINGS || target == ReminderNavigation.TARGET_PAYMENTS) {
+        if (
+            target == ReminderNavigation.TARGET_READINGS ||
+            target == ReminderNavigation.TARGET_PAYMENTS ||
+            target == ReminderNavigation.TARGET_RECEIPTS
+        ) {
             notificationTarget.value = target
         }
         intent?.removeExtra(ReminderNavigation.EXTRA_TARGET)
@@ -240,6 +244,7 @@ private fun AuthenticatedShell(
         when (launchTarget) {
             ReminderNavigation.TARGET_READINGS -> nav.navigateMain(READINGS)
             ReminderNavigation.TARGET_PAYMENTS -> nav.navigate(PAYMENTS) { launchSingleTop = true }
+            ReminderNavigation.TARGET_RECEIPTS -> nav.navigateMain(RECEIPTS)
         }
         if (launchTarget != null) onLaunchTargetConsumed()
     }
