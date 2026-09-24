@@ -2,6 +2,7 @@ package app.gaslk.feature.auth
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.gaslk.core.data.DashboardRepository
 import app.gaslk.core.network.AuthGateway
 import app.gaslk.core.network.UserFacingErrorMapper
 import app.gaslk.core.security.EncryptedCredentialStore
@@ -40,6 +41,7 @@ sealed interface AuthEffect { data object Authenticated : AuthEffect }
 @HiltViewModel
 class AuthViewModel @Inject constructor(
     private val gateway: AuthGateway,
+    private val dashboardRepository: DashboardRepository,
     private val credentialStore: EncryptedCredentialStore,
 ) : ViewModel() {
     private val _state = MutableStateFlow(AuthUiState())
@@ -92,7 +94,7 @@ class AuthViewModel @Inject constructor(
         viewModelScope.launch {
             _state.update { it.copy(submitting = true, error = null, info = null) }
             try {
-                gateway.login(state.login, state.password)
+                val confirmed = gateway.login(state.login, state.password)
                 val credentialsStored = runCatching {
                     credentialStore.save(state.login, state.password)
                 }.getOrElse {
@@ -105,6 +107,7 @@ class AuthViewModel @Inject constructor(
                     gateway.clearLocalSession()
                     error("Не удалось безопасно сохранить данные для автоматического входа")
                 }
+                dashboardRepository.seedAuthenticated(confirmed)
                 _state.update { it.copy(password = "", submitting = false) }
                 _effects.send(AuthEffect.Authenticated)
             } catch (error: Throwable) {
