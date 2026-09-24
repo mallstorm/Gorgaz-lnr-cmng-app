@@ -1,5 +1,7 @@
 package app.gaslk.core.database
 
+import android.content.Context
+import android.content.Intent
 import app.gaslk.core.model.BalanceKind
 import app.gaslk.core.model.DashboardSnapshot
 import app.gaslk.core.security.EncryptedStringStore
@@ -63,5 +65,3 @@ class WidgetSnapshotStore(
         private const val KEY = "widget_snapshot_v1"
     }
 }
-import android.content.Context
-import android.content.Intent
