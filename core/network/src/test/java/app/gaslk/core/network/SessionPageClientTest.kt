@@ -7,11 +7,12 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import kotlinx.coroutines.runBlocking
 
 class SessionPageClientTest {
     private val initial = Request.Builder().url("https://luganskgaz.chmng.ru/lk/profile.php").build()
 
-    @Test fun followsRenewalRedirectToFinalPage() {
+    @Test fun followsRenewalRedirectToFinalPage() = runBlocking {
         val paths = mutableListOf<String>()
         val client = OkHttpClient.Builder().addInterceptor { chain ->
             paths += chain.request().url.encodedPath
@@ -30,16 +31,16 @@ class SessionPageClientTest {
     }
 
     @Test(expected = BackendCompatibilityException::class)
-    fun rejectsExternalRedirectBeforeSendingCookies() = redirect("https://example.invalid/lk/")
+    fun rejectsExternalRedirectBeforeSendingCookies() = runBlocking { redirect("https://example.invalid/lk/") }
 
     @Test(expected = BackendCompatibilityException::class)
-    fun rejectsHttpDowngrade() = redirect("http://luganskgaz.chmng.ru/lk/")
+    fun rejectsHttpDowngrade() = runBlocking { redirect("http://luganskgaz.chmng.ru/lk/") }
 
     @Test(expected = BackendCompatibilityException::class)
-    fun rejectsLoopInsteadOfDeclaringSessionExpired() = redirect("/lk/profile.php")
+    fun rejectsLoopInsteadOfDeclaringSessionExpired() = runBlocking { redirect("/lk/profile.php") }
 
     @Test(expected = BackendCompatibilityException::class)
-    fun rejectsUnboundedRedirectChain() {
+    fun rejectsUnboundedRedirectChain() = runBlocking {
         var count = 0
         val client = OkHttpClient.Builder().addInterceptor { chain ->
             Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
@@ -49,7 +50,7 @@ class SessionPageClientTest {
         SessionPageClient(client).get(initial).close()
     }
 
-    private fun redirect(location: String) {
+    private suspend fun redirect(location: String) {
         val client = OkHttpClient.Builder().addInterceptor { chain ->
             Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
                 .message("fixture").code(302).header("Location", location)
