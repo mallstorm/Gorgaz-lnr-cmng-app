@@ -1,5 +1,7 @@
 package app.gaslk.core.network
 
+import app.gaslk.core.model.DashboardSnapshot
+import app.gaslk.core.network.parsers.ProfilePageParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.FormBody
@@ -19,6 +21,7 @@ class AuthGateway(
     private val sessionContext: SessionContext,
     private val operationContextStore: OperationContextStore,
     private val publicAuthPageParser: PublicAuthPageParser = PublicAuthPageParser(),
+    private val profilePageParser: ProfilePageParser = ProfilePageParser(),
 ) {
     data class CaptchaChallenge(
         val code: String,
@@ -28,7 +31,7 @@ class AuthGateway(
 
     data class PublicOperationResult(val success: Boolean, val message: String)
 
-    suspend fun login(login: String, password: String) = withContext(Dispatchers.IO) {
+    suspend fun login(login: String, password: String): DashboardSnapshot = withContext(Dispatchers.IO) {
         loadLandingHtml()
         val url = BackendConfig.baseUrl.resolve("/local/ajax/auth.php")!!
         val body = MultipartBody.Builder().setType(MultipartBody.FORM)
@@ -59,7 +62,7 @@ class AuthGateway(
         }
         // An AJAX success alone is not an authenticated account. Confirm the server-side cookie session.
         val profile = BackendConfig.baseUrl.resolve("/lk/profile.php")!!
-        SessionPageClient(client).get(Request.Builder().url(profile).get().build()).use { response ->
+        val confirmed = SessionPageClient(client).get(Request.Builder().url(profile).get().build()).use { response ->
             val html = response.body.string()
             if (!response.isSuccessful || response.request.url.encodedPath != "/lk/profile.php" ||
                 BackendPageClassifier.classify(html) != BackendPageKind.CONTENT ||
@@ -67,8 +70,13 @@ class AuthGateway(
             ) {
                 throw AuthenticationRejectedException("Сервис не подтвердил вход в личный кабинет")
             }
+            val parsed = profilePageParser.parse(html, response.request.url)
+            sessionContext.updateSessid(parsed.sessid)
+            operationContextStore.replace(parsed.operationContext)
+            parsed.dashboard
         }
         cookieJar.checkpoint()
+        confirmed
     }
 
     /** Loads a fresh CAPTCHA using the same cookie session as the registration form. */
@@ -169,7 +177,7 @@ class AuthGateway(
         cookieJar.clear()
     }
 
-    private fun loadLandingHtml(): String {
+    private suspend fun loadLandingHtml(): String {
         val request = Request.Builder().url(BackendConfig.baseUrl.resolve("/lk/")!!).get().build()
         return SessionPageClient(client).get(request).use { response ->
             val html = response.body.string()
@@ -212,4 +220,3 @@ class AuthGateway(
 
 
 }
-

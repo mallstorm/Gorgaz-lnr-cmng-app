@@ -48,7 +48,9 @@ class ReceiptGateway(
             if (result["error"] != null) throw BackendOperationException("Сервис не предоставил квитанцию")
             val encoded = result["receipt"]?.jsonPrimitive?.content
                 ?: throw BackendCompatibilityException("Receipt field missing")
-            if (encoded.length > 36_000_000) throw BackendCompatibilityException("Receipt exceeds safe size")
+            // Base64 JSON is held as a String and then decoded into a ByteArray. Keep one
+            // cabinet response from exhausting a mid-range Android device.
+            if (encoded.length > MAX_RECEIPT_BASE64_CHARS) throw BackendCompatibilityException("Receipt exceeds safe size")
             val decoded = try { Base64.decode(encoded, Base64.DEFAULT) } catch (e: IllegalArgumentException) {
                 throw BackendCompatibilityException("Invalid receipt encoding")
             }
@@ -87,5 +89,9 @@ class ReceiptGateway(
             target.writeBytes(bytes)
             target
         }
+    }
+
+    private companion object {
+        const val MAX_RECEIPT_BASE64_CHARS = 24_000_000
     }
 }

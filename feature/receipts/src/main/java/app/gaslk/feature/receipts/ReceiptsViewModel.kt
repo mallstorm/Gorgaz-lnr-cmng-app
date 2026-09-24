@@ -13,6 +13,7 @@ import app.gaslk.core.security.EncryptedFileStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -59,7 +60,7 @@ class ReceiptsViewModel @Inject constructor(
     private var loadJob: Job? = null
 
     init {
-        archive.clearTransient()
+        viewModelScope.launch(Dispatchers.IO) { archive.clearTransient() }
         load()
         viewModelScope.launch {
             accountScope.selection.drop(1).distinctUntilChanged().collect { selected ->
@@ -145,6 +146,13 @@ class ReceiptsViewModel @Inject constructor(
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             _state.value = ReceiptsUiState.Loading
+            if (!force) {
+                repository.cached()?.let { cached ->
+                    // A cached list is useful instantly, while only locally archived PDFs can
+                    // be opened before a fresh authenticated page restores operation context.
+                    _state.value = content(cached.snapshot, offline = true)
+                }
+            }
             try {
                 val loaded = if (force) repository.refreshNetwork(section = ProfileSection.RECEIPTS)
                 else repository.load(section = ProfileSection.RECEIPTS)
@@ -161,26 +169,31 @@ class ReceiptsViewModel @Inject constructor(
         }
     }
 
-    private fun content(snapshot: DashboardSnapshot, offline: Boolean) = ReceiptsUiState.Content(
-        receipts = snapshot.receipts,
-        accountNumber = snapshot.profile.accountNumber,
-        electronicReceipt = snapshot.electronicReceipt,
-        offline = offline,
-        archivedUrls = snapshot.receipts.filter(archive::contains).map { it.url }.toSet(),
-    )
+    private suspend fun content(snapshot: DashboardSnapshot, offline: Boolean): ReceiptsUiState.Content =
+        kotlinx.coroutines.withContext(Dispatchers.IO) {
+            ReceiptsUiState.Content(
+                receipts = snapshot.receipts,
+                accountNumber = snapshot.profile.accountNumber,
+                electronicReceipt = snapshot.electronicReceipt,
+                offline = offline,
+                archivedUrls = snapshot.receipts.filter(archive::contains).map { it.url }.toSet(),
+            )
+        }
 
     private fun download(receipt: Receipt, share: Boolean) = viewModelScope.launch {
         val current = _state.value as? ReceiptsUiState.Content ?: return@launch
         _state.value = current.copy(busyUrl = receipt.url)
         try {
-            val ready = when {
-                archive.contains(receipt) -> archive.materialize(receipt)
-                current.offline -> throw IOException("Receipt is not archived")
-                else -> {
-                    val temp = archive.downloadTemp(receipt)
-                    receiptGateway.download(receipt, temp)
-                    archive.archive(receipt, temp)
-                    archive.materialize(receipt)
+            val ready = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                when {
+                    archive.contains(receipt) -> archive.materialize(receipt)
+                    current.offline -> throw IOException("Receipt is not archived")
+                    else -> {
+                        val temp = archive.downloadTemp(receipt)
+                        receiptGateway.download(receipt, temp)
+                        archive.archive(receipt, temp)
+                        archive.materialize(receipt)
+                    }
                 }
             }
             _state.value = current.copy(busyUrl = null, archivedUrls = current.archivedUrls + receipt.url)

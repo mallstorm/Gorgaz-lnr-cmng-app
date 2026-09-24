@@ -196,6 +196,15 @@ class ReadingsViewModel @Inject constructor(
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             _state.value = ReadingsUiState.Loading
+            if (!forceNetwork) {
+                repository.cached()?.let { cached ->
+                    val data = cached.snapshot
+                    val first = data.meters.firstOrNull()?.operationKey.orEmpty()
+                    // Cached data has no live backend operation tokens, so it must remain
+                    // read-only until the background refresh completes.
+                    _state.value = ReadingsUiState.Content(data, first, offline = true)
+                }
+            }
             try {
             val loaded = if (forceNetwork) repository.refreshNetwork(section = ProfileSection.READINGS)
             else repository.load(section = ProfileSection.READINGS)

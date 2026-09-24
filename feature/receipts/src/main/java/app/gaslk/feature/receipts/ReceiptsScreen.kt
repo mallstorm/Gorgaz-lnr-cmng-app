@@ -43,6 +43,7 @@ import kotlin.math.roundToInt
 private const val MIN_PDF_ZOOM = 1f
 private const val DOUBLE_TAP_PDF_ZOOM = 2.5f
 private const val MAX_PDF_ZOOM = 4f
+private const val MAX_RENDERED_PDF_PIXELS = 3_500_000
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -352,8 +353,14 @@ private suspend fun renderPage(file: File, index: Int): Bitmap? = withContext(Di
         ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
             PdfRenderer(fd).use { renderer ->
                 renderer.openPage(index).use { page ->
-                    val scale = 2f
-                    val bitmap = Bitmap.createBitmap((page.width * scale).toInt(), (page.height * scale).toInt(), Bitmap.Config.ARGB_8888)
+                    val sourcePixels = page.width.toLong() * page.height.toLong()
+                    val scaled = kotlin.math.min(
+                        2f,
+                        kotlin.math.sqrt(MAX_RENDERED_PDF_PIXELS.toDouble() / sourcePixels.coerceAtLeast(1L)).toFloat(),
+                    )
+                    val width = (page.width * scaled).toInt().coerceAtLeast(1)
+                    val height = (page.height * scaled).toInt().coerceAtLeast(1)
+                    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
                     bitmap.eraseColor(android.graphics.Color.WHITE)
                     page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
                     bitmap

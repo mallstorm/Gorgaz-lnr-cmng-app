@@ -7,7 +7,9 @@ import java.io.IOException
 class IdempotentRetry {
     suspend fun <T> run(block: suspend () -> T): T {
         var last: Throwable? = null
-        val delays = longArrayOf(0L, 300L, 900L)
+        // One controlled retry is enough for a safe GET. Three 30-second attempts made a tab
+        // appear frozen for more than a minute when the PHP backend stalled.
+        val delays = longArrayOf(0L, 700L)
         for ((index, wait) in delays.withIndex()) {
             if (wait > 0) delay(wait)
             try { return block() } catch (t: Throwable) {

@@ -6,6 +6,8 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.security.MessageDigest
 
@@ -15,18 +17,25 @@ class DashboardCacheStore(
     private val json: Json,
 ) {
     suspend fun put(accountKey: String, snapshot: DashboardSnapshot) {
-        val payload = json.encodeToString(CachedDashboardDto.from(snapshot))
-        dao.upsert(
-            DashboardCacheEntity(
-                accountKey = fingerprint(accountKey),
-                payloadCiphertext = secureStore.encryptValue(payload),
-                fetchedAtEpochMillis = snapshot.fetchedAtEpochMillis,
-            ),
-        )
+        // Room moves only the SQL statement off the caller thread. JSON serialization and the
+        // Android Keystore operation below are also expensive, so keep the whole cache path off
+        // Compose/ViewModel's main dispatcher.
+        withContext(Dispatchers.IO) {
+            val payload = json.encodeToString(CachedDashboardDto.from(snapshot))
+            dao.upsert(
+                DashboardCacheEntity(
+                    accountKey = fingerprint(accountKey),
+                    payloadCiphertext = secureStore.encryptValue(payload),
+                    fetchedAtEpochMillis = snapshot.fetchedAtEpochMillis,
+                ),
+            )
+        }
     }
 
-    suspend fun get(accountKey: String): DashboardSnapshot? = dao.get(fingerprint(accountKey))?.decode()
-    suspend fun latest(): DashboardSnapshot? = dao.latest()?.decode()
+    suspend fun get(accountKey: String): DashboardSnapshot? = withContext(Dispatchers.IO) {
+        dao.get(fingerprint(accountKey))?.decode()
+    }
+    suspend fun latest(): DashboardSnapshot? = withContext(Dispatchers.IO) { dao.latest()?.decode() }
     suspend fun clear() = dao.clear()
 
     private fun fingerprint(value: String): String {

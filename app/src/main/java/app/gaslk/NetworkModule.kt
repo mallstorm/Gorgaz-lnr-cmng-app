@@ -75,10 +75,13 @@ object NetworkModule {
             .addInterceptor(BackendHeadersInterceptor())
             .followRedirects(false)
             .followSslRedirects(false)
-            .connectTimeout(20, TimeUnit.SECONDS)
-            .readTimeout(30, TimeUnit.SECONDS)
-            .writeTimeout(30, TimeUnit.SECONDS)
-            .retryOnConnectionFailure(true)
+            // The live cabinet normally starts responding in 5–10 seconds. A bounded call
+            // avoids a hidden tab keeping the UI in a spinner for minutes on a stalled socket.
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
+            .writeTimeout(15, TimeUnit.SECONDS)
+            .callTimeout(25, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(false)
         if (BuildConfig.DEBUG) builder.addInterceptor(SafeNetworkMetricsInterceptor())
         return builder.build()
     }
