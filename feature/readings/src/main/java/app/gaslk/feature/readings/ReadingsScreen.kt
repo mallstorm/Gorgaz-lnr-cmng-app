@@ -73,7 +73,15 @@ fun ReadingsScreen(
                 }
                 is ReadingsUiState.Error -> ErrorPane(s.message, vm::retry)
                 is ReadingsUiState.Content -> Column(Modifier.fillMaxSize()) {
-                    if (s.offline) {
+                    if (s.syncing) {
+                        Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
+                            Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                Spacer(Modifier.width(10.dp))
+                                Text("Показаны сохранённые данные. Обновляем показания из личного кабинета…", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    } else if (s.offline) {
                         Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
                             Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Outlined.CloudOff, contentDescription = null)

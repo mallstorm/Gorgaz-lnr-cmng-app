@@ -30,7 +30,15 @@ fun ProfileScreen(onBack: () -> Unit, onSessionEnded: () -> Unit, vm: ProfileVie
                 androidx.compose.foundation.lazy.LazyColumn(
                     Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    if (s.offline) item { AssistChip(onClick = {}, leadingIcon = { Icon(Icons.Outlined.CloudOff, null) }, label = { Text("Показана сохранённая копия") }) }
+                    if (s.syncing) item {
+                        AssistChip(
+                            onClick = {},
+                            leadingIcon = { CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp) },
+                            label = { Text("Обновляем данные из личного кабинета…") },
+                        )
+                    } else if (s.offline) item {
+                        AssistChip(onClick = {}, leadingIcon = { Icon(Icons.Outlined.CloudOff, null) }, label = { Text("Показана сохранённая копия") })
+                    }
                     item { SectionCard {
                         Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Outlined.Person, null, tint = MaterialTheme.colorScheme.primary); Spacer(Modifier.width(10.dp)); Text("Абонент", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold) }
                         p.fullName?.let { Text(it, style = MaterialTheme.typography.headlineSmall) }

@@ -30,6 +30,7 @@ sealed interface ReceiptsUiState {
         val preferenceBusy: Boolean = false,
         val preferenceRequiresRefresh: Boolean = false,
         val offline: Boolean = false,
+        val syncing: Boolean = false,
         val archivedUrls: Set<String> = emptySet(),
     ) : ReceiptsUiState
     data class Error(val message: String) : ReceiptsUiState
@@ -150,7 +151,7 @@ class ReceiptsViewModel @Inject constructor(
                 repository.cached()?.let { cached ->
                     // A cached list is useful instantly, while only locally archived PDFs can
                     // be opened before a fresh authenticated page restores operation context.
-                    _state.value = content(cached.snapshot, offline = true)
+                    _state.value = content(cached.snapshot, offline = true, syncing = true)
                 }
             }
             try {
@@ -169,13 +170,18 @@ class ReceiptsViewModel @Inject constructor(
         }
     }
 
-    private suspend fun content(snapshot: DashboardSnapshot, offline: Boolean): ReceiptsUiState.Content =
+    private suspend fun content(
+        snapshot: DashboardSnapshot,
+        offline: Boolean,
+        syncing: Boolean = false,
+    ): ReceiptsUiState.Content =
         kotlinx.coroutines.withContext(Dispatchers.IO) {
             ReceiptsUiState.Content(
                 receipts = snapshot.receipts,
                 accountNumber = snapshot.profile.accountNumber,
                 electronicReceipt = snapshot.electronicReceipt,
                 offline = offline,
+                syncing = syncing,
                 archivedUrls = snapshot.receipts.filter(archive::contains).map { it.url }.toSet(),
             )
         }

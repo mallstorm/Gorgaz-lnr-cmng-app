@@ -29,6 +29,7 @@ sealed interface ReadingsUiState {
         val validationError: String? = null,
         val pendingConfirmation: ReadingSubmission? = null,
         val offline: Boolean = false,
+        val syncing: Boolean = false,
         val requiresRefreshBeforeSubmit: Boolean = false,
     ) : ReadingsUiState
     data class Error(val message: String) : ReadingsUiState
@@ -202,7 +203,14 @@ class ReadingsViewModel @Inject constructor(
                     val first = data.meters.firstOrNull()?.operationKey.orEmpty()
                     // Cached data has no live backend operation tokens, so it must remain
                     // read-only until the background refresh completes.
-                    _state.value = ReadingsUiState.Content(data, first, offline = true)
+                    _state.value = ReadingsUiState.Content(
+                        dashboard = data,
+                        selectedMeterKey = first,
+                        // The cached page has no live operation context yet.  It is not an
+                        // offline failure though: the request below is already restoring it.
+                        offline = true,
+                        syncing = true,
+                    )
                 }
             }
             try {
@@ -210,7 +218,12 @@ class ReadingsViewModel @Inject constructor(
             else repository.load(section = ProfileSection.READINGS)
             val data = loaded.snapshot
             val first = data.meters.firstOrNull()?.operationKey.orEmpty()
-            _state.value = ReadingsUiState.Content(data, first, offline = loaded.source is DashboardSource.Cache)
+            _state.value = ReadingsUiState.Content(
+                dashboard = data,
+                selectedMeterKey = first,
+                offline = loaded.source is DashboardSource.Cache,
+                syncing = false,
+            )
         } catch (e: Throwable) {
             if (e is kotlinx.coroutines.CancellationException) throw e
             if (e is SessionExpiredException) {

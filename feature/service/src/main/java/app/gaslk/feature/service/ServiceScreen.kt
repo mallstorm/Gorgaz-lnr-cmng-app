@@ -28,7 +28,8 @@ import java.time.format.DateTimeFormatter
             ServiceUiState.Loading->Box(Modifier.fillMaxSize().padding(padding),contentAlignment=Alignment.Center){CircularProgressIndicator()}
             is ServiceUiState.Error->Box(Modifier.fillMaxSize().padding(padding),contentAlignment=Alignment.Center){Column(horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)){Text(s.message);Button(onClick=vm::retry){Text("Повторить")}}}
             is ServiceUiState.Content->LazyColumn(Modifier.fillMaxSize().padding(padding),contentPadding=PaddingValues(18.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
-                if(s.offline)item{AssistChip(onClick={},leadingIcon={Icon(Icons.Outlined.CloudOff,null)},label={Text("Сохранённые данные")})}
+                if(s.syncing)item{AssistChip(onClick={},leadingIcon={CircularProgressIndicator(Modifier.size(16.dp),strokeWidth=2.dp)},label={Text("Обновляем данные из личного кабинета…")})}
+                else if(s.offline)item{AssistChip(onClick={},leadingIcon={Icon(Icons.Outlined.CloudOff,null)},label={Text("Сохранённые данные")})}
                 item{SectionCard{
                     Row(verticalAlignment=Alignment.CenterVertically){Icon(Icons.Outlined.SupportAgent,null,tint=MaterialTheme.colorScheme.primary);Spacer(Modifier.width(10.dp));Text("Ваше подразделение",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.SemiBold)}
                     val c=s.data.serviceCenter

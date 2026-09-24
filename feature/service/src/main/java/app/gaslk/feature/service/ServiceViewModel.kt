@@ -19,7 +19,11 @@ import javax.inject.Inject
 
 sealed interface ServiceUiState {
     data object Loading : ServiceUiState
-    data class Content(val data: DashboardSnapshot, val offline: Boolean) : ServiceUiState
+    data class Content(
+        val data: DashboardSnapshot,
+        val offline: Boolean,
+        val syncing: Boolean = false,
+    ) : ServiceUiState
     data class Error(val message: String) : ServiceUiState
 }
 
@@ -39,7 +43,14 @@ class ServiceViewModel @Inject constructor(
     fun retry() = load(force = true)
 
     private fun load(force: Boolean = false) = viewModelScope.launch {
-        _state.value = ServiceUiState.Loading
+        var cached: ServiceUiState.Content? = null
+        if (!force) {
+            repository.cached()?.let {
+                cached = ServiceUiState.Content(it.snapshot, offline = false, syncing = true)
+                _state.value = cached!!
+            }
+        }
+        if (cached == null) _state.value = ServiceUiState.Loading
         try {
             val loaded = if (force) repository.refreshNetwork(section = ProfileSection.SERVICE_CENTER)
             else repository.load(section = ProfileSection.SERVICE_CENTER)
@@ -49,6 +60,8 @@ class ServiceViewModel @Inject constructor(
             if (error is SessionExpiredException) {
                 authGateway.clearLocalSession()
                 _effects.send(ServiceEffect.SessionExpired)
+            } else if (cached != null) {
+                _state.value = cached!!.copy(syncing = false, offline = true)
             } else {
                 _state.value = ServiceUiState.Error(
                     UserFacingErrorMapper.message(
