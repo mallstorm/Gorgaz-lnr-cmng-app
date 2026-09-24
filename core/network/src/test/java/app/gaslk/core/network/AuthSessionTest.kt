@@ -61,5 +61,6 @@ class AuthSessionTest {
                 ).build()
         }.build()
         AuthGateway(client, jar, SessionContext(), OperationContextStore()).login("fixture", "password")
+        Unit
     }
 }
