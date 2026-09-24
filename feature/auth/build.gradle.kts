@@ -14,6 +14,7 @@ android {
 
 dependencies {
     implementation(project(":core:network"))
+    implementation(project(":core:data"))
     implementation(project(":core:security"))
     implementation(project(":core:designsystem"))
     val bom = platform("androidx.compose:compose-bom:2026.06.00")
