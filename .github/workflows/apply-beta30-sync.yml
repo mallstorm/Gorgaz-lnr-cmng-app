@@ -1,0 +1,32 @@
+name: Apply Beta30 sync optimization
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - gorgaz-beta30-sync-source.zip
+      - .github/workflows/apply-beta30-sync.yml
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Apply checked source snapshot
+        shell: bash
+        run: |
+          set -euo pipefail
+          unzip -q gorgaz-beta30-sync-source.zip -d source
+          rsync -a --exclude .git source/ ./
+          rm -rf source
+          git rm -f gorgaz-beta30-sync-source.zip .github/workflows/apply-beta30-sync.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "perf: keep cached sections usable while synchronizing"
+          git push
