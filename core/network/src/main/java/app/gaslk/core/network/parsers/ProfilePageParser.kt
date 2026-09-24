@@ -20,7 +20,8 @@ class ProfilePageParser {
     internal fun parse(html: String, pageUrl: HttpUrl): ParsedProfilePage {
         val doc = Jsoup.parse(html, pageUrl.toString())
         val profile = parseProfile(doc)
-        val balance = parseBalance(doc)
+        val billingHistory = parseBillingHistory(doc)
+        val balance = reconcileBalance(parseBalance(doc), billingHistory)
         val parsedMeters = parseMeters(doc, html)
         val equipment = parseEquipment(doc)
         val readings = parseReadings(doc)
@@ -48,6 +49,7 @@ class ProfilePageParser {
             dashboard = DashboardSnapshot(
                 profile = profile,
                 balance = balance,
+                billingHistory = billingHistory,
                 meters = parsedMeters.meters,
                 equipment = equipment,
                 readings = readings,
@@ -114,6 +116,76 @@ class ProfilePageParser {
         val kind = headlinePair?.second ?: if (headline.rubles == 0.0) BalanceKind.ZERO else BalanceKind.UNKNOWN
         return Balance(headline, kind, debtStart, accrued, paid)
     }
+
+    /** The first ledger row is the cabinet's current-period authoritative closing balance. */
+    private fun reconcileBalance(parsed: Balance, history: List<BillingHistoryEntry>): Balance {
+        val current = history.firstOrNull() ?: return parsed
+        val closing = current.closingBalance ?: return parsed
+        val kind = when {
+            closing.rubles > 0.005 -> BalanceKind.OVERPAYMENT
+            closing.rubles < -0.005 -> BalanceKind.DEBT
+            else -> BalanceKind.ZERO
+        }
+        return parsed.copy(
+            headline = MoneyAmount(kotlin.math.abs(closing.rubles)),
+            headlineKind = kind,
+            debtAtPeriodStart = current.openingBalance,
+            accrued = current.accrued,
+            paid = current.paid,
+        )
+    }
+
+    /**
+     * The current cabinet prints a settlement ledger directly on the main page.  It is not safe
+     * to reconstruct this from the headline balance: adjustments and payments may be posted on
+     * different dates.  Headers are resolved by name because the responsive layout changes their
+     * order on a phone.
+     */
+    private fun parseBillingHistory(doc: Document): List<BillingHistoryEntry> {
+        val table = doc.select("table").firstOrNull { candidate ->
+            val headers = ParserSupport.rows(candidate).firstOrNull().orEmpty()
+                .joinToString(" ").lowercase().replace('ё', 'е')
+            headers.contains("период") &&
+                headers.contains("баланс на начало") &&
+                headers.contains("начис") &&
+                headers.contains("оплачен") &&
+                headers.contains("баланс на конец")
+        } ?: return emptyList()
+        val rows = ParserSupport.rows(table)
+        if (rows.size < 2) return emptyList()
+        val headers = rows.first().map { ParserSupport.clean(it).lowercase().replace('ё', 'е') }
+        fun column(vararg needles: String) = headers.indexOfFirst { header -> needles.all { header.contains(it) } }
+        val periodIndex = column("период")
+        val openingIndex = column("баланс", "начало")
+        val accruedIndex = column("начис")
+        val volumeIndex = headers.indexOfFirst { it.contains("объем") || it.contains("объём") }
+        val paidIndex = column("оплачен")
+        val closingIndex = column("баланс", "конец")
+        if (periodIndex < 0 || closingIndex < 0) return emptyList()
+
+        return rows.drop(1).mapNotNull { row ->
+            val period = row.getOrNull(periodIndex)?.let(ParserSupport::clean).orEmpty()
+            if (period.isBlank() || !period.any(Char::isDigit)) return@mapNotNull null
+            BillingHistoryEntry(
+                period = period,
+                openingBalance = openingIndex.takeIf { it >= 0 }?.let { row.getOrNull(it) }?.let(::moneyFromCell),
+                accrued = accruedIndex.takeIf { it >= 0 }?.let { row.getOrNull(it) }?.let(::moneyFromCell),
+                volumeM3 = volumeIndex.takeIf { it >= 0 }?.let { row.getOrNull(it) }?.let(::numberFromCell),
+                paid = paidIndex.takeIf { it >= 0 }?.let { row.getOrNull(it) }?.let(::moneyFromCell),
+                closingBalance = row.getOrNull(closingIndex)?.let(::moneyFromCell),
+            )
+        }
+    }
+
+    private fun moneyFromCell(value: String?): MoneyAmount? = value
+        ?.let(ParserSupport::clean)
+        ?.let(::numberFromCell)
+        ?.let(::MoneyAmount)
+
+    private fun numberFromCell(value: String?): Double? = value
+        ?.replace(Regex("[^0-9,.-]"), "")
+        ?.takeIf { it.isNotBlank() && it != "-" }
+        ?.let(ParserSupport::parseDouble)
 
     private data class ParsedMeters(
         val meters: List<GasMeter>,

@@ -53,6 +53,7 @@ class DashboardCacheStore(
 private data class CachedDashboardDto(
     val profile: CachedProfile,
     val balance: CachedBalance,
+    val billingHistory: List<CachedBillingHistory> = emptyList(),
     val meters: List<CachedMeter>,
     val equipment: List<CachedEquipment>,
     val readings: List<CachedReading>,
@@ -66,6 +67,7 @@ private data class CachedDashboardDto(
     fun toModel() = DashboardSnapshot(
         profile = profile.toModel(),
         balance = balance.toModel(),
+        billingHistory = billingHistory.map(CachedBillingHistory::toModel),
         meters = meters.map(CachedMeter::toModel),
         equipment = equipment.map(CachedEquipment::toModel),
         readings = readings.map(CachedReading::toModel),
@@ -81,6 +83,7 @@ private data class CachedDashboardDto(
         fun from(value: DashboardSnapshot) = CachedDashboardDto(
             profile = CachedProfile.from(value.profile),
             balance = CachedBalance.from(value.balance),
+            billingHistory = value.billingHistory.map(CachedBillingHistory::from),
             meters = value.meters.map(CachedMeter::from),
             equipment = value.equipment.map(CachedEquipment::from),
             readings = value.readings.map(CachedReading::from),
@@ -92,6 +95,17 @@ private data class CachedDashboardDto(
             fetchedAtEpochMillis = value.fetchedAtEpochMillis,
         )
     }
+}
+@Serializable private data class CachedBillingHistory(
+    val period: String,
+    val opening: Double?,
+    val accrued: Double?,
+    val volumeM3: Double?,
+    val paid: Double?,
+    val closing: Double?,
+) {
+    fun toModel() = BillingHistoryEntry(period, opening?.let(::MoneyAmount), accrued?.let(::MoneyAmount), volumeM3, paid?.let(::MoneyAmount), closing?.let(::MoneyAmount))
+    companion object { fun from(v: BillingHistoryEntry) = CachedBillingHistory(v.period, v.openingBalance?.rubles, v.accrued?.rubles, v.volumeM3, v.paid?.rubles, v.closingBalance?.rubles) }
 }
 
 @Serializable private data class CachedProfile(val fullName:String?, val email:String?, val address:String?, val accountNumber:String?, val totalAreaM2:Double?, val residentsCount:Int?) {

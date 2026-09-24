@@ -25,6 +25,16 @@ data class Balance(
     val debtPeriod: DebtPeriod? = null,
 )
 
+/** One server-provided row from the cabinet's "История оплат" settlement table. */
+data class BillingHistoryEntry(
+    val period: String,
+    val openingBalance: MoneyAmount? = null,
+    val accrued: MoneyAmount? = null,
+    val volumeM3: Double? = null,
+    val paid: MoneyAmount? = null,
+    val closingBalance: MoneyAmount? = null,
+)
+
 enum class BalanceKind { DEBT, OVERPAYMENT, ZERO, UNKNOWN }
 
 data class MoneyAmount(val rubles: Double)
@@ -93,6 +103,7 @@ data class AccountRef(
 data class DashboardSnapshot(
     val profile: UserProfile,
     val balance: Balance,
+    val billingHistory: List<BillingHistoryEntry> = emptyList(),
     val meters: List<GasMeter>,
     val equipment: List<GasEquipment>,
     val readings: List<MeterReading>,

@@ -125,6 +125,9 @@ fun DashboardScreen(
                         )
                     }
                     item { SubscriberBalanceHero(current.data, onOpenPayments) }
+                    if (current.data.billingHistory.isNotEmpty()) {
+                        item { BillingHistoryCard(current.data.billingHistory) }
+                    }
                     item { EquipmentAndMeteringCard(current.data.equipment, displayMeters) }
                     item { ObjectCard(current.data.profile) }
                     if (current.data.receipts.isNotEmpty()) {
@@ -134,6 +137,42 @@ fun DashboardScreen(
                     current.data.serviceCenter?.let { service -> item { ServiceCard(service) } }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun BillingHistoryCard(rows: List<BillingHistoryEntry>) {
+    SectionCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.History, null, tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text("История расчётов", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("Данные из личного кабинета", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        rows.take(12).forEachIndexed { index, row ->
+            if (index > 0) HorizontalDivider()
+            SettlementRow(row)
+        }
+    }
+}
+
+@Composable
+private fun SettlementRow(row: BillingHistoryEntry) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(row.period, fontWeight = FontWeight.SemiBold)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Начислено ${row.accrued?.rubles?.let(::formatRub) ?: "—"}", style = MaterialTheme.typography.bodySmall)
+            Text("Оплачено ${row.paid?.rubles?.let(::formatRub) ?: "—"}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            val volume = row.volumeM3?.let { NumberFormat.getNumberInstance(Locale("ru", "RU")).format(it) + " м³" } ?: "—"
+            Text(volume, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val close = row.closingBalance?.rubles
+            Text("Итог ${close?.let(::formatRub) ?: "—"}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
         }
     }
 }

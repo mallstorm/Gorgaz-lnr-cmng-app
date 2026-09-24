@@ -6,6 +6,22 @@ import org.junit.Assert.assertNotNull
 import org.junit.Test
 
 class CurrentCabinetParserTest {
+    @Test fun parsesServerSettlementHistoryWithoutDerivingAmounts() {
+        val html = """
+            <html><body><div class="dropdown-item active" data-account="123456789012">Current</div>
+            <table class="payment-history"><tr><th>Период</th><th>Баланс на начало</th><th>Начислено</th><th>Объём (м³)</th><th>Оплачено</th><th>Баланс на конец</th></tr>
+            <tr><td>Сентябрь 2026</td><td>+ 639,41 ₽</td><td>49,61 ₽</td><td>8 м³</td><td>0,00 ₽</td><td>+ 589,80 ₽</td></tr>
+            <tr><td>Август 2026</td><td>- 732,44 ₽</td><td>—</td><td>118 м³</td><td>74,42 ₽</td><td>- 732,44 ₽</td></tr>
+            </table></body></html>
+        """.trimIndent()
+        val result = ProfilePageParser().parse(html, "https://luganskgaz.chmng.ru/lk/profile.php?account=123456789012".toHttpUrl())
+        assertEquals(2, result.dashboard.billingHistory.size)
+        assertEquals("Сентябрь 2026", result.dashboard.billingHistory.first().period)
+        assertEquals(639.41, result.dashboard.billingHistory.first().openingBalance!!.rubles, 0.001)
+        assertEquals(8.0, result.dashboard.billingHistory.first().volumeM3!!, 0.001)
+        assertEquals(589.80, result.dashboard.billingHistory.first().closingBalance!!.rubles, 0.001)
+    }
+
     @Test fun activeAccountMeterAndReceiptStayBoundToTheSameObject() {
         val equipment = "11111111-1111-4111-8111-111111111111"
         val abonent = "22222222-2222-4222-8222-222222222222"

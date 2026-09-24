@@ -143,6 +143,7 @@ class DashboardRepository(
     private fun merge(old: DashboardSnapshot, fresh: DashboardSnapshot): DashboardSnapshot = DashboardSnapshot(
         profile = mergeProfile(old.profile, fresh.profile),
         balance = if (fresh.balance.headline != null) fresh.balance else old.balance,
+        billingHistory = fresh.billingHistory.ifEmpty { old.billingHistory },
         meters = fresh.meters.ifEmpty { old.meters },
         equipment = fresh.equipment.ifEmpty { old.equipment },
         readings = fresh.readings.ifEmpty { old.readings },
