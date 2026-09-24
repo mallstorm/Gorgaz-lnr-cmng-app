@@ -58,19 +58,19 @@ class HomeViewModel @Inject constructor(
 
     private fun load(accountSelector: String? = null, refresh: Boolean = false, forceNetwork: Boolean = false) {
         viewModelScope.launch {
-            val previous = _state.value as? HomeUiState.Content
+            var previous = _state.value as? HomeUiState.Content
+            if (!forceNetwork && previous == null) {
+                repository.cached(accountSelector)?.let { cached ->
+                    val data = resolved(cached.snapshot)
+                    previous = HomeUiState.Content(data, refreshing = true, offline = false)
+                    _state.value = previous
+                }
+            }
             if (refresh && previous != null) _state.value = previous.copy(refreshing = true)
             else if (previous == null || accountSelector != null) _state.value = HomeUiState.Loading
             try {
                 val loaded = if (forceNetwork) repository.refreshNetwork(accountSelector) else repository.load(accountSelector)
-                val raw = loaded.snapshot
-                reminderStore.setCurrentAccount(raw.profile.accountNumber)
-                // Keep the latest server equipment snapshot separately. Manual verification dates
-                // are applied only for presentation/reminders and never overwrite server values.
-                verificationStore.syncCurrentEquipment(raw.profile.accountNumber, raw.equipment)
-                val effective = raw.copy(
-                    equipment = verificationStore.resolvedEquipment(raw.profile.accountNumber, raw.equipment),
-                )
+                val effective = resolved(loaded.snapshot)
                 _state.value = HomeUiState.Content(
                     data = effective,
                     refreshing = false,
@@ -82,7 +82,7 @@ class HomeViewModel @Inject constructor(
                     authGateway.clearLocalSession()
                     _effects.send(HomeEffect.SessionExpired)
                 } else if (previous != null) {
-                    _state.value = previous.copy(refreshing = false)
+                    _state.value = previous.copy(refreshing = false, offline = true)
                 } else {
                     _state.value = HomeUiState.Error(
                         UserFacingErrorMapper.message(
@@ -95,5 +95,15 @@ class HomeViewModel @Inject constructor(
                 }
             }
         }
+    }
+
+    private fun resolved(raw: DashboardSnapshot): DashboardSnapshot {
+        reminderStore.setCurrentAccount(raw.profile.accountNumber)
+        // Keep the latest server equipment snapshot separately. Manual verification dates are
+        // applied only for presentation/reminders and never overwrite server values.
+        verificationStore.syncCurrentEquipment(raw.profile.accountNumber, raw.equipment)
+        return raw.copy(
+            equipment = verificationStore.resolvedEquipment(raw.profile.accountNumber, raw.equipment),
+        )
     }
 }
