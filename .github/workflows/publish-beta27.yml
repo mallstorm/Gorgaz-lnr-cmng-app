@@ -44,3 +44,5 @@ jobs:
           git archive --format=zip --output=Gorgaz-0.14.13-beta27-source.zip HEAD
           cp app/build/outputs/apk/debug/app-debug.apk Gorgaz-0.14.13-beta27-debug.apk
           gh release create "$tag"             --title "Gorgaz 0.14.13-beta27"             --notes "Cache-first loading, safer network waits and PDF handling."             Gorgaz-0.14.13-beta27-debug.apk             app/build/outputs/apk/debug/Gorgaz-0.14.13-beta27-debug.apk.sha256             Gorgaz-0.14.13-beta27-source.zip
+
+# Trigger release after workflow registration.
