@@ -1,0 +1,29 @@
+name: Apply Beta28 widget source
+
+on:
+  push:
+    branches: [main]
+    paths: [widget-beta28-source.zip, .github/workflows/apply-widget-beta28.yml]
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Apply checked source snapshot
+        shell: bash
+        run: |
+          set -euo pipefail
+          unzip -q widget-beta28-source.zip -d source
+          rsync -a source/ ./
+          rm -rf source widget-beta28-source.zip apply-widget-beta28.yml .github/workflows/apply-widget-beta28.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "feat: add account home screen widget"
+          git push
