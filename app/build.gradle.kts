@@ -17,20 +17,6 @@ val releaseSigningReady = listOf(
     releaseKeyPassword,
 ).all { !it.isNullOrBlank() } && releaseKeystorePath?.let { file(it).isFile } == true
 
-// The chosen launcher artwork is stored as text so it can be versioned safely.
-val generatedLauncherRes = layout.buildDirectory.dir("generated/res/launcherIcon")
-val decodeLauncherFlame = tasks.register("decodeLauncherFlame") {
-    val source = layout.projectDirectory.file("src/main/res/raw/launcher_flame_v7_b64.txt")
-    val output = generatedLauncherRes.map { it.file("drawable-nodpi/ic_launcher_flame_v7.webp") }
-    inputs.file(source)
-    outputs.file(output)
-    doLast {
-        val encoded = source.asFile.readText().trim()
-        val destination = output.get().asFile
-        destination.parentFile.mkdirs()
-        destination.writeBytes(java.util.Base64.getDecoder().decode(encoded))
-    }
-}
 
 android {
     namespace = "app.gaslk"
@@ -45,8 +31,6 @@ android {
     }
 
     buildFeatures { compose = true; buildConfig = true }
-
-    sourceSets.getByName("main").res.srcDir(generatedLauncherRes)
 
     val releaseSigningConfig = if (releaseSigningReady) {
         signingConfigs.create("release") {
@@ -67,10 +51,6 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
-}
-
-tasks.named("preBuild") {
-    dependsOn(decodeLauncherFlame)
 }
 
 dependencies {
