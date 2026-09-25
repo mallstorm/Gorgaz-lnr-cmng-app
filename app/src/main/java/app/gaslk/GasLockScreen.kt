@@ -144,6 +144,7 @@ fun GasLockScreen(
                 shape = RoundedCornerShape(22.dp),
                 colors = ButtonDefaults.outlinedButtonColors(
                     contentColor = Color(0xFF15639B),
+                    containerColor = Color.White.copy(alpha = 0.75f),
                 ),
             ) {
                 Icon(Icons.Outlined.Speed, null, modifier = Modifier.size(22.dp))
