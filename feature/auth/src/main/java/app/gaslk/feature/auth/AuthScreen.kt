@@ -144,7 +144,7 @@ private fun ApprovedBrandHeader(
     ) {
         RasterFireMark(
             modifier = Modifier
-                .size(if (mode == AuthMode.LOGIN) 58.dp else 44.dp)
+                .size(if (mode == AuthMode.LOGIN) 72.dp else 52.dp)
                 .padding(start = 4.dp),
         )
         Spacer(Modifier.height(4.dp))
