@@ -143,19 +143,37 @@ fun DashboardScreen(
 
 @Composable
 private fun BillingHistoryCard(rows: List<BillingHistoryEntry>) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
     SectionCard {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { expanded = !expanded }
+                .padding(vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Icon(Icons.Outlined.History, null, tint = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text("История расчётов", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text("Данные из личного кабинета", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    if (expanded) "Нажмите, чтобы свернуть" else "Нажмите, чтобы показать ${rows.size} записей",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
+            Icon(
+                if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                contentDescription = if (expanded) "Свернуть историю расчётов" else "Развернуть историю расчётов",
+                tint = MaterialTheme.colorScheme.primary,
+            )
         }
-        Spacer(Modifier.height(10.dp))
-        rows.take(12).forEachIndexed { index, row ->
-            if (index > 0) HorizontalDivider()
-            SettlementRow(row)
+        if (expanded) {
+            Spacer(Modifier.height(10.dp))
+            rows.take(12).forEachIndexed { index, row ->
+                if (index > 0) HorizontalDivider()
+                SettlementRow(row)
+            }
         }
     }
 }
