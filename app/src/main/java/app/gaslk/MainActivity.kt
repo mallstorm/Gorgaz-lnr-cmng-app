@@ -24,6 +24,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
@@ -32,6 +35,7 @@ import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.*
 import app.gaslk.core.designsystem.GasTheme
+import app.gaslk.core.designsystem.HouseLoadingBackdrop
 import app.gaslk.core.reminders.ReminderNavigation
 import app.gaslk.core.security.DeviceUnlockPolicy
 import app.gaslk.core.session.AppSessionState
@@ -146,7 +150,7 @@ class MainActivity : FragmentActivity() {
         } else {
             when (state) {
                 AppSessionState.Booting,
-                AppSessionState.Validating -> FullLoading("Проверяем сессию…")
+                AppSessionState.Validating -> FullLoading("Подождите, обновляем информацию…")
                 AppSessionState.Guest,
                 AppSessionState.Expired -> AuthScreen(onAuthenticated = vm::authenticated)
                 is AppSessionState.Locked -> UnlockScreen(
@@ -193,12 +197,22 @@ private fun FullLoading(text: String) = Box(
     Modifier.fillMaxSize(),
     contentAlignment = Alignment.Center,
 ) {
+    HouseLoadingBackdrop(Modifier.matchParentSize())
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         CircularProgressIndicator(Modifier.semantics { contentDescription = text })
-        Text(text)
+        Text(
+            text = text,
+            style = MaterialTheme.typography.titleLarge.copy(
+                fontFamily = FontFamily.Serif,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.25.sp,
+            ),
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 
