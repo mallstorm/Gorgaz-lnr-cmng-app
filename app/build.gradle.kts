@@ -25,8 +25,8 @@ android {
         applicationId = "app.gaslk"
         minSdk = 28
         targetSdk = 36
-        versionCode = 14032
-        versionName = "0.14.18-beta32"
+        versionCode = 14033
+        versionName = "0.14.19-beta33"
     }
 
     buildFeatures { compose = true; buildConfig = true }
