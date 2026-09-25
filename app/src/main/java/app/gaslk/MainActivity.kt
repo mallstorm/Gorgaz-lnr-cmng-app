@@ -206,26 +206,14 @@ class MainActivity : FragmentActivity() {
 
 @Composable
 private fun FullLoading(text: String) = Box(
-    Modifier.fillMaxSize(),
-    contentAlignment = Alignment.Center,
+    Modifier
+        .fillMaxSize()
+        .semantics { contentDescription = text },
 ) {
-    HouseLoadingBackdrop(Modifier.matchParentSize())
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        CircularProgressIndicator(Modifier.semantics { contentDescription = text })
-        Text(
-            text = text,
-            style = MaterialTheme.typography.titleLarge.copy(
-                fontFamily = FontFamily.Serif,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 0.25.sp,
-            ),
-            color = MaterialTheme.colorScheme.onSurface,
-            textAlign = TextAlign.Center,
-        )
-    }
+    HouseLoadingBackdrop(
+        modifier = Modifier.matchParentSize(),
+        withStatusCard = true,
+    )
 }
 
 @Composable
