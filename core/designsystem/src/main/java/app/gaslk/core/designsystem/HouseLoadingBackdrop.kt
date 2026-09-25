@@ -19,10 +19,15 @@ import androidx.compose.ui.platform.LocalContext
 fun HouseLoadingBackdrop(
     modifier: Modifier = Modifier,
     withStatusCard: Boolean = false,
+    glassLogin: Boolean = false,
 ) {
     val context = LocalContext.current
-    val image = remember(context.resources, withStatusCard) {
-        val resource = if (withStatusCard) R.raw.loading_house_scene_b64 else R.raw.house_login_scene_b64
+    val image = remember(context.resources, withStatusCard, glassLogin) {
+        val resource = when {
+            withStatusCard -> R.raw.loading_house_scene_b64
+            glassLogin -> R.raw.glass_login_house_scene_b64
+            else -> R.raw.house_login_scene_b64
+        }
         val encoded = context.resources
             .openRawResource(resource)
             .bufferedReader()
