@@ -3,24 +3,24 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Deliberately just one flame: no leaves, roof or enclosing shapes. -->
+    <!-- Selected concept #7: a clean blue gas flame with a warm core. -->
     <path
-        android:fillColor="#075D69"
-        android:pathData="M54,9C50,24 28,39 28,65c0,19 11,34 26,34s26,-15 26,-34c0,-21 -13,-38 -24,-52 2,17 -5,28 -17,39 0,-18 4,-32 15,-43z"/>
+        android:fillColor="#17B8E2"
+        android:pathData="M55,8C49,27 28,39 28,67c0,20 12,33 27,33 16,0 28,-13 28,-33 0,-24 -15,-41 -26,-55 2,18 -4,28 -15,39 0,-18 4,-31 13,-43z"/>
     <path
-        android:fillColor="#13AAB0"
-        android:pathData="M55,13C70,28 77,44 77,63c0,11 -4,20 -11,25 4,-14 -2,-25 -10,-37 -8,-12 -9,-24 -1,-38z"/>
+        android:fillColor="#1267DD"
+        android:pathData="M54,18C47,33 35,44 35,65c0,17 9,27 20,31 -8,-14 -9,-27 -1,-39 7,-10 10,-20 8,-31 -4,9 -11,16 -18,22 1,-12 4,-21 10,-30z"/>
     <path
-        android:fillColor="#FFAC18"
-        android:pathData="M54,43C46,54 39,65 39,78c0,12 7,20 15,20 11,0 20,-9 20,-21 0,-13 -9,-24 -20,-34z"/>
+        android:fillColor="#0D49B7"
+        android:pathData="M62,15C75,30 80,46 80,65c0,15 -8,27 -19,32 8,-14 6,-28 -2,-39 -8,-12 -9,-27 3,-43z"/>
+    <path
+        android:fillColor="#FFAA16"
+        android:pathData="M54,52C47,62 41,69 41,80c0,11 6,18 14,18 10,0 18,-8 18,-19 0,-11 -9,-20 -19,-27z"/>
     <path
         android:fillColor="#FFE56A"
-        android:pathData="M54,56C49,64 47,72 47,80c0,7 3,12 8,15 -3,-7 -2,-13 3,-20 4,-6 3,-12 -4,-19z"/>
-    <path
-        android:fillColor="#FFF9C9"
-        android:pathData="M55,71C51,78 52,86 56,91c5,-6 5,-13 -1,-20z"/>
+        android:pathData="M54,64C50,70 48,76 48,83c0,6 3,10 7,12 -2,-6 -1,-11 3,-16 3,-5 2,-10 -4,-15z"/>
     <path
         android:fillColor="#FFFFFF"
-        android:fillAlpha="0.50"
-        android:pathData="M43,43C48,32 53,23 54,16c-8,9 -14,18 -17,29 1,2 4,2 6,-2z"/>
+        android:fillAlpha="0.52"
+        android:pathData="M45,32C39,43 37,54 39,62c2,-10 8,-18 13,-24 4,-5 5,-10 5,-15 -4,4 -8,6 -12,9z"/>
 </vector>
