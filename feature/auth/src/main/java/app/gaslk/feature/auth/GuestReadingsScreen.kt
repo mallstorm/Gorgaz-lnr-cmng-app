@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.OpenInBrowser
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Speed
@@ -35,7 +34,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.platform.LocalContext
 
 @Composable
-internal fun GuestReadingsScreen(onBack: () -> Unit) {
+fun GuestReadingsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     var webView by remember { mutableStateOf<WebView?>(null) }
     var loading by remember { mutableStateOf(true) }
@@ -72,82 +71,39 @@ internal fun GuestReadingsScreen(onBack: () -> Unit) {
             sceneScale = 0.92f,
         )
 
-        Column(
+        Surface(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
-                .navigationBarsPadding(),
+                .navigationBarsPadding()
+                .padding(horizontal = 8.dp, vertical = 8.dp),
+            shape = RoundedCornerShape(26.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 4.dp,
+            shadowElevation = 6.dp,
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 8.dp, end = 18.dp, top = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = {
-                    val active = webView
-                    if (active?.canGoBack() == true) active.goBack() else onBack()
-                }) {
-                    Icon(Icons.Outlined.ArrowBack, contentDescription = "Назад", modifier = Modifier.size(30.dp))
-                }
-                Spacer(Modifier.width(8.dp))
-                Column {
-                    Text(
-                        "Передать показания",
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF0B2747),
-                    )
-                    Text(
-                        "Без входа в личный кабинет",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Color(0xFF52637A),
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(8.dp))
-
-            Surface(
-                modifier = Modifier.padding(start = 16.dp),
-                shape = RoundedCornerShape(22.dp),
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
-                tonalElevation = 2.dp,
-                shadowElevation = 3.dp,
-            ) {
+            Column(Modifier.fillMaxSize()) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(58.dp)
+                        .padding(start = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(9.dp),
                 ) {
-                    Icon(
-                        Icons.Outlined.Info,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp),
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                    Text(
-                        "Официальная гостевая форма ЧМНГ",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFF0B2747),
-                    )
+                    IconButton(onClick = {
+                        val active = webView
+                        if (active?.canGoBack() == true) active.goBack() else onBack()
+                    }) {
+                        Icon(
+                            Icons.Outlined.ArrowBack,
+                            contentDescription = "Назад",
+                            modifier = Modifier.size(28.dp),
+                            tint = Color(0xFF0B2747),
+                        )
+                    }
                 }
-            }
 
-            Spacer(Modifier.height(8.dp))
-
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .padding(start = 8.dp, end = 8.dp, bottom = 4.dp),
-                shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp, bottomStart = 22.dp, bottomEnd = 22.dp),
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 4.dp,
-                shadowElevation = 6.dp,
-            ) {
-                Box(Modifier.fillMaxSize()) {
+                Box(Modifier.weight(1f).fillMaxWidth()) {
                     OfficialFormWebView(
                         onWebViewReady = { webView = it },
                         onLoadingChanged = { loading = it },
@@ -175,9 +131,7 @@ internal fun GuestReadingsScreen(onBack: () -> Unit) {
                     }
                 }
             }
-        }
-    }
-}
+        }}
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
