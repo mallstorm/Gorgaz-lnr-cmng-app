@@ -200,7 +200,12 @@ private fun AuthFormCard(
 ) {
     Card(
         shape = RoundedCornerShape(if (compact) 26.dp else 32.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.975f)),
+        // True frosted glass on the welcome screen: the house artwork remains visible.
+        colors = CardDefaults.cardColors(
+            containerColor = if (compact) Color(0xFFEAF7FF).copy(alpha = 0.38f)
+            else MaterialTheme.colorScheme.surface.copy(alpha = 0.975f),
+        ),
+        border = if (compact) BorderStroke(1.dp, Color.White.copy(alpha = 0.76f)) else null,
         elevation = CardDefaults.cardElevation(defaultElevation = 5.dp),
         modifier = modifier.fillMaxWidth(),
     ) {
@@ -214,7 +219,7 @@ private fun AuthFormCard(
             ) {
                 Surface(
                     shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.88f),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (compact) 0.48f else 0.88f),
                 ) {
                     Icon(
                         when (state.mode) {
@@ -258,6 +263,7 @@ private fun AuthFormCard(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                 modifier = Modifier.fillMaxWidth().then(if (compact) Modifier.height(52.dp) else Modifier),
                 shape = RoundedCornerShape(18.dp),
+                colors = GlassTextFieldColors(compact),
             )
 
             if (state.mode == AuthMode.REGISTER) {
@@ -371,8 +377,8 @@ private fun GuestReadingsEntryCard(
         onClick = onClick,
         modifier = modifier,
         shape = RoundedCornerShape(28.dp),
-        color = Color(0xFFEAF7FF).copy(alpha = 0.55f),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.68f)),
+        color = Color(0xFFEAF7FF).copy(alpha = 0.36f),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.74f)),
         tonalElevation = 3.dp,
         shadowElevation = 5.dp,
     ) {
@@ -438,8 +444,16 @@ private fun PasswordField(
         },
         modifier = Modifier.fillMaxWidth().then(if (compact) Modifier.height(52.dp) else Modifier),
         shape = RoundedCornerShape(18.dp),
+        colors = GlassTextFieldColors(compact),
     )
 }
+
+@Composable
+private fun GlassTextFieldColors(compact: Boolean) = OutlinedTextFieldDefaults.colors(
+    focusedContainerColor = if (compact) Color.White.copy(alpha = 0.20f) else Color.Transparent,
+    unfocusedContainerColor = if (compact) Color.White.copy(alpha = 0.12f) else Color.Transparent,
+    disabledContainerColor = if (compact) Color.White.copy(alpha = 0.08f) else Color.Transparent,
+)
 
 @Composable
 private fun CaptchaPane(state: AuthUiState, vm: AuthViewModel) {
