@@ -7,6 +7,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.Logout
+import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -31,6 +32,7 @@ import androidx.compose.ui.unit.sp
 fun GasLockScreen(
     onUnlock: () -> Unit,
     onLogout: () -> Unit,
+    onGuestReadings: () -> Unit,
 ) {
     Box(
         modifier = Modifier
@@ -50,6 +52,21 @@ fun GasLockScreen(
             ),
     ) {
         GasUtilityBackdrop(Modifier.matchParentSize())
+
+        IconButton(
+            onClick = onLogout,
+            modifier = Modifier
+                .statusBarsPadding()
+                .align(Alignment.TopEnd)
+                .padding(top = 8.dp, end = 16.dp),
+        ) {
+            Icon(
+                Icons.Outlined.Logout,
+                contentDescription = "Выйти из кабинета",
+                tint = Color(0xFF15639B),
+                modifier = Modifier.size(27.dp),
+            )
+        }
 
         Column(
             modifier = Modifier
@@ -118,15 +135,20 @@ fun GasLockScreen(
                 Spacer(Modifier.width(12.dp))
                 Text("Разблокировать", fontSize = 19.sp, fontWeight = FontWeight.Bold)
             }
-            Spacer(Modifier.height(14.dp))
-            TextButton(
-                onClick = onLogout,
-                modifier = Modifier.height(52.dp),
-                colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFF15639B)),
+            Spacer(Modifier.height(12.dp))
+            OutlinedButton(
+                onClick = onGuestReadings,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp),
+                shape = RoundedCornerShape(22.dp),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    contentColor = Color(0xFF15639B),
+                ),
             ) {
-                Icon(Icons.Outlined.Logout, null, modifier = Modifier.size(23.dp))
-                Spacer(Modifier.width(9.dp))
-                Text("Выйти из аккаунта", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Icon(Icons.Outlined.Speed, null, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(10.dp))
+                Text("Передать показания без входа", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             }
             Spacer(Modifier.weight(0.08f))
         }
