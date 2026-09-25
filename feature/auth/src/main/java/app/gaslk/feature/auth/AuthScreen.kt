@@ -3,6 +3,8 @@ package app.gaslk.feature.auth
 import android.graphics.BitmapFactory
 import android.util.Base64
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.blur
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -18,15 +20,23 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.gaslk.core.designsystem.HouseLoadingBackdrop
@@ -192,24 +202,70 @@ private fun RasterFireMark(modifier: Modifier = Modifier) {
 }
 
 @Composable
+private fun FrostedGlassLayer(
+    shape: Shape,
+    modifier: Modifier = Modifier,
+) {
+    val configuration = LocalConfiguration.current
+    var originInRoot by remember { mutableStateOf(Offset.Zero) }
+
+    Box(
+        modifier = modifier
+            .onGloballyPositioned { originInRoot = it.positionInRoot() }
+            .clip(shape),
+    ) {
+        // Draw the same scene behind this panel, at its original screen position, then
+        // blur it. Android 13 renders this as a real backdrop blur rather than transparency.
+        HouseLoadingBackdrop(
+            modifier = Modifier
+                .requiredSize(
+                    width = configuration.screenWidthDp.dp,
+                    height = configuration.screenHeightDp.dp,
+                )
+                .offset {
+                    IntOffset(
+                        x = -originInRoot.x.roundToInt(),
+                        y = -originInRoot.y.roundToInt(),
+                    )
+                }
+                .blur(18.dp),
+            glassLogin = true,
+        )
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .background(Color(0xFFEAF7FF).copy(alpha = 0.24f)),
+        )
+    }
+}
+
+@Composable
 private fun AuthFormCard(
     state: AuthUiState,
     vm: AuthViewModel,
     compact: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
+    val panelShape = RoundedCornerShape(if (compact) 26.dp else 32.dp)
     Card(
-        shape = RoundedCornerShape(if (compact) 26.dp else 32.dp),
-        // True frosted glass on the welcome screen: the house artwork remains visible.
+        shape = panelShape,
         colors = CardDefaults.cardColors(
-            containerColor = if (compact) Color(0xFFEAF7FF).copy(alpha = 0.38f)
+            // The blur layer behind the content supplies the glass; this stays transparent.
+            containerColor = if (compact) Color.Transparent
             else MaterialTheme.colorScheme.surface.copy(alpha = 0.975f),
         ),
         border = if (compact) BorderStroke(1.dp, Color.White.copy(alpha = 0.76f)) else null,
         elevation = CardDefaults.cardElevation(defaultElevation = 5.dp),
         modifier = modifier.fillMaxWidth(),
     ) {
-        Column(
+        Box(Modifier.fillMaxWidth()) {
+            if (compact) {
+                FrostedGlassLayer(
+                    shape = panelShape,
+                    modifier = Modifier.matchParentSize(),
+                )
+            }
+            Column(
             Modifier.padding(horizontal = if (compact) 18.dp else 22.dp, vertical = if (compact) 16.dp else 24.dp),
             verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 15.dp),
         ) {
@@ -364,6 +420,7 @@ private fun AuthFormCard(
                     )
                 }
             }
+            }
         }
     }
 }
@@ -373,16 +430,22 @@ private fun GuestReadingsEntryCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val panelShape = RoundedCornerShape(28.dp)
     Surface(
         onClick = onClick,
         modifier = modifier,
-        shape = RoundedCornerShape(28.dp),
-        color = Color(0xFFEAF7FF).copy(alpha = 0.36f),
+        shape = panelShape,
+        color = Color.Transparent,
         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.74f)),
         tonalElevation = 3.dp,
         shadowElevation = 5.dp,
     ) {
-        Row(
+        Box(Modifier.fillMaxWidth()) {
+            FrostedGlassLayer(
+                shape = panelShape,
+                modifier = Modifier.matchParentSize(),
+            )
+            Row(
             modifier = Modifier.padding(horizontal = 18.dp, vertical = 17.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -417,6 +480,7 @@ private fun GuestReadingsEntryCard(
                 tint = GuestOrange,
                 modifier = Modifier.size(30.dp),
             )
+            }
         }
     }
 }
