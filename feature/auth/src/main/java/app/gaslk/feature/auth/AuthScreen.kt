@@ -1,6 +1,7 @@
 package app.gaslk.feature.auth
 
 import android.graphics.BitmapFactory
+import android.util.Base64
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -19,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -140,7 +142,7 @@ private fun ApprovedBrandHeader(
         verticalArrangement = Arrangement.spacedBy(5.dp),
         horizontalAlignment = Alignment.Start,
     ) {
-        GasFlameMark(
+        RasterFireMark(
             modifier = Modifier
                 .size(if (mode == AuthMode.LOGIN) 58.dp else 44.dp)
                 .padding(start = 4.dp),
@@ -163,6 +165,27 @@ private fun ApprovedBrandHeader(
             subtitle,
             style = MaterialTheme.typography.bodyMedium,
             color = Color(0xFF52637A),
+        )
+    }
+}
+
+@Composable
+private fun RasterFireMark(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val image = remember(context) {
+        val encoded = context.resources.openRawResource(R.raw.auth_fire_mark_b64)
+            .bufferedReader()
+            .use { it.readText() }
+        val bytes = Base64.decode(encoded, Base64.DEFAULT)
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+    }
+    image?.let {
+        Image(
+            bitmap = it,
+            contentDescription = "Пламя ЧМНГ",
+            modifier = modifier,
+            contentScale = ContentScale.Fit,
+            filterQuality = FilterQuality.High,
         )
     }
 }
@@ -347,7 +370,7 @@ private fun GuestReadingsEntryCard(
         onClick = onClick,
         modifier = modifier,
         shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.985f),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.75f),
         tonalElevation = 3.dp,
         shadowElevation = 5.dp,
     ) {
