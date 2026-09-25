@@ -41,6 +41,7 @@ import app.gaslk.core.security.DeviceUnlockPolicy
 import app.gaslk.core.session.AppSessionState
 import app.gaslk.feature.accounts.AccountsScreen
 import app.gaslk.feature.auth.AuthScreen
+import app.gaslk.feature.auth.GuestReadingsScreen
 import app.gaslk.feature.home.AnalyticsScreen
 import app.gaslk.feature.home.DashboardScreen
 import app.gaslk.feature.home.EquipmentScreen
@@ -115,6 +116,12 @@ class MainActivity : FragmentActivity() {
 
     @Composable
     private fun Root(state: AppSessionState, launchTarget: String?) {
+        var guestReadingsVisible by rememberSaveable { mutableStateOf(false) }
+        if (guestReadingsVisible) {
+            GuestReadingsScreen(onBack = { guestReadingsVisible = false })
+            return
+        }
+
         val locked = state as? AppSessionState.Locked
         val keepCabinet = state == AppSessionState.Authenticated ||
             state == AppSessionState.AuthenticatedOffline ||
@@ -143,7 +150,11 @@ class MainActivity : FragmentActivity() {
                 }
                 if (locked != null) {
                     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                        UnlockScreen(onUnlock = ::requestUnlock, onLogout = vm::loggedOut)
+                        UnlockScreen(
+                            onUnlock = ::requestUnlock,
+                            onLogout = vm::loggedOut,
+                            onGuestReadings = { guestReadingsVisible = true },
+                        )
                     }
                 }
             }
@@ -156,6 +167,7 @@ class MainActivity : FragmentActivity() {
                 is AppSessionState.Locked -> UnlockScreen(
                     onUnlock = ::requestUnlock,
                     onLogout = vm::loggedOut,
+                    onGuestReadings = { guestReadingsVisible = true },
                 )
                 is AppSessionState.CompatibilityError -> CompatibilityPane(
                     message = state.message,
@@ -217,8 +229,15 @@ private fun FullLoading(text: String) = Box(
 }
 
 @Composable
-private fun UnlockScreen(onUnlock: () -> Unit, onLogout: () -> Unit) =
-    GasLockScreen(onUnlock = onUnlock, onLogout = onLogout)
+private fun UnlockScreen(
+    onUnlock: () -> Unit,
+    onLogout: () -> Unit,
+    onGuestReadings: () -> Unit,
+) = GasLockScreen(
+    onUnlock = onUnlock,
+    onLogout = onLogout,
+    onGuestReadings = onGuestReadings,
+)
 
 @Composable
 private fun CompatibilityPane(message: String, retry: () -> Unit, logout: () -> Unit) = Box(
