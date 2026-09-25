@@ -39,7 +39,6 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.gaslk.core.designsystem.HouseLoadingBackdrop
 
 private val GuestOrange = Color(0xFFFF8B2C)
 
@@ -55,7 +54,7 @@ fun AuthScreen(onAuthenticated: () -> Unit, vm: AuthViewModel = hiltViewModel())
     LaunchedEffect(vm) { vm.effects.collect { if (it is AuthEffect.Authenticated) onAuthenticated() } }
 
     Box(Modifier.fillMaxSize()) {
-        HouseLoadingBackdrop(modifier = Modifier.matchParentSize(), glassLogin = state.mode == AuthMode.LOGIN)
+        ApprovedAuthBackdrop(modifier = Modifier.matchParentSize())
 
         if (state.mode == AuthMode.LOGIN) {
             BoxWithConstraints(
@@ -216,7 +215,7 @@ private fun FrostedGlassLayer(
     ) {
         // Draw the same scene behind this panel, at its original screen position, then
         // blur it. Android 13 renders this as a real backdrop blur rather than transparency.
-        HouseLoadingBackdrop(
+        ApprovedAuthBackdrop(
             modifier = Modifier
                 .requiredSize(
                     width = configuration.screenWidthDp.dp,
@@ -229,7 +228,6 @@ private fun FrostedGlassLayer(
                     )
                 }
                 .blur(18.dp),
-            glassLogin = true,
         )
         Box(
             modifier = Modifier
@@ -266,7 +264,7 @@ private fun AuthFormCard(
                 )
             }
             Column(
-            Modifier.padding(horizontal = if (compact) 18.dp else 22.dp, vertical = if (compact) 16.dp else 24.dp),
+            Modifier.padding(horizontal = if (compact) 18.dp else 22.dp, vertical = if (compact) 18.dp else 24.dp),
             verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 15.dp),
         ) {
             Row(
