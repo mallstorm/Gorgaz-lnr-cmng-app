@@ -24,7 +24,7 @@ internal fun ApprovedAuthBackdrop(
 ) {
     Box(modifier = modifier.background(Color(0xFFF4F9FD))) {
         Image(
-            painter = painterResource(R.drawable.gas_house_scene),
+            painter = painterResource(R.drawable.chmng_approved_house_bg_v2),
             contentDescription = null,
             modifier = Modifier
                 .fillMaxSize()

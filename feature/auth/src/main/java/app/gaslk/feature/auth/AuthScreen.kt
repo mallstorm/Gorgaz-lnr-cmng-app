@@ -3,8 +3,10 @@ package app.gaslk.feature.auth
 import android.graphics.BitmapFactory
 import android.util.Base64
 import androidx.compose.foundation.Image
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -30,6 +32,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -63,12 +66,19 @@ fun AuthScreen(onAuthenticated: () -> Unit, vm: AuthViewModel = hiltViewModel())
                     .statusBarsPadding()
                     .navigationBarsPadding(),
             ) {
+                val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+                val headerAlpha by animateFloatAsState(
+                    targetValue = if (imeVisible) 0f else 1f,
+                    label = "auth header visibility",
+                )
+
                 ApprovedBrandHeader(
                     mode = state.mode,
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .width(maxWidth * 0.58f)
-                        .padding(start = 28.dp, top = 28.dp),
+                        .padding(start = 28.dp, top = 28.dp)
+                        .alpha(headerAlpha),
                 )
 
                 // Anchor both actions to the safe bottom edge. This removes the outer page
@@ -154,7 +164,7 @@ private fun ApprovedBrandHeader(
     ) {
         RasterFireMark(
             modifier = Modifier
-                .size(if (mode == AuthMode.LOGIN) 72.dp else 52.dp)
+                .size(if (mode == AuthMode.LOGIN) 48.dp else 52.dp)
                 .padding(start = 4.dp),
         )
         Spacer(Modifier.height(4.dp))
