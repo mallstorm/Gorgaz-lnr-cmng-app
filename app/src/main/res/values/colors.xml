@@ -1,5 +1,5 @@
 <resources>
-    <color name="launcher_bg">#D8F7B7</color>
+    <color name="launcher_bg">#EAF7FF</color>
     <color name="widget_title">#12213B</color>
     <color name="widget_muted">#60708A</color>
     <color name="widget_action">#126BCA</color>
