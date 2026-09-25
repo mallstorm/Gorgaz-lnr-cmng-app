@@ -26,6 +26,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.gaslk.core.designsystem.HouseLoadingBackdrop
 
 private val GuestOrange = Color(0xFFFF8B2C)
 
@@ -41,12 +42,7 @@ fun AuthScreen(onAuthenticated: () -> Unit, vm: AuthViewModel = hiltViewModel())
     LaunchedEffect(vm) { vm.effects.collect { if (it is AuthEffect.Authenticated) onAuthenticated() } }
 
     Box(Modifier.fillMaxSize()) {
-        // Pull the scene back without cropping it. The native brand block stays at the exact
-        // same vertical position while more of the house, pipes and lower artwork remain visible.
-        ApprovedAuthBackdrop(
-            modifier = Modifier.matchParentSize(),
-            sceneScale = 0.92f,
-        )
+        HouseLoadingBackdrop(modifier = Modifier.matchParentSize())
 
         if (state.mode == AuthMode.LOGIN) {
             BoxWithConstraints(
@@ -76,6 +72,7 @@ fun AuthScreen(onAuthenticated: () -> Unit, vm: AuthViewModel = hiltViewModel())
                     AuthFormCard(
                         state = state,
                         vm = vm,
+                        compact = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
 
@@ -174,17 +171,18 @@ private fun ApprovedBrandHeader(
 private fun AuthFormCard(
     state: AuthUiState,
     vm: AuthViewModel,
+    compact: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     Card(
-        shape = RoundedCornerShape(32.dp),
+        shape = RoundedCornerShape(if (compact) 26.dp else 32.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.975f)),
         elevation = CardDefaults.cardElevation(defaultElevation = 5.dp),
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(
-            Modifier.padding(horizontal = 22.dp, vertical = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(15.dp),
+            Modifier.padding(horizontal = if (compact) 18.dp else 22.dp, vertical = if (compact) 16.dp else 24.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 15.dp),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -201,7 +199,7 @@ private fun AuthFormCard(
                             AuthMode.RECOVER -> Icons.Outlined.MarkEmailRead
                         },
                         contentDescription = null,
-                        modifier = Modifier.padding(13.dp).size(30.dp),
+                        modifier = Modifier.padding(if (compact) 9.dp else 13.dp).size(if (compact) 25.dp else 30.dp),
                         tint = MaterialTheme.colorScheme.primary,
                     )
                 }
@@ -212,7 +210,7 @@ private fun AuthFormCard(
                             AuthMode.REGISTER -> "Создать учётную запись"
                             AuthMode.RECOVER -> "Восстановить доступ"
                         },
-                        style = MaterialTheme.typography.titleLarge,
+                        style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
@@ -234,7 +232,7 @@ private fun AuthFormCard(
                 leadingIcon = { Icon(Icons.Outlined.PersonOutline, contentDescription = null) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().then(if (compact) Modifier.height(52.dp) else Modifier),
                 shape = RoundedCornerShape(18.dp),
             )
 
@@ -249,10 +247,10 @@ private fun AuthFormCard(
             }
 
             if (state.mode != AuthMode.RECOVER) {
-                PasswordField("Пароль", state.password, vm::setPassword, state.passwordVisible, vm::togglePassword)
+                PasswordField("Пароль", state.password, vm::setPassword, state.passwordVisible, vm::togglePassword, compact = compact)
             }
             if (state.mode == AuthMode.REGISTER) {
-                PasswordField("Повторите пароль", state.passwordRetype, vm::setPasswordRetype, state.passwordVisible, vm::togglePassword)
+                PasswordField("Повторите пароль", state.passwordRetype, vm::setPasswordRetype, state.passwordVisible, vm::togglePassword, compact = compact)
                 Row(verticalAlignment = Alignment.Top) {
                     Checkbox(checked = state.consent, onCheckedChange = vm::setConsent)
                     Text(
@@ -275,8 +273,8 @@ private fun AuthFormCard(
             Button(
                 onClick = vm::submit,
                 enabled = !state.submitting,
-                modifier = Modifier.fillMaxWidth().height(58.dp),
-                shape = RoundedCornerShape(20.dp),
+                modifier = Modifier.fillMaxWidth().height(if (compact) 50.dp else 58.dp),
+                shape = RoundedCornerShape(if (compact) 18.dp else 20.dp),
             ) {
                 if (state.submitting) {
                     CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
@@ -393,7 +391,14 @@ private fun GuestReadingsEntryCard(
 }
 
 @Composable
-private fun PasswordField(label: String, value: String, onValue: (String) -> Unit, visible: Boolean, toggle: () -> Unit) {
+private fun PasswordField(
+    label: String,
+    value: String,
+    onValue: (String) -> Unit,
+    visible: Boolean,
+    toggle: () -> Unit,
+    compact: Boolean = false,
+) {
     OutlinedTextField(
         value = value,
         onValueChange = onValue,
@@ -406,7 +411,7 @@ private fun PasswordField(label: String, value: String, onValue: (String) -> Uni
                 Icon(if (visible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, contentDescription = null)
             }
         },
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().then(if (compact) Modifier.height(52.dp) else Modifier),
         shape = RoundedCornerShape(18.dp),
     )
 }
