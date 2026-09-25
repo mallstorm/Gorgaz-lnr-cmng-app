@@ -3,36 +3,24 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Deliberately just one flame: no leaves, roof or enclosing shapes. -->
     <path
-        android:fillColor="#005B61"
-        android:pathData="M55,13C48,28 30,43 30,64c0,18 12,30 25,30 16,0 29,-13 29,-30 0,-19 -14,-35 -26,-47 3,16 -2,25 -13,36 1,-16 2,-27 10,-40z"/>
+        android:fillColor="#075D69"
+        android:pathData="M54,9C50,24 28,39 28,65c0,19 11,34 26,34s26,-15 26,-34c0,-21 -13,-38 -24,-52 2,17 -5,28 -17,39 0,-18 4,-32 15,-43z"/>
     <path
-        android:fillColor="#009F93"
-        android:pathData="M56,14C71,26 83,42 83,62c0,11 -5,20 -13,25 5,-13 0,-25 -8,-36 -9,-13 -10,-23 -6,-37z"/>
+        android:fillColor="#13AAB0"
+        android:pathData="M55,13C70,28 77,44 77,63c0,11 -4,20 -11,25 4,-14 -2,-25 -10,-37 -8,-12 -9,-24 -1,-38z"/>
     <path
-        android:fillColor="#39E3C8"
-        android:fillAlpha="0.62"
-        android:pathData="M56,16C65,28 70,39 69,50c-7,-12 -13,-18 -15,-29z"/>
+        android:fillColor="#FFAC18"
+        android:pathData="M54,43C46,54 39,65 39,78c0,12 7,20 15,20 11,0 20,-9 20,-21 0,-13 -9,-24 -20,-34z"/>
     <path
-        android:fillColor="#A9FFF0"
-        android:fillAlpha="0.75"
-        android:pathData="M43,48C38,60 38,71 45,80c-8,-4 -12,-13 -11,-22 1,-4 4,-7 9,-10z"/>
+        android:fillColor="#FFE56A"
+        android:pathData="M54,56C49,64 47,72 47,80c0,7 3,12 8,15 -3,-7 -2,-13 3,-20 4,-6 3,-12 -4,-19z"/>
     <path
-        android:fillColor="#FFB800"
-        android:pathData="M56,42C49,53 40,64 40,77c0,11 7,19 16,19 11,0 20,-9 20,-20 0,-13 -9,-24 -20,-34z"/>
-    <path
-        android:fillColor="#FFE45B"
-        android:pathData="M56,55C51,64 48,71 48,80c0,7 4,12 9,14 -4,-7 -3,-13 2,-20 3,-5 3,-11 -3,-19z"/>
-    <path
-        android:fillColor="#FFF9B0"
-        android:fillAlpha="0.92"
-        android:pathData="M56,71C52,78 52,85 57,90c5,-5 5,-12 -1,-19z"/>
+        android:fillColor="#FFF9C9"
+        android:pathData="M55,71C51,78 52,86 56,91c5,-6 5,-13 -1,-20z"/>
     <path
         android:fillColor="#FFFFFF"
-        android:fillAlpha="0.64"
-        android:pathData="M45,41C50,32 54,25 55,19c-6,8 -12,15 -15,25 1,2 3,2 5,1z"/>
-    <path
-        android:fillColor="#FFFFFF"
-        android:fillAlpha="0.62"
-        android:pathData="M50,62C46,69 45,76 47,82c1,-7 5,-12 9,-16 2,-3 3,-6 3,-9 -3,2 -6,3 -9,5z"/>
+        android:fillAlpha="0.50"
+        android:pathData="M43,43C48,32 53,23 54,16c-8,9 -14,18 -17,29 1,2 4,2 6,-2z"/>
 </vector>
