@@ -13,12 +13,12 @@
         android:pathData="M54,52C48,61 48,69 54,78c6,-9 6,-17 0,-26z"/>
     <path android:fillColor="#FFC62E"
         android:pathData="M54,63C50,69 50,75 54,81c4,-6 4,-12 0,-18z"/>
-    <path android:fillColor="#22B7F0" android:strokeColor="#22B7F0" android:strokeWidth="5.5" android:strokeLineCap="round" android:fillColor="@android:color/transparent"
+    <path android:strokeColor="#22B7F0" android:strokeWidth="5.5" android:strokeLineCap="round" android:fillColor="@android:color/transparent"
         android:pathData="M15,47C20,28 34,20 45,19"/>
-    <path android:fillColor="#22B7F0" android:strokeColor="#22B7F0" android:strokeWidth="5.5" android:strokeLineCap="round" android:fillColor="@android:color/transparent"
+    <path android:strokeColor="#22B7F0" android:strokeWidth="5.5" android:strokeLineCap="round" android:fillColor="@android:color/transparent"
         android:pathData="M17,62C22,47 31,39 41,36"/>
-    <path android:fillColor="#22B7F0" android:strokeColor="#22B7F0" android:strokeWidth="5.5" android:strokeLineCap="round" android:fillColor="@android:color/transparent"
+    <path android:strokeColor="#22B7F0" android:strokeWidth="5.5" android:strokeLineCap="round" android:fillColor="@android:color/transparent"
         android:pathData="M93,47C88,28 74,20 63,19"/>
-    <path android:fillColor="#22B7F0" android:strokeColor="#22B7F0" android:strokeWidth="5.5" android:strokeLineCap="round" android:fillColor="@android:color/transparent"
+    <path android:strokeColor="#22B7F0" android:strokeWidth="5.5" android:strokeLineCap="round" android:fillColor="@android:color/transparent"
         android:pathData="M91,62C86,47 77,39 67,36"/>
 </vector>
