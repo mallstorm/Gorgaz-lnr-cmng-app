@@ -16,11 +16,15 @@ import androidx.compose.ui.platform.LocalContext
 
 /** Shared 1080 x 2400 artwork. Fit preserves its original proportions on every device. */
 @Composable
-fun HouseLoadingBackdrop(modifier: Modifier = Modifier) {
+fun HouseLoadingBackdrop(
+    modifier: Modifier = Modifier,
+    withStatusCard: Boolean = false,
+) {
     val context = LocalContext.current
-    val image = remember(context.resources) {
+    val image = remember(context.resources, withStatusCard) {
+        val resource = if (withStatusCard) R.raw.loading_house_scene_b64 else R.raw.house_login_scene_b64
         val encoded = context.resources
-            .openRawResource(R.raw.loading_house_scene_b64)
+            .openRawResource(resource)
             .bufferedReader()
             .use { it.readText() }
         val bytes = Base64.decode(encoded, Base64.DEFAULT)
