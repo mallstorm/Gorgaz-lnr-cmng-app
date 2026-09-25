@@ -23,8 +23,8 @@ fun HouseLoadingBackdrop(modifier: Modifier = Modifier) {
             .openRawResource(R.raw.loading_house_scene_b64)
             .bufferedReader()
             .use { it.readText() }
-        BitmapFactory.decodeByteArray(Base64.decode(encoded, Base64.DEFAULT), 0, Base64.decode(encoded, Base64.DEFAULT).size)
-            ?.asImageBitmap()
+        val bytes = Base64.decode(encoded, Base64.DEFAULT)
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
     }
 
     Box(modifier = modifier.background(Color(0xFFF4F9FD))) {
