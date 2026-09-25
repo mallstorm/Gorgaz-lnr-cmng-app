@@ -227,6 +227,10 @@ private fun FrostedGlassLayer(
         // blur it. Android 13 renders this as a real backdrop blur rather than transparency.
         ApprovedAuthBackdrop(
             modifier = Modifier
+                // requiredSize() is intentionally larger than this clipped panel. Without
+                // an unbounded TopStart wrapper Compose centers the oversized child, so the
+                // cloned backdrop can end halfway through the login card near the bottom.
+                .wrapContentSize(Alignment.TopStart, unbounded = true)
                 .requiredSize(
                     width = configuration.screenWidthDp.dp,
                     height = configuration.screenHeightDp.dp,
@@ -237,7 +241,7 @@ private fun FrostedGlassLayer(
                         y = -originInRoot.y.roundToInt(),
                     )
                 }
-                .blur(18.dp),
+                .blur(26.dp),
         )
         Box(
             modifier = Modifier
