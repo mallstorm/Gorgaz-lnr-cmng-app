@@ -1,0 +1,185 @@
+name: Apply loading-screen refresh
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - tools/loading_house_scene_1080x2400.webp.b64
+      - .github/workflows/apply-loading-screen-refresh.yml
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Apply approved loading screen
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p core/designsystem/src/main/res/drawable-nodpi
+          base64 -d tools/loading_house_scene_1080x2400.webp.b64 > core/designsystem/src/main/res/drawable-nodpi/loading_house_scene_1080x2400.webp
+
+          cat > core/designsystem/src/main/java/app/gaslk/core/designsystem/HouseLoadingBackdrop.kt <<'EOF'
+          package app.gaslk.core.designsystem
+
+          import androidx.compose.foundation.Image
+          import androidx.compose.foundation.background
+          import androidx.compose.foundation.layout.Box
+          import androidx.compose.foundation.layout.fillMaxSize
+          import androidx.compose.runtime.Composable
+          import androidx.compose.ui.Modifier
+          import androidx.compose.ui.graphics.Color
+          import androidx.compose.ui.layout.ContentScale
+          import androidx.compose.ui.res.painterResource
+
+          /** Shared 1080 x 2400 artwork. Fit preserves the original composition on every screen. */
+          @Composable
+          fun HouseLoadingBackdrop(modifier: Modifier = Modifier) {
+              Box(modifier = modifier.background(Color(0xFFF4F9FD))) {
+                  Image(
+                      painter = painterResource(R.drawable.loading_house_scene_1080x2400),
+                      contentDescription = null,
+                      modifier = Modifier.fillMaxSize(),
+                      contentScale = ContentScale.Fit,
+                  )
+              }
+          }
+          EOF
+
+          python3 - <<'PY'
+          from pathlib import Path
+
+          def replace_once(text, old, new, label):
+              if text.count(old) != 1:
+                  raise RuntimeError(f"{label}: expected one match, got {text.count(old)}")
+              return text.replace(old, new)
+
+          app = Path("app/src/main/java/app/gaslk/MainActivity.kt")
+          s = app.read_text()
+          s = replace_once(s, "import androidx.compose.ui.text.font.FontWeight\n",
+              "import androidx.compose.ui.text.font.FontWeight\nimport androidx.compose.ui.text.font.FontFamily\nimport androidx.compose.ui.text.style.TextAlign\nimport androidx.compose.ui.unit.sp\n",
+              "MainActivity font imports")
+          s = replace_once(s, "import app.gaslk.core.designsystem.GasTheme\n",
+              "import app.gaslk.core.designsystem.GasTheme\nimport app.gaslk.core.designsystem.HouseLoadingBackdrop\n",
+              "MainActivity backdrop import")
+          s = replace_once(s, 'AppSessionState.Validating -> FullLoading("Проверяем сессию…")',
+              'AppSessionState.Validating -> FullLoading("Подождите, обновляем информацию…")',
+              "MainActivity loading text")
+          s = replace_once(s, "private fun FullLoading(text: String) = Box(\n    Modifier.fillMaxSize(),\n    contentAlignment = Alignment.Center,\n) {\n    Column(",
+              "private fun FullLoading(text: String) = Box(\n    Modifier.fillMaxSize(),\n    contentAlignment = Alignment.Center,\n) {\n    HouseLoadingBackdrop(Modifier.matchParentSize())\n    Column(",
+              "MainActivity loading backdrop")
+          s = replace_once(s, "        Text(text)\n",
+              """        Text(
+              text = text,
+              style = MaterialTheme.typography.titleLarge.copy(
+                  fontFamily = FontFamily.Serif,
+                  fontWeight = FontWeight.SemiBold,
+                  letterSpacing = 0.25.sp,
+              ),
+              color = MaterialTheme.colorScheme.onSurface,
+              textAlign = TextAlign.Center,
+          )
+""",
+              "MainActivity loading label")
+          app.write_text(s)
+
+          auth = Path("feature/auth/src/main/java/app/gaslk/feature/auth/AuthScreen.kt")
+          s = auth.read_text()
+          s = replace_once(s, "import androidx.lifecycle.compose.collectAsStateWithLifecycle\n",
+              "import androidx.lifecycle.compose.collectAsStateWithLifecycle\nimport app.gaslk.core.designsystem.HouseLoadingBackdrop\n",
+              "Auth backdrop import")
+          s = replace_once(s, """        // Pull the scene back without cropping it. The native brand block stays at the exact
+          // same vertical position while more of the house, pipes and lower artwork remain visible.
+          ApprovedAuthBackdrop(
+              modifier = Modifier.matchParentSize(),
+              sceneScale = 0.92f,
+          )
+""",
+              "        HouseLoadingBackdrop(modifier = Modifier.matchParentSize())\n",
+              "Auth backdrop")
+          s = replace_once(s, """                    AuthFormCard(
+                          state = state,
+                          vm = vm,
+                          modifier = Modifier.fillMaxWidth(),
+""",
+              """                    AuthFormCard(
+                          state = state,
+                          vm = vm,
+                          compact = true,
+                          modifier = Modifier.fillMaxWidth(),
+""",
+              "Auth compact login")
+          s = replace_once(s, """private fun AuthFormCard(
+              state: AuthUiState,
+              vm: AuthViewModel,
+              modifier: Modifier = Modifier,
+          ) {""",
+              """private fun AuthFormCard(
+              state: AuthUiState,
+              vm: AuthViewModel,
+              compact: Boolean = false,
+              modifier: Modifier = Modifier,
+          ) {""",
+              "Auth compact parameter")
+          s = replace_once(s, "shape = RoundedCornerShape(32.dp),",
+              "shape = RoundedCornerShape(if (compact) 26.dp else 32.dp),",
+              "Auth card shape")
+          s = replace_once(s, """            Modifier.padding(horizontal = 22.dp, vertical = 24.dp),
+              verticalArrangement = Arrangement.spacedBy(15.dp),""",
+              """            Modifier.padding(horizontal = if (compact) 18.dp else 22.dp, vertical = if (compact) 16.dp else 24.dp),
+              verticalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 15.dp),""",
+              "Auth form spacing")
+          s = replace_once(s, "modifier = Modifier.padding(13.dp).size(30.dp),",
+              "modifier = Modifier.padding(if (compact) 9.dp else 13.dp).size(if (compact) 25.dp else 30.dp),",
+              "Auth icon size")
+          s = replace_once(s, "style = MaterialTheme.typography.titleLarge,",
+              "style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,",
+              "Auth title size")
+          s = replace_once(s, """keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                  modifier = Modifier.fillMaxWidth(),""",
+              """keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                  modifier = Modifier.fillMaxWidth().then(if (compact) Modifier.height(52.dp) else Modifier),""",
+              "Auth login field size")
+          s = replace_once(s, 'PasswordField("Пароль", state.password, vm::setPassword, state.passwordVisible, vm::togglePassword)',
+              'PasswordField("Пароль", state.password, vm::setPassword, state.passwordVisible, vm::togglePassword, compact = compact)',
+              "Auth password compact")
+          s = replace_once(s, 'PasswordField("Повторите пароль", state.passwordRetype, vm::setPasswordRetype, state.passwordVisible, vm::togglePassword)',
+              'PasswordField("Повторите пароль", state.passwordRetype, vm::setPasswordRetype, state.passwordVisible, vm::togglePassword, compact = compact)',
+              "Auth retype compact")
+          s = replace_once(s, "modifier = Modifier.fillMaxWidth().height(58.dp),\n                shape = RoundedCornerShape(20.dp),",
+              "modifier = Modifier.fillMaxWidth().height(if (compact) 50.dp else 58.dp),\n                shape = RoundedCornerShape(if (compact) 18.dp else 20.dp),",
+              "Auth button size")
+          s = replace_once(s, """private fun PasswordField(label: String, value: String, onValue: (String) -> Unit, visible: Boolean, toggle: () -> Unit) {""",
+              """private fun PasswordField(
+              label: String,
+              value: String,
+              onValue: (String) -> Unit,
+              visible: Boolean,
+              toggle: () -> Unit,
+              compact: Boolean = false,
+          ) {""",
+              "Password compact parameter")
+          s = replace_once(s, "modifier = Modifier.fillMaxWidth(),\n        shape = RoundedCornerShape(18.dp),",
+              "modifier = Modifier.fillMaxWidth().then(if (compact) Modifier.height(52.dp) else Modifier),\n        shape = RoundedCornerShape(18.dp),",
+              "Password field size")
+          auth.write_text(s)
+
+          gradle = Path("app/build.gradle.kts")
+          s = gradle.read_text()
+          s = replace_once(s, 'versionCode = 14030\n        versionName = "0.14.16-beta30"',
+              'versionCode = 14031\n        versionName = "0.14.17-beta31"',
+              "Version")
+          gradle.write_text(s)
+          PY
+
+          git rm -f tools/loading_house_scene_1080x2400.webp.b64 .github/workflows/apply-loading-screen-refresh.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "ui: refresh sign-in and session loading screens"
+          git push
