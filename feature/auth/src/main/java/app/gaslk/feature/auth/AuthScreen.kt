@@ -3,6 +3,7 @@ package app.gaslk.feature.auth
 import android.graphics.BitmapFactory
 import android.util.Base64
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -44,7 +45,7 @@ fun AuthScreen(onAuthenticated: () -> Unit, vm: AuthViewModel = hiltViewModel())
     LaunchedEffect(vm) { vm.effects.collect { if (it is AuthEffect.Authenticated) onAuthenticated() } }
 
     Box(Modifier.fillMaxSize()) {
-        HouseLoadingBackdrop(modifier = Modifier.matchParentSize())
+        HouseLoadingBackdrop(modifier = Modifier.matchParentSize(), glassLogin = state.mode == AuthMode.LOGIN)
 
         if (state.mode == AuthMode.LOGIN) {
             BoxWithConstraints(
@@ -370,7 +371,8 @@ private fun GuestReadingsEntryCard(
         onClick = onClick,
         modifier = modifier,
         shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.75f),
+        color = Color(0xFFEAF7FF).copy(alpha = 0.55f),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.68f)),
         tonalElevation = 3.dp,
         shadowElevation = 5.dp,
     ) {
