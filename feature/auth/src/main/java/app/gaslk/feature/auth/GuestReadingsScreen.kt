@@ -131,7 +131,9 @@ fun GuestReadingsScreen(onBack: () -> Unit) {
                     }
                 }
             }
-        }}
+        }
+    }
+}
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
