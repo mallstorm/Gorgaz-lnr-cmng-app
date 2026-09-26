@@ -3,9 +3,7 @@ package app.gaslk.feature.auth
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.net.Uri
-import android.util.Base64
 import android.webkit.CookieManager
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -13,8 +11,6 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,16 +28,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.platform.LocalContext
 
 @Composable
 fun GuestReadingsScreen(onBack: () -> Unit) {
@@ -79,50 +70,49 @@ fun GuestReadingsScreen(onBack: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFFF4FAFF)),
+            .background(Color(0xFFF3F8FB)),
     ) {
-        GuestReadingsHero(
-            onBack = ::back,
-            modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .height(330.dp),
-        )
-
         Surface(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = 280.dp)
-                .navigationBarsPadding(),
-            shape = RoundedCornerShape(
-                topStart = 30.dp,
-                topEnd = 30.dp,
-                bottomEnd = 0.dp,
-                bottomStart = 0.dp,
-            ),
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            shape = RoundedCornerShape(28.dp),
             color = Color.White,
             tonalElevation = 0.dp,
-            shadowElevation = 10.dp,
+            shadowElevation = 7.dp,
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(top = 10.dp),
-            ) {
-                OfficialGuestFormWebView(
+            Box(Modifier.fillMaxSize()) {
+                OfficialFormWebView(
                     onWebViewReady = { webView = it },
                     onLoadingChanged = { loading = it },
                     onMainFrameError = { loadError = it },
                 )
+
+                IconButton(
+                    onClick = ::back,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(start = 8.dp, top = 6.dp)
+                        .size(50.dp),
+                ) {
+                    Icon(
+                        Icons.Outlined.ArrowBack,
+                        contentDescription = "Назад",
+                        modifier = Modifier.size(29.dp),
+                        tint = Color(0xFF0B2747),
+                    )
+                }
 
                 if (loading) {
                     LinearProgressIndicator(
                         modifier = Modifier
                             .align(Alignment.TopCenter)
                             .fillMaxWidth()
-                            .padding(horizontal = 26.dp),
-                        color = Color(0xFF118EE5),
-                        trackColor = Color(0xFFDDEEFF),
+                            .padding(horizontal = 52.dp),
+                        color = Color(0xFF1B6D98),
+                        trackColor = Color.Transparent,
                     )
                 }
 
@@ -142,123 +132,9 @@ fun GuestReadingsScreen(onBack: () -> Unit) {
     }
 }
 
-@Composable
-private fun GuestReadingsHero(
-    onBack: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val context = LocalContext.current
-    val burner = remember(context) {
-        val encoded = context.resources.openRawResource(R.raw.guest_readings_burner_b64)
-            .bufferedReader()
-            .use { it.readText() }
-        val bytes = Base64.decode(encoded, Base64.DEFAULT)
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
-    }
-
-    Box(
-        modifier = modifier.background(
-            Brush.verticalGradient(
-                listOf(
-                    Color(0xFF024180),
-                    Color(0xFF00529F),
-                    Color(0xFF0A85CF),
-                ),
-            ),
-        ),
-    ) {
-        burner?.let {
-            Image(
-                bitmap = it,
-                contentDescription = "Газовая конфорка",
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .height(198.dp),
-                contentScale = ContentScale.FillWidth,
-                filterQuality = FilterQuality.High,
-            )
-        }
-
-        Canvas(Modifier.matchParentSize()) {
-            val waveBack = Path().apply {
-                moveTo(0f, size.height * 0.69f)
-                cubicTo(
-                    size.width * 0.22f, size.height * 0.82f,
-                    size.width * 0.43f, size.height * 0.58f,
-                    size.width * 0.67f, size.height * 0.67f,
-                )
-                cubicTo(
-                    size.width * 0.84f, size.height * 0.75f,
-                    size.width * 0.91f, size.height * 0.58f,
-                    size.width, size.height * 0.52f,
-                )
-                lineTo(size.width, size.height)
-                lineTo(0f, size.height)
-                close()
-            }
-            drawPath(waveBack, color = Color(0xFF0A8EDC).copy(alpha = 0.46f))
-
-            val waveFront = Path().apply {
-                moveTo(0f, size.height * 0.81f)
-                cubicTo(
-                    size.width * 0.23f, size.height * 0.67f,
-                    size.width * 0.47f, size.height * 0.88f,
-                    size.width * 0.70f, size.height * 0.76f,
-                )
-                cubicTo(
-                    size.width * 0.86f, size.height * 0.68f,
-                    size.width * 0.93f, size.height * 0.72f,
-                    size.width, size.height * 0.66f,
-                )
-                lineTo(size.width, size.height)
-                lineTo(0f, size.height)
-                close()
-            }
-            drawPath(waveFront, color = Color(0xFF3AAAF0).copy(alpha = 0.36f))
-        }
-
-        IconButton(
-            onClick = onBack,
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(start = 12.dp, top = 8.dp)
-                .size(52.dp),
-        ) {
-            Icon(
-                Icons.Outlined.ArrowBack,
-                contentDescription = "Назад",
-                modifier = Modifier.size(31.dp),
-                tint = Color.White,
-            )
-        }
-
-        Column(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = 198.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(
-                "ЧЕРНОМОРНЕФТЕГАЗ",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.ExtraBold,
-                color = Color.White,
-            )
-            Spacer(Modifier.height(7.dp))
-            Text(
-                "ПЕРЕДАТЬ ПОКАЗАНИЯ",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = Color(0xFFD9F1FF),
-            )
-        }
-    }
-}
-
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun OfficialGuestFormWebView(
+private fun OfficialFormWebView(
     onWebViewReady: (WebView) -> Unit,
     onLoadingChanged: (Boolean) -> Unit,
     onMainFrameError: (String) -> Unit,
@@ -299,17 +175,18 @@ private fun OfficialGuestFormWebView(
                     }
 
                     override fun onPageFinished(view: WebView, url: String?) {
-                        fun isolate(delayMs: Long) {
+                        fun applyPresentation(delayMs: Long) {
                             view.postDelayed({
                                 if (!view.isAttachedToWindow) return@postDelayed
-                                view.evaluateJavascript(GUEST_FORM_ISOLATION_SCRIPT, null)
+                                view.evaluateJavascript(GUEST_READINGS_PRESENTATION_SCRIPT, null)
                             }, delayMs)
                         }
 
-                        isolate(0)
-                        isolate(250)
-                        isolate(800)
-                        isolate(1600)
+                        applyPresentation(0)
+                        applyPresentation(250)
+                        applyPresentation(800)
+                        applyPresentation(1600)
+
                         view.postDelayed({
                             if (view.isAttachedToWindow) onLoadingChanged(false)
                         }, 350)
@@ -336,30 +213,38 @@ private fun OfficialGuestFormWebView(
     )
 }
 
-private val GUEST_FORM_ISOLATION_SCRIPT = """
+private val GUEST_READINGS_PRESENTATION_SCRIPT = """
 (function () {
     try {
         var doc = document;
         if (!doc.body) return false;
 
-        if (!doc.getElementById('gaslk-form-theme')) {
+        if (!doc.querySelector('meta[name="viewport"]')) {
+            var viewport = doc.createElement('meta');
+            viewport.name = 'viewport';
+            viewport.content = 'width=device-width, initial-scale=1, maximum-scale=1';
+            (doc.head || doc.documentElement).appendChild(viewport);
+        }
+
+        if (!doc.getElementById('gaslk-beta36-polish')) {
             var style = doc.createElement('style');
-            style.id = 'gaslk-form-theme';
+            style.id = 'gaslk-beta36-polish';
             style.textContent = [
-                'html,body{background:#fff!important;color:#0b2747!important;overflow-x:hidden!important;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Roboto",sans-serif!important;}',
-                'body{margin:0!important;padding:0 12px 28px!important;}',
+                'html,body{margin:0!important;padding:0!important;background:#fff!important;overflow-x:hidden!important;}',
+                'body{box-sizing:border-box!important;}',
                 '*,*:before,*:after{box-sizing:border-box!important;}',
-                'select,input,textarea,button{font-family:inherit!important;}',
-                'select,input[type="text"],input[type="number"],input[type="tel"],input[type="email"],textarea{min-height:56px!important;border:1.5px solid #bfd7ea!important;border-radius:16px!important;background:#f5faff!important;color:#0b2747!important;font-size:16px!important;padding:0 16px!important;outline:none!important;box-shadow:none!important;}',
-                'select:focus,input[type="text"]:focus,input[type="number"]:focus,input[type="tel"]:focus,input[type="email"]:focus,textarea:focus{border-color:#138ee3!important;box-shadow:0 0 0 2px rgba(19,142,227,.12)!important;}',
+                '.gaslk-form-card{width:90%!important;max-width:90%!important;margin:12px auto 26px!important;padding:16px!important;background:#ececec!important;border-radius:22px!important;overflow:visible!important;position:relative!important;}',
+                '.gaslk-form-card>div,.gaslk-form-card>section{max-width:100%!important;}',
+                '.gaslk-form-card select,.gaslk-form-card input[type="text"],.gaslk-form-card input[type="number"],.gaslk-form-card input[type="tel"],.gaslk-form-card input[type="email"],.gaslk-form-card textarea{width:100%!important;max-width:100%!important;min-height:52px!important;border-radius:11px!important;box-sizing:border-box!important;}',
+                '.gaslk-form-card input[type="checkbox"]{width:25px!important;height:25px!important;}',
+                '.gaslk-form-card button,.gaslk-form-card input[type="submit"],.gaslk-form-card input[type="button"]{max-width:100%!important;box-sizing:border-box!important;}',
+                '.gaslk-branch-wrap{position:relative!important;overflow:visible!important;z-index:30!important;}',
+                '.gaslk-branch-menu{position:fixed!important;z-index:2147483646!important;background:#ececec!important;border:2px solid #8b8b8b!important;border-radius:0 0 12px 12px!important;box-shadow:0 8px 18px rgba(0,0,0,.16)!important;overflow-y:auto!important;max-height:245px!important;box-sizing:border-box!important;}',
                 '.select2-container{width:100%!important;}',
-                '.select2-container .select2-selection--single{height:56px!important;border:1.5px solid #bfd7ea!important;border-radius:16px!important;background:#f5faff!important;}',
-                '.select2-container .select2-selection--single .select2-selection__rendered{line-height:54px!important;padding-left:16px!important;color:#355b7c!important;font-size:16px!important;}',
-                '.select2-container .select2-selection--single .select2-selection__arrow{height:54px!important;right:10px!important;}',
-                'input[type="checkbox"]{width:25px!important;height:25px!important;accent-color:#118ee5!important;vertical-align:middle!important;}',
-                'button,input[type="submit"],input[type="button"],.btn,.button{min-height:56px!important;border:0!important;border-radius:18px!important;background:linear-gradient(90deg,#06447d 0%,#108fe7 100%)!important;color:#fff!important;font-size:16px!important;font-weight:700!important;padding:0 20px!important;box-shadow:0 8px 20px rgba(8,93,163,.18)!important;}',
-                'button:disabled,input[type="submit"]:disabled,.btn:disabled{opacity:.46!important;box-shadow:none!important;}',
-                'label{color:#173a5e!important;}'
+                '.select2-container--open{z-index:2147483645!important;}',
+                '.select2-dropdown{z-index:2147483646!important;box-sizing:border-box!important;}',
+                '.select2-results__options{max-height:245px!important;overflow-y:auto!important;}',
+                '.gaslk-form-card .select2-container{max-width:100%!important;}'
             ].join('');
             (doc.head || doc.documentElement).appendChild(style);
         }
@@ -368,92 +253,179 @@ private val GUEST_FORM_ISOLATION_SCRIPT = """
             return ((el && el.textContent) || '').replace(/\s+/g, ' ').trim().toLowerCase();
         }
 
-        function hideBrandNode(el) {
-            if (!el) return;
-            el.style.setProperty('display', 'none', 'important');
-            var parent = el.parentElement;
-            var depth = 0;
-            while (parent && parent !== doc.body && depth < 3) {
-                var controls = parent.querySelectorAll('select,input,textarea,button').length;
-                var text = textOf(parent);
-                if (controls === 0 && (
-                    text === '' ||
-                    text === 'черноморнефтегаз' ||
-                    text === 'передать показания' ||
-                    text === 'черноморнефтегаз передать показания'
-                )) {
-                    parent.style.setProperty('display', 'none', 'important');
-                    parent = parent.parentElement;
-                    depth++;
-                } else {
-                    break;
-                }
-            }
+        function isVisible(el) {
+            if (!el || !el.getBoundingClientRect) return false;
+            var style = window.getComputedStyle(el);
+            var rect = el.getBoundingClientRect();
+            return style.display !== 'none' &&
+                   style.visibility !== 'hidden' &&
+                   rect.width > 2 &&
+                   rect.height > 2;
         }
 
-        Array.prototype.forEach.call(doc.querySelectorAll('img'), function (img) {
-            var alt = (img.getAttribute('alt') || '').toLowerCase();
-            if (alt.indexOf('черноморнефтегаз') !== -1) hideBrandNode(img);
-        });
+        function findBranch() {
+            var controls = Array.prototype.slice.call(doc.querySelectorAll('select,input'));
+            return controls.find(function (el) {
+                var hint = [
+                    el.getAttribute('placeholder') || '',
+                    el.getAttribute('aria-label') || '',
+                    el.getAttribute('title') || '',
+                    el.value || ''
+                ].join(' ').toLowerCase();
 
-        Array.prototype.forEach.call(doc.querySelectorAll('h1,h2,h3'), function (el) {
-            var t = textOf(el);
-            if (t === 'передать показания' || t === 'черноморнефтегаз') hideBrandNode(el);
-        });
+                if (hint.indexOf('филиал') !== -1) return true;
 
-        var controls = Array.prototype.slice.call(doc.querySelectorAll('select,input'));
-        var branch = controls.find(function (el) {
-            var hint = [
-                el.getAttribute('placeholder') || '',
-                el.getAttribute('aria-label') || '',
-                el.getAttribute('title') || '',
-                el.value || ''
-            ].join(' ').toLowerCase();
+                if (el.tagName === 'SELECT') {
+                    return Array.prototype.some.call(el.options || [], function (option) {
+                        var t = (option.textContent || '').toLowerCase();
+                        return t.indexOf('луганскгаз') !== -1 ||
+                               t.indexOf('херсонгаз') !== -1 ||
+                               t.indexOf('запорожгаз') !== -1 ||
+                               t.indexOf('донбассгаз') !== -1;
+                    });
+                }
+                return false;
+            }) || null;
+        }
 
-            if (hint.indexOf('филиал') !== -1) return true;
+        function hasSubmit(root) {
+            if (!root) return false;
+            return Array.prototype.some.call(
+                root.querySelectorAll('button,input[type="submit"],input[type="button"]'),
+                function (el) {
+                    var t = (textOf(el) + ' ' + (el.value || '').toLowerCase()).trim();
+                    return t.indexOf('передать') !== -1 ||
+                           t.indexOf('отправить') !== -1;
+                }
+            );
+        }
 
-            if (el.tagName === 'SELECT') {
-                return Array.prototype.some.call(el.options || [], function (option) {
-                    var t = (option.textContent || '').toLowerCase();
-                    return t.indexOf('луганскгаз') !== -1 ||
-                           t.indexOf('херсонгаз') !== -1 ||
-                           t.indexOf('запорожгаз') !== -1 ||
-                           t.indexOf('донбассгаз') !== -1;
+        function findFormCard(branch) {
+            if (!branch) return null;
+
+            var form = branch.closest('form');
+            if (form && hasSubmit(form)) return form;
+
+            var node = branch.parentElement;
+            var fallback = null;
+            while (node && node !== doc.body) {
+                var controls = node.querySelectorAll('select,input,textarea').length;
+                if (!fallback && controls >= 2) fallback = node;
+                if (controls >= 3 && hasSubmit(node)) return node;
+                node = node.parentElement;
+            }
+            return fallback;
+        }
+
+        function markBranchWrap(branch) {
+            if (!branch) return;
+            var wrap =
+                branch.closest('.select2-container') ||
+                branch.closest('.select-wrapper') ||
+                branch.closest('.field') ||
+                branch.closest('.form-group') ||
+                branch.parentElement;
+            if (wrap) wrap.classList.add('gaslk-branch-wrap');
+        }
+
+        function positionBranchMenu(branch) {
+            if (!branch) return;
+
+            var select2Open = doc.querySelector('.select2-container--open');
+            var select2Dropdown = doc.querySelector('.select2-dropdown');
+            if (select2Open && select2Dropdown && isVisible(select2Dropdown)) {
+                var select2Rect = select2Open.getBoundingClientRect();
+                select2Dropdown.style.setProperty('position', 'fixed', 'important');
+                select2Dropdown.style.setProperty('left', select2Rect.left + 'px', 'important');
+                select2Dropdown.style.setProperty('top', select2Rect.bottom + 'px', 'important');
+                select2Dropdown.style.setProperty('width', select2Rect.width + 'px', 'important');
+                select2Dropdown.style.setProperty('max-width', select2Rect.width + 'px', 'important');
+                select2Dropdown.style.setProperty('z-index', '2147483646', 'important');
+                return;
+            }
+
+            var candidates = Array.prototype.slice.call(
+                doc.querySelectorAll(
+                    '[role="listbox"],ul.dropdown-menu,.dropdown-menu,.select-items,.choices__list--dropdown,.nice-select .list,div,ul'
+                )
+            );
+
+            var menus = candidates.filter(function (el) {
+                if (!isVisible(el)) return false;
+                if (el === doc.body || el === doc.documentElement) return false;
+                if (el.querySelectorAll('input,select,textarea,button').length > 0) return false;
+
+                var t = textOf(el);
+                return t.indexOf('луганскгаз') !== -1 &&
+                       t.indexOf('херсонгаз') !== -1 &&
+                       t.indexOf('запорожгаз') !== -1;
+            });
+
+            if (!menus.length) return;
+
+            menus.sort(function (a, b) {
+                var ra = a.getBoundingClientRect();
+                var rb = b.getBoundingClientRect();
+                return (ra.width * ra.height) - (rb.width * rb.height);
+            });
+
+            var menu = menus[0];
+            var anchor = branch;
+            var select2 = branch.nextElementSibling;
+            if (select2 && select2.classList && select2.classList.contains('select2-container')) {
+                anchor = select2;
+            }
+
+            var rect = anchor.getBoundingClientRect();
+            menu.classList.add('gaslk-branch-menu');
+            menu.style.setProperty('left', rect.left + 'px', 'important');
+            menu.style.setProperty('top', rect.bottom + 'px', 'important');
+            menu.style.setProperty('width', rect.width + 'px', 'important');
+            menu.style.setProperty('max-width', rect.width + 'px', 'important');
+        }
+
+        function polish() {
+            var branch = findBranch();
+            if (!branch) return false;
+
+            var card = findFormCard(branch);
+            if (card) {
+                card.classList.add('gaslk-form-card');
+                card.style.setProperty('overflow', 'visible', 'important');
+            }
+
+            markBranchWrap(branch);
+            positionBranchMenu(branch);
+
+            if (!window.__gaslkInitialLiftDone) {
+                window.__gaslkInitialLiftDone = true;
+                window.requestAnimationFrame(function () {
+                    window.scrollTo(0, 32);
                 });
             }
-            return false;
-        });
 
-        if (!branch) return false;
-
-        var target = branch.closest('form');
-        if (!target) {
-            target = branch.parentElement;
-            while (target && target !== doc.body) {
-                var enoughControls = target.querySelectorAll('select,input,textarea').length >= 3;
-                var hasSubmit = Array.prototype.some.call(
-                    target.querySelectorAll('button,input[type="submit"],input[type="button"]'),
-                    function (el) {
-                        var t = textOf(el) + ' ' + (el.value || '').toLowerCase();
-                        return t.indexOf('передать') !== -1;
-                    }
-                );
-                if (enoughControls && hasSubmit) break;
-                target = target.parentElement;
-            }
+            return true;
         }
 
-        if (target && target !== doc.body) {
-            target.style.setProperty('width', '100%', 'important');
-            target.style.setProperty('max-width', 'none', 'important');
-            target.style.setProperty('margin-left', '0', 'important');
-            target.style.setProperty('margin-right', '0', 'important');
-            target.style.setProperty('padding-left', '0', 'important');
-            target.style.setProperty('padding-right', '0', 'important');
+        polish();
+
+        if (!window.__gaslkPresentationObserver) {
+            window.__gaslkPresentationObserver = new MutationObserver(function () {
+                window.requestAnimationFrame(polish);
+            });
+            window.__gaslkPresentationObserver.observe(doc.body, {
+                childList: true,
+                subtree: true,
+                attributes: true,
+                attributeFilter: ['class', 'style']
+            });
+            window.addEventListener('resize', polish, { passive: true });
+            window.addEventListener('scroll', function () {
+                var branch = findBranch();
+                if (branch) positionBranchMenu(branch);
+            }, { passive: true });
         }
 
-        var top = branch.getBoundingClientRect().top + window.pageYOffset;
-        window.scrollTo({ top: Math.max(0, top - 10), left: 0, behavior: 'auto' });
         return true;
     } catch (e) {
         return false;
@@ -472,16 +444,23 @@ private fun GuestFormError(
         color = Color.White,
     ) {
         Column(
-            modifier = Modifier.padding(24.dp),
+            modifier = Modifier.padding(22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            Icon(
-                Icons.Outlined.Speed,
-                contentDescription = null,
-                modifier = Modifier.size(52.dp),
-                tint = MaterialTheme.colorScheme.error,
-            )
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.errorContainer,
+            ) {
+                Icon(
+                    Icons.Outlined.Speed,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .padding(16.dp)
+                        .size(42.dp),
+                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                )
+            }
             Spacer(Modifier.height(14.dp))
             Text(
                 "Форма временно недоступна",
