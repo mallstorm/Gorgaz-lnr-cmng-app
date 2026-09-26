@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   beta-distribution:
-    runs-on: ubuntu-slim
+    runs-on: macos-latest
     timeout-minutes: 45
     steps:
       - name: Checkout exact source commit
