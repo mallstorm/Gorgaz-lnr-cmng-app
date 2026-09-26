@@ -62,12 +62,10 @@ class GuestReadingsViewModel @Inject constructor(
             _state.value = GuestReadingsUiState(loading = true)
             try {
                 val bootstrap = gateway.loadBootstrap()
-                val branch = bootstrap.branches.firstOrNull { it.label.contains("Луганскгаз", true) }
-                    ?: bootstrap.branches.firstOrNull()
                 _state.value = GuestReadingsUiState(
                     bootstrap = bootstrap,
-                    selectedBranch = branch,
-                    managementOptions = bootstrap.managementsFor(branch),
+                    selectedBranch = null,
+                    managementOptions = emptyList(),
                     captchaCode = bootstrap.captcha.code,
                     captchaBytes = bootstrap.captcha.imageBytes,
                 )
