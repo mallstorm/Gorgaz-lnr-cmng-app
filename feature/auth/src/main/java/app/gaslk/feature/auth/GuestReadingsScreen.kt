@@ -64,19 +64,17 @@ fun GuestReadingsScreen(onBack: () -> Unit) {
         }
     }
 
-    Box(Modifier.fillMaxSize()) {
-        // Match the pulled-back login scene without moving the native title vertically.
-        ApprovedAuthBackdrop(
-            modifier = Modifier.matchParentSize(),
-            sceneScale = 0.92f,
-        )
-
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.White),
+    ) {
         Surface(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
+                .padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 8.dp),
             shape = RoundedCornerShape(26.dp),
             color = Color.White,
             tonalElevation = 0.dp,
@@ -86,7 +84,7 @@ fun GuestReadingsScreen(onBack: () -> Unit) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(42.dp)
+                        .height(34.dp)
                         .padding(start = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -97,7 +95,9 @@ fun GuestReadingsScreen(onBack: () -> Unit) {
                         Icon(
                             Icons.Outlined.ArrowBack,
                             contentDescription = "Назад",
-                            modifier = Modifier.size(28.dp),
+                            modifier = Modifier
+                                .size(28.dp)
+                                .offset(y = 3.dp),
                             tint = Color(0xFF0B2747),
                         )
                     }
