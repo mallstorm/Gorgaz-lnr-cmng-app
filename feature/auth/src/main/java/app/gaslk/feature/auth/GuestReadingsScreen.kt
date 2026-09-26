@@ -65,6 +65,7 @@ fun GuestReadingsScreen(onBack: () -> Unit) {
         }
     }
 
+    // Keep the beta36 WebView untouched; only the native shell is positioned here.
     Box(
         modifier = Modifier
             .fillMaxSize()
