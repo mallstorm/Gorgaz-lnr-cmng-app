@@ -1,27 +1,37 @@
 package app.gaslk.feature.auth
 
+import android.annotation.SuppressLint
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.Base64
+import android.webkit.CookieManager
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
+import androidx.compose.material.icons.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.OpenInBrowser
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
@@ -30,36 +40,41 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.gaslk.core.network.*
+import androidx.compose.ui.viewinterop.AndroidView
 
 @Composable
-fun GuestReadingsScreen(
-    onBack: () -> Unit,
-    vm: GuestReadingsViewModel = hiltViewModel(),
-) {
+fun GuestReadingsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
-    val state by vm.state.collectAsStateWithLifecycle()
+    var webView by remember { mutableStateOf<WebView?>(null) }
+    var loading by remember { mutableStateOf(true) }
+    var loadError by remember { mutableStateOf<String?>(null) }
 
-    fun leave() {
-        vm.close()
-        onBack()
-    }
-
-    fun officialSite() {
+    fun openInBrowser() {
         runCatching {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(GuestReadingsConfig.officialUrl)))
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(OFFICIAL_GUEST_READINGS_URL)))
         }
     }
 
     fun back() {
-        if (state.verification != null && !state.finalAttemptUncertain) vm.cancelVerification() else leave()
+        val active = webView
+        if (active?.canGoBack() == true) active.goBack() else onBack()
     }
 
     BackHandler(onBack = ::back)
+
+    DisposableEffect(Unit) {
+        onDispose {
+            webView?.apply {
+                stopLoading()
+                loadUrl("about:blank")
+                clearHistory()
+                removeAllViews()
+                destroy()
+            }
+            webView = null
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -89,27 +104,39 @@ fun GuestReadingsScreen(
             tonalElevation = 0.dp,
             shadowElevation = 10.dp,
         ) {
-            when {
-                state.loading || state.bootstrap == null && state.error == null ->
-                    GuestLoading()
-                state.successMessage != null ->
-                    GuestSuccess(state.successMessage!!, vm::startAnother, ::leave)
-                state.verification != null ->
-                    GuestConfirmation(
-                        state = state,
-                        submit = vm::submitVerified,
-                        edit = vm::cancelVerification,
-                        exit = ::leave,
-                        officialSite = ::officialSite,
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = 10.dp),
+            ) {
+                OfficialGuestFormWebView(
+                    onWebViewReady = { webView = it },
+                    onLoadingChanged = { loading = it },
+                    onMainFrameError = { loadError = it },
+                )
+
+                if (loading) {
+                    LinearProgressIndicator(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxWidth()
+                            .padding(horizontal = 26.dp),
+                        color = Color(0xFF118EE5),
+                        trackColor = Color(0xFFDDEEFF),
                     )
-                state.bootstrap != null ->
-                    GuestForm(state, vm, ::officialSite)
-                else ->
-                    GuestFatal(
-                        state.error ?: "Не удалось загрузить форму",
-                        vm::reload,
-                        ::officialSite,
+                }
+
+                loadError?.let { message ->
+                    GuestFormError(
+                        message = message,
+                        onRetry = {
+                            loadError = null
+                            loading = true
+                            webView?.loadUrl(OFFICIAL_GUEST_READINGS_URL)
+                        },
+                        onOpenInBrowser = ::openInBrowser,
                     )
+                }
             }
         }
     }
@@ -229,402 +256,226 @@ private fun GuestReadingsHero(
     }
 }
 
+@SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun GuestForm(
-    state: GuestReadingsUiState,
-    vm: GuestReadingsViewModel,
-    officialSite: () -> Unit,
+private fun OfficialGuestFormWebView(
+    onWebViewReady: (WebView) -> Unit,
+    onLoadingChanged: (Boolean) -> Unit,
+    onMainFrameError: (String) -> Unit,
 ) {
-    val canVerify =
-        state.selectedBranch != null &&
-            state.selectedManagement != null &&
-            state.accountNumber.length == 12 &&
-            state.reading.isNotBlank() &&
-            state.meters.isNotEmpty() &&
-            state.selectedMeter != null &&
-            state.captchaWord.isNotBlank() &&
-            state.consent
+    AndroidView(
+        modifier = Modifier.fillMaxSize(),
+        factory = { context ->
+            WebView(context).apply {
+                setBackgroundColor(android.graphics.Color.WHITE)
+                settings.apply {
+                    javaScriptEnabled = true
+                    domStorageEnabled = true
+                    allowFileAccess = false
+                    allowContentAccess = false
+                    mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                    javaScriptCanOpenWindowsAutomatically = false
+                    setSupportMultipleWindows(false)
+                    mediaPlaybackRequiresUserGesture = true
+                    safeBrowsingEnabled = true
+                    loadWithOverviewMode = false
+                    useWideViewPort = false
+                }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 22.dp, vertical = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        Choice(
-            value = state.selectedBranch?.label ?: "Выберите филиал",
-            items = state.bootstrap!!.branches,
-            itemLabel = { it.label },
-            select = vm::selectBranch,
-        )
+                CookieManager.getInstance().apply {
+                    setAcceptCookie(true)
+                    setAcceptThirdPartyCookies(this@apply, false)
+                }
 
-        if (state.selectedBranch != null) {
-            Choice(
-                value = state.selectedManagement?.label ?: "Выберите управление / участок",
-                items = state.managementOptions,
-                itemLabel = { it.label },
-                select = vm::selectManagement,
-            )
-        }
+                setDownloadListener { _, _, _, _, _ -> Unit }
 
-        if (state.selectedManagement != null) {
-            OutlinedTextField(
-                value = state.accountNumber,
-                onValueChange = vm::setAccount,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Номер лицевого счёта") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                shape = RoundedCornerShape(18.dp),
-                colors = GuestTextFieldColors(),
-            )
+                webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(
+                        view: WebView,
+                        request: WebResourceRequest,
+                    ): Boolean = !GuestReadingsNavigationPolicy.isAllowed(request.url.toString())
 
-            OutlinedTextField(
-                value = state.reading,
-                onValueChange = vm::setReading,
-                modifier = Modifier.fillMaxWidth(),
-                label = { Text("Текущие показания счётчика") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                shape = RoundedCornerShape(18.dp),
-                colors = GuestTextFieldColors(),
-            )
+                    override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+                        onLoadingChanged(true)
+                    }
 
-            if (state.accountNumber.length == 12 && state.reading.isNotBlank()) {
-                OutlinedButton(
-                    onClick = vm::loadMeters,
-                    enabled = !state.loadingMeters,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(54.dp),
-                    shape = RoundedCornerShape(18.dp),
-                    border = BorderStroke(1.dp, Color(0xFF8CBDE0)),
-                ) {
-                    if (state.loadingMeters) {
-                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                    } else {
-                        Icon(Icons.Outlined.Search, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text(if (state.meters.isEmpty()) "Найти счётчик" else "Обновить счётчики")
+                    override fun onPageFinished(view: WebView, url: String?) {
+                        fun isolate(delayMs: Long) {
+                            view.postDelayed({
+                                if (!view.isAttachedToWindow) return@postDelayed
+                                view.evaluateJavascript(GUEST_FORM_ISOLATION_SCRIPT, null)
+                            }, delayMs)
+                        }
+
+                        isolate(0)
+                        isolate(250)
+                        isolate(800)
+                        isolate(1600)
+                        view.postDelayed({
+                            if (view.isAttachedToWindow) onLoadingChanged(false)
+                        }, 350)
+                    }
+
+                    override fun onReceivedError(
+                        view: WebView,
+                        request: WebResourceRequest,
+                        error: WebResourceError,
+                    ) {
+                        if (request.isForMainFrame) {
+                            onLoadingChanged(false)
+                            onMainFrameError(
+                                "Не удалось открыть официальный сервис. Проверьте подключение и повторите попытку.",
+                            )
+                        }
                     }
                 }
+
+                onWebViewReady(this)
+                loadUrl(OFFICIAL_GUEST_READINGS_URL)
             }
-        }
-
-        if (state.meters.isNotEmpty()) {
-            Choice(
-                value = state.selectedMeter?.displayName ?: "Выберите счётчик",
-                items = state.meters,
-                itemLabel = { it.displayName },
-                select = vm::selectMeter,
-            )
-            GuestCaptcha(state, vm)
-        }
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { vm.setConsent(!state.consent) },
-            verticalAlignment = Alignment.Top,
-        ) {
-            Checkbox(
-                checked = state.consent,
-                onCheckedChange = vm::setConsent,
-            )
-            Text(
-                "Даю согласие на обработку персональных данных",
-                modifier = Modifier.padding(top = 11.dp, end = 8.dp),
-                style = MaterialTheme.typography.bodyMedium,
-                color = Color(0xFF173A5E),
-            )
-        }
-
-        Button(
-            onClick = vm::verify,
-            enabled = canVerify && !state.verifying,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(58.dp),
-            shape = RoundedCornerShape(18.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = Color(0xFF087ACD),
-                disabledContainerColor = Color(0xFFB9D7EB),
-                contentColor = Color.White,
-                disabledContentColor = Color.White.copy(alpha = 0.92f),
-            ),
-        ) {
-            if (state.verifying) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(21.dp),
-                    strokeWidth = 2.dp,
-                    color = Color.White,
-                )
-            } else {
-                Text(
-                    "ПЕРЕДАТЬ ПОКАЗАНИЯ",
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-        }
-
-        GuestError(state.error, officialSite)
-        Spacer(Modifier.height(12.dp))
-    }
+        },
+    )
 }
 
-@Composable
-private fun GuestCaptcha(
-    state: GuestReadingsUiState,
-    vm: GuestReadingsViewModel,
-) {
-    val bitmap = remember(state.captchaBytes) {
-        state.captchaBytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
-    }
-    var enlarged by remember { mutableStateOf(false) }
+private val GUEST_FORM_ISOLATION_SCRIPT = """
+(function () {
+    try {
+        var doc = document;
+        if (!doc.body) return false;
 
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(92.dp),
-        shape = RoundedCornerShape(16.dp),
-        color = Color(0xFFF4FAFF),
-        border = BorderStroke(1.dp, Color(0xFFD0E3F1)),
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            when {
-                state.refreshingCaptcha ->
-                    CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-                bitmap != null ->
-                    Image(
-                        bitmap = bitmap.asImageBitmap(),
-                        contentDescription = "CAPTCHA",
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(8.dp)
-                            .clickable { enlarged = true },
-                        contentScale = ContentScale.Fit,
-                        filterQuality = FilterQuality.None,
-                    )
-                else ->
-                    Text("CAPTCHA не загружена")
-            }
+        if (!doc.getElementById('gaslk-form-theme')) {
+            var style = doc.createElement('style');
+            style.id = 'gaslk-form-theme';
+            style.textContent = [
+                'html,body{background:#fff!important;color:#0b2747!important;overflow-x:hidden!important;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Roboto",sans-serif!important;}',
+                'body{margin:0!important;padding:0 12px 28px!important;}',
+                '*,*:before,*:after{box-sizing:border-box!important;}',
+                'select,input,textarea,button{font-family:inherit!important;}',
+                'select,input[type="text"],input[type="number"],input[type="tel"],input[type="email"],textarea{min-height:56px!important;border:1.5px solid #bfd7ea!important;border-radius:16px!important;background:#f5faff!important;color:#0b2747!important;font-size:16px!important;padding:0 16px!important;outline:none!important;box-shadow:none!important;}',
+                'select:focus,input[type="text"]:focus,input[type="number"]:focus,input[type="tel"]:focus,input[type="email"]:focus,textarea:focus{border-color:#138ee3!important;box-shadow:0 0 0 2px rgba(19,142,227,.12)!important;}',
+                '.select2-container{width:100%!important;}',
+                '.select2-container .select2-selection--single{height:56px!important;border:1.5px solid #bfd7ea!important;border-radius:16px!important;background:#f5faff!important;}',
+                '.select2-container .select2-selection--single .select2-selection__rendered{line-height:54px!important;padding-left:16px!important;color:#355b7c!important;font-size:16px!important;}',
+                '.select2-container .select2-selection--single .select2-selection__arrow{height:54px!important;right:10px!important;}',
+                'input[type="checkbox"]{width:25px!important;height:25px!important;accent-color:#118ee5!important;vertical-align:middle!important;}',
+                'button,input[type="submit"],input[type="button"],.btn,.button{min-height:56px!important;border:0!important;border-radius:18px!important;background:linear-gradient(90deg,#06447d 0%,#108fe7 100%)!important;color:#fff!important;font-size:16px!important;font-weight:700!important;padding:0 20px!important;box-shadow:0 8px 20px rgba(8,93,163,.18)!important;}',
+                'button:disabled,input[type="submit"]:disabled,.btn:disabled{opacity:.46!important;box-shadow:none!important;}',
+                'label{color:#173a5e!important;}'
+            ].join('');
+            (doc.head || doc.documentElement).appendChild(style);
         }
-    }
 
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        OutlinedTextField(
-            value = state.captchaWord,
-            onValueChange = vm::setCaptchaWord,
-            modifier = Modifier.weight(1f),
-            label = { Text("Код с картинки") },
-            singleLine = true,
-            shape = RoundedCornerShape(18.dp),
-            colors = GuestTextFieldColors(),
-        )
-        IconButton(
-            onClick = vm::refreshCaptcha,
-            enabled = !state.refreshingCaptcha,
-        ) {
-            Icon(Icons.Outlined.Refresh, contentDescription = "Обновить CAPTCHA")
+        function textOf(el) {
+            return ((el && el.textContent) || '').replace(/\s+/g, ' ').trim().toLowerCase();
         }
-    }
 
-    if (enlarged && bitmap != null) {
-        AlertDialog(
-            onDismissRequest = { enlarged = false },
-            title = { Text("CAPTCHA") },
-            text = {
-                Image(
-                    bitmap = bitmap.asImageBitmap(),
-                    contentDescription = "Увеличенная CAPTCHA",
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(160.dp),
-                    contentScale = ContentScale.FillWidth,
-                    filterQuality = FilterQuality.None,
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { enlarged = false }) {
-                    Text("Закрыть")
+        function hideBrandNode(el) {
+            if (!el) return;
+            el.style.setProperty('display', 'none', 'important');
+            var parent = el.parentElement;
+            var depth = 0;
+            while (parent && parent !== doc.body && depth < 3) {
+                var controls = parent.querySelectorAll('select,input,textarea,button').length;
+                var text = textOf(parent);
+                if (controls === 0 && (
+                    text === '' ||
+                    text === 'черноморнефтегаз' ||
+                    text === 'передать показания' ||
+                    text === 'черноморнефтегаз передать показания'
+                )) {
+                    parent.style.setProperty('display', 'none', 'important');
+                    parent = parent.parentElement;
+                    depth++;
+                } else {
+                    break;
                 }
-            },
-        )
-    }
-}
-
-@Composable
-private fun GuestConfirmation(
-    state: GuestReadingsUiState,
-    submit: () -> Unit,
-    edit: () -> Unit,
-    exit: () -> Unit,
-    officialSite: () -> Unit,
-) {
-    val value = state.verification ?: return
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(22.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        Text(
-            "Проверьте данные",
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
-            color = Color(0xFF0B2747),
-        )
-
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = Color(0xFFF5FAFF),
-            border = BorderStroke(1.dp, Color(0xFFD7E6F2)),
-        ) {
-            Column(
-                Modifier.padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(11.dp),
-            ) {
-                PairRow("Филиал", value.branchLabel)
-                PairRow("Управление", value.managementLabel)
-                PairRow("Лицевой счёт", value.accountNumber)
-                PairRow("Предыдущее", value.beforeValue)
-                PairRow("Новое", value.newValue)
-                PairRow("Дата", value.date)
             }
         }
 
-        GuestError(state.error, officialSite)
+        Array.prototype.forEach.call(doc.querySelectorAll('img'), function (img) {
+            var alt = (img.getAttribute('alt') || '').toLowerCase();
+            if (alt.indexOf('черноморнефтегаз') !== -1) hideBrandNode(img);
+        });
 
-        Button(
-            onClick = submit,
-            enabled = !state.submitting && !state.finalAttemptUncertain,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(56.dp),
-            shape = RoundedCornerShape(18.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF087ACD)),
-        ) {
-            if (state.submitting) {
-                CircularProgressIndicator(
-                    Modifier.size(20.dp),
-                    strokeWidth = 2.dp,
-                    color = Color.White,
-                )
-            } else {
-                Text(
-                    if (state.finalAttemptUncertain) "ПОВТОР ЗАБЛОКИРОВАН" else "ОТПРАВИТЬ",
-                    fontWeight = FontWeight.Bold,
-                )
+        Array.prototype.forEach.call(doc.querySelectorAll('h1,h2,h3'), function (el) {
+            var t = textOf(el);
+            if (t === 'передать показания' || t === 'черноморнефтегаз') hideBrandNode(el);
+        });
+
+        var controls = Array.prototype.slice.call(doc.querySelectorAll('select,input'));
+        var branch = controls.find(function (el) {
+            var hint = [
+                el.getAttribute('placeholder') || '',
+                el.getAttribute('aria-label') || '',
+                el.getAttribute('title') || '',
+                el.value || ''
+            ].join(' ').toLowerCase();
+
+            if (hint.indexOf('филиал') !== -1) return true;
+
+            if (el.tagName === 'SELECT') {
+                return Array.prototype.some.call(el.options || [], function (option) {
+                    var t = (option.textContent || '').toLowerCase();
+                    return t.indexOf('луганскгаз') !== -1 ||
+                           t.indexOf('херсонгаз') !== -1 ||
+                           t.indexOf('запорожгаз') !== -1 ||
+                           t.indexOf('донбассгаз') !== -1;
+                });
+            }
+            return false;
+        });
+
+        if (!branch) return false;
+
+        var target = branch.closest('form');
+        if (!target) {
+            target = branch.parentElement;
+            while (target && target !== doc.body) {
+                var enoughControls = target.querySelectorAll('select,input,textarea').length >= 3;
+                var hasSubmit = Array.prototype.some.call(
+                    target.querySelectorAll('button,input[type="submit"],input[type="button"]'),
+                    function (el) {
+                        var t = textOf(el) + ' ' + (el.value || '').toLowerCase();
+                        return t.indexOf('передать') !== -1;
+                    }
+                );
+                if (enoughControls && hasSubmit) break;
+                target = target.parentElement;
             }
         }
 
-        OutlinedButton(
-            onClick = if (state.finalAttemptUncertain) exit else edit,
-            enabled = !state.submitting,
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp),
-        ) {
-            Text(if (state.finalAttemptUncertain) "Вернуться ко входу" else "Вернуться и исправить")
+        if (target && target !== doc.body) {
+            target.style.setProperty('width', '100%', 'important');
+            target.style.setProperty('max-width', 'none', 'important');
+            target.style.setProperty('margin-left', '0', 'important');
+            target.style.setProperty('margin-right', '0', 'important');
+            target.style.setProperty('padding-left', '0', 'important');
+            target.style.setProperty('padding-right', '0', 'important');
         }
+
+        var top = branch.getBoundingClientRect().top + window.pageYOffset;
+        window.scrollTo({ top: Math.max(0, top - 10), left: 0, behavior: 'auto' });
+        return true;
+    } catch (e) {
+        return false;
     }
-}
+})();
+""".trimIndent()
 
 @Composable
-private fun PairRow(label: String, value: String) {
-    Row(Modifier.fillMaxWidth()) {
-        Text(
-            label,
-            modifier = Modifier.weight(0.9f),
-            color = Color(0xFF64788E),
-        )
-        Text(
-            value,
-            modifier = Modifier.weight(1.1f),
-            fontWeight = FontWeight.Medium,
-            color = Color(0xFF0B2747),
-        )
-    }
-}
-
-@Composable
-private fun GuestLoading() {
-    Box(
-        Modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            CircularProgressIndicator(color = Color(0xFF087ACD))
-            Text("Загружаем форму…", color = Color(0xFF52637A))
-        }
-    }
-}
-
-@Composable
-private fun GuestSuccess(
+private fun GuestFormError(
     message: String,
-    another: () -> Unit,
-    back: () -> Unit,
+    onRetry: () -> Unit,
+    onOpenInBrowser: () -> Unit,
 ) {
-    Box(
-        Modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        contentAlignment = Alignment.Center,
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = Color.White,
     ) {
         Column(
+            modifier = Modifier.padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Icon(
-                Icons.Outlined.CheckCircle,
-                contentDescription = null,
-                modifier = Modifier.size(64.dp),
-                tint = Color(0xFF087ACD),
-            )
-            Text(
-                "Показания отправлены",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                color = Color(0xFF0B2747),
-            )
-            Text(message, color = Color(0xFF52637A))
-            Button(
-                onClick = another,
-                shape = RoundedCornerShape(18.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF087ACD)),
-            ) {
-                Text("Передать ещё показания")
-            }
-            TextButton(onClick = back) {
-                Text("Вернуться ко входу")
-            }
-        }
-    }
-}
-
-@Composable
-private fun GuestFatal(
-    message: String,
-    retry: () -> Unit,
-    officialSite: () -> Unit,
-) {
-    Box(
-        Modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.Center,
         ) {
             Icon(
                 Icons.Outlined.Speed,
@@ -632,104 +483,32 @@ private fun GuestFatal(
                 modifier = Modifier.size(52.dp),
                 tint = MaterialTheme.colorScheme.error,
             )
+            Spacer(Modifier.height(14.dp))
             Text(
-                "Форма недоступна",
+                "Форма временно недоступна",
                 style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.SemiBold,
             )
-            Text(message)
+            Spacer(Modifier.height(8.dp))
+            Text(
+                message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(20.dp))
             Button(
-                onClick = retry,
+                onClick = onRetry,
                 shape = RoundedCornerShape(18.dp),
             ) {
+                Icon(Icons.Outlined.Refresh, contentDescription = null)
+                Spacer(Modifier.size(8.dp))
                 Text("Повторить")
             }
-            TextButton(onClick = officialSite) {
+            TextButton(onClick = onOpenInBrowser) {
+                Icon(Icons.Outlined.OpenInBrowser, contentDescription = null)
+                Spacer(Modifier.size(8.dp))
                 Text("Открыть официальный сайт")
             }
         }
     }
 }
-
-@Composable
-private fun GuestError(
-    message: String?,
-    officialSite: () -> Unit,
-) {
-    if (message == null) return
-    Text(
-        message,
-        color = MaterialTheme.colorScheme.error,
-        style = MaterialTheme.typography.bodyMedium,
-    )
-    TextButton(onClick = officialSite) {
-        Icon(Icons.Outlined.OpenInBrowser, contentDescription = null)
-        Spacer(Modifier.width(6.dp))
-        Text("Открыть официальный сайт")
-    }
-}
-
-@Composable
-private fun <T> Choice(
-    value: String,
-    items: List<T>,
-    itemLabel: (T) -> String,
-    select: (T) -> Unit,
-) {
-    var expanded by remember { mutableStateOf(false) }
-
-    Box(Modifier.fillMaxWidth()) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 58.dp)
-                .clip(RoundedCornerShape(18.dp))
-                .clickable(enabled = items.isNotEmpty()) { expanded = true },
-            shape = RoundedCornerShape(18.dp),
-            color = Color(0xFFF5FAFF),
-            border = BorderStroke(1.dp, Color(0xFFBFD7EA)),
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 15.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    value,
-                    modifier = Modifier.weight(1f),
-                    color = Color(0xFF355B7C),
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-                Icon(
-                    Icons.Outlined.KeyboardArrowDown,
-                    contentDescription = null,
-                    tint = Color(0xFF355B7C),
-                )
-            }
-        }
-
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = { expanded = false },
-        ) {
-            items.forEach { item ->
-                DropdownMenuItem(
-                    text = { Text(itemLabel(item)) },
-                    onClick = {
-                        expanded = false
-                        select(item)
-                    },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun GuestTextFieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedContainerColor = Color(0xFFF5FAFF),
-    unfocusedContainerColor = Color(0xFFF5FAFF),
-    focusedBorderColor = Color(0xFF138EE3),
-    unfocusedBorderColor = Color(0xFFBFD7EA),
-)
