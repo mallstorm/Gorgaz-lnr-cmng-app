@@ -329,7 +329,7 @@ private fun AuthFormCard(
                 leadingIcon = { Icon(Icons.Outlined.PersonOutline, contentDescription = null) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                modifier = Modifier.fillMaxWidth().then(if (compact) Modifier.height(52.dp) else Modifier),
+                modifier = Modifier.fillMaxWidth().then(if (compact) Modifier.heightIn(min = 58.dp) else Modifier),
                 shape = RoundedCornerShape(18.dp),
                 colors = GlassTextFieldColors(compact),
             )
@@ -518,7 +518,7 @@ private fun PasswordField(
                 Icon(if (visible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, contentDescription = null)
             }
         },
-        modifier = Modifier.fillMaxWidth().then(if (compact) Modifier.height(52.dp) else Modifier),
+        modifier = Modifier.fillMaxWidth().then(if (compact) Modifier.heightIn(min = 58.dp) else Modifier),
         shape = RoundedCornerShape(18.dp),
         colors = GlassTextFieldColors(compact),
     )
