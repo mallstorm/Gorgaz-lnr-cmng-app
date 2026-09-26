@@ -1,99 +1,83 @@
 package app.gaslk.feature.auth
 
-import android.annotation.SuppressLint
 import android.content.Intent
-import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.Base64
-import android.webkit.CookieManager
-import android.webkit.WebResourceError
-import android.webkit.WebResourceRequest
-import android.webkit.WebSettings
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.OpenInBrowser
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.gaslk.core.network.*
 
 @Composable
-fun GuestReadingsScreen(onBack: () -> Unit) {
+fun GuestReadingsScreen(
+    onBack: () -> Unit,
+    vm: GuestReadingsViewModel = hiltViewModel(),
+) {
     val context = LocalContext.current
-    var webView by remember { mutableStateOf<WebView?>(null) }
-    var loading by remember { mutableStateOf(true) }
-    var loadError by remember { mutableStateOf<String?>(null) }
+    val state by vm.state.collectAsStateWithLifecycle()
 
-    fun openInBrowser() {
+    fun leave() {
+        vm.close()
+        onBack()
+    }
+
+    fun officialSite() {
         runCatching {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(OFFICIAL_GUEST_READINGS_URL)))
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(GuestReadingsConfig.officialUrl)))
         }
     }
 
-    BackHandler {
-        val active = webView
-        if (active?.canGoBack() == true) active.goBack() else onBack()
+    fun back() {
+        if (state.verification != null && !state.finalAttemptUncertain) vm.cancelVerification() else leave()
     }
 
-    DisposableEffect(Unit) {
-        onDispose {
-            webView?.apply {
-                stopLoading()
-                loadUrl("about:blank")
-                clearHistory()
-                removeAllViews()
-                destroy()
-            }
-            webView = null
-        }
-    }
+    BackHandler(onBack = ::back)
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFFF3FAFF)),
+            .background(Color(0xFFF4FAFF)),
     ) {
         GuestReadingsHero(
-            onBack = {
-                val active = webView
-                if (active?.canGoBack() == true) active.goBack() else onBack()
-            },
+            onBack = ::back,
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .height(324.dp),
+                .height(330.dp),
         )
 
         Surface(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = 272.dp)
+                .padding(top = 280.dp)
                 .navigationBarsPadding(),
             shape = RoundedCornerShape(
                 topStart = 30.dp,
@@ -103,41 +87,29 @@ fun GuestReadingsScreen(onBack: () -> Unit) {
             ),
             color = Color.White,
             tonalElevation = 0.dp,
-            shadowElevation = 12.dp,
+            shadowElevation = 10.dp,
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(top = 10.dp),
-            ) {
-                OfficialFormWebView(
-                    onWebViewReady = { webView = it },
-                    onLoadingChanged = { loading = it },
-                    onMainFrameError = { loadError = it },
-                )
-
-                if (loading) {
-                    LinearProgressIndicator(
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .fillMaxWidth()
-                            .padding(horizontal = 26.dp),
-                        color = Color(0xFF118EE5),
-                        trackColor = Color(0xFFDDEEFF),
+            when {
+                state.loading || state.bootstrap == null && state.error == null ->
+                    GuestLoading()
+                state.successMessage != null ->
+                    GuestSuccess(state.successMessage!!, vm::startAnother, ::leave)
+                state.verification != null ->
+                    GuestConfirmation(
+                        state = state,
+                        submit = vm::submitVerified,
+                        edit = vm::cancelVerification,
+                        exit = ::leave,
+                        officialSite = ::officialSite,
                     )
-                }
-
-                loadError?.let { message ->
-                    GuestFormError(
-                        message = message,
-                        onRetry = {
-                            loadError = null
-                            loading = true
-                            webView?.loadUrl(OFFICIAL_GUEST_READINGS_URL)
-                        },
-                        onOpenInBrowser = ::openInBrowser,
+                state.bootstrap != null ->
+                    GuestForm(state, vm, ::officialSite)
+                else ->
+                    GuestFatal(
+                        state.error ?: "Не удалось загрузить форму",
+                        vm::reload,
+                        ::officialSite,
                     )
-                }
             }
         }
     }
@@ -148,65 +120,75 @@ private fun GuestReadingsHero(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
+    val burner = remember(context) {
+        val encoded = context.resources.openRawResource(R.raw.guest_readings_burner_b64)
+            .bufferedReader()
+            .use { it.readText() }
+        val bytes = Base64.decode(encoded, Base64.DEFAULT)
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+    }
+
     Box(
         modifier = modifier.background(
             Brush.verticalGradient(
                 listOf(
-                    Color(0xFF08376D),
-                    Color(0xFF075395),
-                    Color(0xFF0B71BF),
+                    Color(0xFF024180),
+                    Color(0xFF00529F),
+                    Color(0xFF0A85CF),
                 ),
             ),
         ),
     ) {
-        Canvas(Modifier.matchParentSize()) {
-            val first = Path().apply {
-                moveTo(0f, size.height * 0.64f)
-                cubicTo(
-                    size.width * 0.22f,
-                    size.height * 0.78f,
-                    size.width * 0.42f,
-                    size.height * 0.44f,
-                    size.width * 0.66f,
-                    size.height * 0.58f,
-                )
-                cubicTo(
-                    size.width * 0.80f,
-                    size.height * 0.66f,
-                    size.width * 0.88f,
-                    size.height * 0.42f,
-                    size.width,
-                    size.height * 0.36f,
-                )
-                lineTo(size.width, size.height)
-                lineTo(0f, size.height)
-                close()
-            }
-            drawPath(first, color = Color(0xFF1499EE).copy(alpha = 0.38f))
+        burner?.let {
+            Image(
+                bitmap = it,
+                contentDescription = "Газовая конфорка",
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .height(198.dp),
+                contentScale = ContentScale.FillWidth,
+                filterQuality = FilterQuality.High,
+            )
+        }
 
-            val second = Path().apply {
-                moveTo(0f, size.height * 0.76f)
+        Canvas(Modifier.matchParentSize()) {
+            val waveBack = Path().apply {
+                moveTo(0f, size.height * 0.69f)
                 cubicTo(
-                    size.width * 0.25f,
-                    size.height * 0.55f,
-                    size.width * 0.48f,
-                    size.height * 0.82f,
-                    size.width * 0.70f,
-                    size.height * 0.66f,
+                    size.width * 0.22f, size.height * 0.82f,
+                    size.width * 0.43f, size.height * 0.58f,
+                    size.width * 0.67f, size.height * 0.67f,
                 )
                 cubicTo(
-                    size.width * 0.84f,
-                    size.height * 0.56f,
-                    size.width * 0.92f,
-                    size.height * 0.62f,
-                    size.width,
-                    size.height * 0.54f,
+                    size.width * 0.84f, size.height * 0.75f,
+                    size.width * 0.91f, size.height * 0.58f,
+                    size.width, size.height * 0.52f,
                 )
                 lineTo(size.width, size.height)
                 lineTo(0f, size.height)
                 close()
             }
-            drawPath(second, color = Color(0xFF56B8F3).copy(alpha = 0.24f))
+            drawPath(waveBack, color = Color(0xFF0A8EDC).copy(alpha = 0.46f))
+
+            val waveFront = Path().apply {
+                moveTo(0f, size.height * 0.81f)
+                cubicTo(
+                    size.width * 0.23f, size.height * 0.67f,
+                    size.width * 0.47f, size.height * 0.88f,
+                    size.width * 0.70f, size.height * 0.76f,
+                )
+                cubicTo(
+                    size.width * 0.86f, size.height * 0.68f,
+                    size.width * 0.93f, size.height * 0.72f,
+                    size.width, size.height * 0.66f,
+                )
+                lineTo(size.width, size.height)
+                lineTo(0f, size.height)
+                close()
+            }
+            drawPath(waveFront, color = Color(0xFF3AAAF0).copy(alpha = 0.36f))
         }
 
         IconButton(
@@ -227,237 +209,527 @@ private fun GuestReadingsHero(
         Column(
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(top = 44.dp),
+                .padding(top = 198.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            GuestReadingsFlame(modifier = Modifier.size(104.dp))
-            Spacer(Modifier.height(6.dp))
             Text(
                 "ЧЕРНОМОРНЕФТЕГАЗ",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.ExtraBold,
                 color = Color.White,
             )
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(7.dp))
             Text(
                 "ПЕРЕДАТЬ ПОКАЗАНИЯ",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = Color(0xFFD5EEFF),
+                color = Color(0xFFD9F1FF),
             )
         }
     }
 }
 
 @Composable
-private fun GuestReadingsFlame(modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    val image = remember(context) {
-        val encoded = context.resources.openRawResource(R.raw.auth_fire_mark_b64)
-            .bufferedReader()
-            .use { it.readText() }
-        val bytes = Base64.decode(encoded, Base64.DEFAULT)
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+private fun GuestForm(
+    state: GuestReadingsUiState,
+    vm: GuestReadingsViewModel,
+    officialSite: () -> Unit,
+) {
+    val canVerify =
+        state.selectedBranch != null &&
+            state.selectedManagement != null &&
+            state.accountNumber.length == 12 &&
+            state.reading.isNotBlank() &&
+            state.meters.isNotEmpty() &&
+            state.selectedMeter != null &&
+            state.captchaWord.isNotBlank() &&
+            state.consent
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 22.dp, vertical = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Choice(
+            value = state.selectedBranch?.label ?: "Выберите филиал",
+            items = state.bootstrap!!.branches,
+            itemLabel = { it.label },
+            select = vm::selectBranch,
+        )
+
+        if (state.selectedBranch != null) {
+            Choice(
+                value = state.selectedManagement?.label ?: "Выберите управление / участок",
+                items = state.managementOptions,
+                itemLabel = { it.label },
+                select = vm::selectManagement,
+            )
+        }
+
+        if (state.selectedManagement != null) {
+            OutlinedTextField(
+                value = state.accountNumber,
+                onValueChange = vm::setAccount,
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Номер лицевого счёта") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                shape = RoundedCornerShape(18.dp),
+                colors = GuestTextFieldColors(),
+            )
+
+            OutlinedTextField(
+                value = state.reading,
+                onValueChange = vm::setReading,
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Текущие показания счётчика") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                shape = RoundedCornerShape(18.dp),
+                colors = GuestTextFieldColors(),
+            )
+
+            if (state.accountNumber.length == 12 && state.reading.isNotBlank()) {
+                OutlinedButton(
+                    onClick = vm::loadMeters,
+                    enabled = !state.loadingMeters,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp),
+                    shape = RoundedCornerShape(18.dp),
+                    border = BorderStroke(1.dp, Color(0xFF8CBDE0)),
+                ) {
+                    if (state.loadingMeters) {
+                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                    } else {
+                        Icon(Icons.Outlined.Search, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (state.meters.isEmpty()) "Найти счётчик" else "Обновить счётчики")
+                    }
+                }
+            }
+        }
+
+        if (state.meters.isNotEmpty()) {
+            Choice(
+                value = state.selectedMeter?.displayName ?: "Выберите счётчик",
+                items = state.meters,
+                itemLabel = { it.displayName },
+                select = vm::selectMeter,
+            )
+            GuestCaptcha(state, vm)
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { vm.setConsent(!state.consent) },
+            verticalAlignment = Alignment.Top,
+        ) {
+            Checkbox(
+                checked = state.consent,
+                onCheckedChange = vm::setConsent,
+            )
+            Text(
+                "Даю согласие на обработку персональных данных",
+                modifier = Modifier.padding(top = 11.dp, end = 8.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color(0xFF173A5E),
+            )
+        }
+
+        Button(
+            onClick = vm::verify,
+            enabled = canVerify && !state.verifying,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(58.dp),
+            shape = RoundedCornerShape(18.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = Color(0xFF087ACD),
+                disabledContainerColor = Color(0xFFB9D7EB),
+                contentColor = Color.White,
+                disabledContentColor = Color.White.copy(alpha = 0.92f),
+            ),
+        ) {
+            if (state.verifying) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(21.dp),
+                    strokeWidth = 2.dp,
+                    color = Color.White,
+                )
+            } else {
+                Text(
+                    "ПЕРЕДАТЬ ПОКАЗАНИЯ",
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+
+        GuestError(state.error, officialSite)
+        Spacer(Modifier.height(12.dp))
     }
-    image?.let {
-        Image(
-            bitmap = it,
-            contentDescription = "Пламя ЧМНГ",
-            modifier = modifier,
-            contentScale = ContentScale.Fit,
-            colorFilter = ColorFilter.tint(Color.White),
+}
+
+@Composable
+private fun GuestCaptcha(
+    state: GuestReadingsUiState,
+    vm: GuestReadingsViewModel,
+) {
+    val bitmap = remember(state.captchaBytes) {
+        state.captchaBytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+    }
+    var enlarged by remember { mutableStateOf(false) }
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(92.dp),
+        shape = RoundedCornerShape(16.dp),
+        color = Color(0xFFF4FAFF),
+        border = BorderStroke(1.dp, Color(0xFFD0E3F1)),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            when {
+                state.refreshingCaptcha ->
+                    CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                bitmap != null ->
+                    Image(
+                        bitmap = bitmap.asImageBitmap(),
+                        contentDescription = "CAPTCHA",
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(8.dp)
+                            .clickable { enlarged = true },
+                        contentScale = ContentScale.Fit,
+                        filterQuality = FilterQuality.None,
+                    )
+                else ->
+                    Text("CAPTCHA не загружена")
+            }
+        }
+    }
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        OutlinedTextField(
+            value = state.captchaWord,
+            onValueChange = vm::setCaptchaWord,
+            modifier = Modifier.weight(1f),
+            label = { Text("Код с картинки") },
+            singleLine = true,
+            shape = RoundedCornerShape(18.dp),
+            colors = GuestTextFieldColors(),
+        )
+        IconButton(
+            onClick = vm::refreshCaptcha,
+            enabled = !state.refreshingCaptcha,
+        ) {
+            Icon(Icons.Outlined.Refresh, contentDescription = "Обновить CAPTCHA")
+        }
+    }
+
+    if (enlarged && bitmap != null) {
+        AlertDialog(
+            onDismissRequest = { enlarged = false },
+            title = { Text("CAPTCHA") },
+            text = {
+                Image(
+                    bitmap = bitmap.asImageBitmap(),
+                    contentDescription = "Увеличенная CAPTCHA",
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(160.dp),
+                    contentScale = ContentScale.FillWidth,
+                    filterQuality = FilterQuality.None,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { enlarged = false }) {
+                    Text("Закрыть")
+                }
+            },
         )
     }
 }
 
-@SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun OfficialFormWebView(
-    onWebViewReady: (WebView) -> Unit,
-    onLoadingChanged: (Boolean) -> Unit,
-    onMainFrameError: (String) -> Unit,
+private fun GuestConfirmation(
+    state: GuestReadingsUiState,
+    submit: () -> Unit,
+    edit: () -> Unit,
+    exit: () -> Unit,
+    officialSite: () -> Unit,
 ) {
-    AndroidView(
-        modifier = Modifier.fillMaxSize(),
-        factory = { context ->
-            WebView(context).apply {
-                setBackgroundColor(android.graphics.Color.WHITE)
-                settings.apply {
-                    javaScriptEnabled = true
-                    domStorageEnabled = true
-                    allowFileAccess = false
-                    allowContentAccess = false
-                    mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                    javaScriptCanOpenWindowsAutomatically = false
-                    setSupportMultipleWindows(false)
-                    mediaPlaybackRequiresUserGesture = true
-                    safeBrowsingEnabled = true
-                }
-                val cookieManager = CookieManager.getInstance()
-                cookieManager.setAcceptCookie(true)
-                cookieManager.setAcceptThirdPartyCookies(this, false)
-                setDownloadListener { _, _, _, _, _ -> Unit }
-                webViewClient = object : WebViewClient() {
-                    override fun shouldOverrideUrlLoading(
-                        view: WebView,
-                        request: WebResourceRequest,
-                    ): Boolean = !GuestReadingsNavigationPolicy.isAllowed(request.url.toString())
-
-                    override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
-                        onLoadingChanged(true)
-                    }
-
-                    override fun onPageFinished(view: WebView, url: String?) {
-                        view.evaluateJavascript(GUEST_READINGS_STYLE_SCRIPT) {
-                            view.post { view.scrollTo(0, 0) }
-                            onLoadingChanged(false)
-                        }
-                    }
-
-                    override fun onReceivedError(
-                        view: WebView,
-                        request: WebResourceRequest,
-                        error: WebResourceError,
-                    ) {
-                        if (request.isForMainFrame) {
-                            onLoadingChanged(false)
-                            onMainFrameError(
-                                "Не удалось открыть официальный сервис. Проверьте подключение и повторите попытку.",
-                            )
-                        }
-                    }
-                }
-                onWebViewReady(this)
-                loadUrl(OFFICIAL_GUEST_READINGS_URL)
-            }
-        },
-    )
-}
-
-private val GUEST_READINGS_STYLE_SCRIPT = """
-(function () {
-    try {
-        var doc = document;
-        if (!doc.getElementById('gaslk-native-theme')) {
-            var style = doc.createElement('style');
-            style.id = 'gaslk-native-theme';
-            style.textContent = [
-                'html,body{margin:0!important;padding:0!important;background:#fff!important;color:#0b2747!important;min-height:100%!important;overflow-x:hidden!important;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Roboto",sans-serif!important;}',
-                'body{padding:8px 10px 28px!important;}',
-                '*,*:before,*:after{box-sizing:border-box!important;}',
-                'form.gaslk-form-card{width:auto!important;max-width:none!important;margin:0 4px 28px!important;padding:8px 8px 28px!important;background:#fff!important;border:0!important;border-radius:26px!important;box-shadow:none!important;}',
-                'select,input,textarea,button{font-family:inherit!important;}',
-                'select,input[type="text"],input[type="number"],input[type="tel"],input[type="email"],textarea{min-height:56px!important;border:1.5px solid #bfd7ea!important;border-radius:16px!important;background:#f5faff!important;color:#0b2747!important;font-size:16px!important;padding:0 16px!important;outline:none!important;box-shadow:none!important;}',
-                'textarea{padding-top:12px!important;padding-bottom:12px!important;}',
-                'select:focus,input[type="text"]:focus,input[type="number"]:focus,input[type="tel"]:focus,input[type="email"]:focus,textarea:focus{border-color:#138ee3!important;box-shadow:0 0 0 2px rgba(19,142,227,.12)!important;}',
-                '.select2-container{width:100%!important;}',
-                '.select2-container .select2-selection--single{height:56px!important;border:1.5px solid #bfd7ea!important;border-radius:16px!important;background:#f5faff!important;}',
-                '.select2-container .select2-selection--single .select2-selection__rendered{line-height:54px!important;padding-left:16px!important;color:#34506f!important;font-size:16px!important;}',
-                '.select2-container .select2-selection--single .select2-selection__arrow{height:54px!important;right:10px!important;}',
-                'input[type="checkbox"]{width:25px!important;height:25px!important;accent-color:#118ee5!important;vertical-align:middle!important;}',
-                'button,input[type="submit"],input[type="button"],.btn,.button{min-height:56px!important;border:0!important;border-radius:18px!important;background:linear-gradient(90deg,#06447d 0%,#108fe7 100%)!important;color:#fff!important;font-size:16px!important;font-weight:700!important;padding:0 20px!important;box-shadow:0 8px 20px rgba(8,93,163,.20)!important;}',
-                'button:disabled,input[type="submit"]:disabled,.btn:disabled{opacity:.46!important;box-shadow:none!important;}',
-                'label{color:#173a5e!important;}',
-                'img[alt*="ЧЕРНОМОРНЕФТЕГАЗ"],img[alt*="Черноморнефтегаз"]{display:none!important;}'
-            ].join('');
-            (doc.head || doc.documentElement).appendChild(style);
-        }
-
-        function refine() {
-            var headings = doc.querySelectorAll('h1,h2');
-            Array.prototype.forEach.call(headings, function (el) {
-                var text = (el.textContent || '').replace(/\\s+/g, ' ').trim().toLowerCase();
-                if (text === 'передать показания') {
-                    el.style.setProperty('display', 'none', 'important');
-                    el.style.setProperty('margin', '0', 'important');
-                }
-            });
-
-            var images = doc.querySelectorAll('img');
-            Array.prototype.forEach.call(images, function (el) {
-                var alt = (el.getAttribute('alt') || '').toLowerCase();
-                if (alt.indexOf('черноморнефтегаз') !== -1) {
-                    el.style.setProperty('display', 'none', 'important');
-                }
-            });
-
-            var branch = null;
-            var candidates = doc.querySelectorAll('select,input');
-            Array.prototype.some.call(candidates, function (el) {
-                var hint = ((el.getAttribute('placeholder') || '') + ' ' + (el.getAttribute('aria-label') || '') + ' ' + (el.value || '')).toLowerCase();
-                if (hint.indexOf('филиал') !== -1) {
-                    branch = el;
-                    return true;
-                }
-                return false;
-            });
-            if (!branch && candidates.length) branch = candidates[0];
-
-            var form = branch ? branch.closest('form') : doc.querySelector('form');
-            if (form) form.classList.add('gaslk-form-card');
-        }
-
-        refine();
-        if (!window.__gaslkNativeObserver) {
-            window.__gaslkNativeObserver = new MutationObserver(function () { refine(); });
-            window.__gaslkNativeObserver.observe(doc.body, { childList: true, subtree: true });
-        }
-        true;
-    } catch (e) {
-        false;
-    }
-})();
-""".trimIndent()
-
-@Composable
-private fun GuestFormError(
-    message: String,
-    onRetry: () -> Unit,
-    onOpenInBrowser: () -> Unit,
-) {
-    Surface(
-        modifier = Modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.surface,
+    val value = state.verification ?: return
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(22.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Column(
-            modifier = Modifier.padding(22.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
+        Text(
+            "Проверьте данные",
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+            color = Color(0xFF0B2747),
+        )
+
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = Color(0xFFF5FAFF),
+            border = BorderStroke(1.dp, Color(0xFFD7E6F2)),
         ) {
-            Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = MaterialTheme.colorScheme.errorContainer,
+            Column(
+                Modifier.padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(11.dp),
             ) {
-                Icon(
-                    Icons.Outlined.Speed,
-                    contentDescription = null,
-                    modifier = Modifier.padding(16.dp).size(42.dp),
-                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                PairRow("Филиал", value.branchLabel)
+                PairRow("Управление", value.managementLabel)
+                PairRow("Лицевой счёт", value.accountNumber)
+                PairRow("Предыдущее", value.beforeValue)
+                PairRow("Новое", value.newValue)
+                PairRow("Дата", value.date)
+            }
+        }
+
+        GuestError(state.error, officialSite)
+
+        Button(
+            onClick = submit,
+            enabled = !state.submitting && !state.finalAttemptUncertain,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp),
+            shape = RoundedCornerShape(18.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF087ACD)),
+        ) {
+            if (state.submitting) {
+                CircularProgressIndicator(
+                    Modifier.size(20.dp),
+                    strokeWidth = 2.dp,
+                    color = Color.White,
+                )
+            } else {
+                Text(
+                    if (state.finalAttemptUncertain) "ПОВТОР ЗАБЛОКИРОВАН" else "ОТПРАВИТЬ",
+                    fontWeight = FontWeight.Bold,
                 )
             }
-            Spacer(Modifier.height(14.dp))
+        }
+
+        OutlinedButton(
+            onClick = if (state.finalAttemptUncertain) exit else edit,
+            enabled = !state.submitting,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+        ) {
+            Text(if (state.finalAttemptUncertain) "Вернуться ко входу" else "Вернуться и исправить")
+        }
+    }
+}
+
+@Composable
+private fun PairRow(label: String, value: String) {
+    Row(Modifier.fillMaxWidth()) {
+        Text(
+            label,
+            modifier = Modifier.weight(0.9f),
+            color = Color(0xFF64788E),
+        )
+        Text(
+            value,
+            modifier = Modifier.weight(1.1f),
+            fontWeight = FontWeight.Medium,
+            color = Color(0xFF0B2747),
+        )
+    }
+}
+
+@Composable
+private fun GuestLoading() {
+    Box(
+        Modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            CircularProgressIndicator(color = Color(0xFF087ACD))
+            Text("Загружаем форму…", color = Color(0xFF52637A))
+        }
+    }
+}
+
+@Composable
+private fun GuestSuccess(
+    message: String,
+    another: () -> Unit,
+    back: () -> Unit,
+) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(
+                Icons.Outlined.CheckCircle,
+                contentDescription = null,
+                modifier = Modifier.size(64.dp),
+                tint = Color(0xFF087ACD),
+            )
             Text(
-                "Форма временно недоступна",
+                "Показания отправлены",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = Color(0xFF0B2747),
+            )
+            Text(message, color = Color(0xFF52637A))
+            Button(
+                onClick = another,
+                shape = RoundedCornerShape(18.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF087ACD)),
+            ) {
+                Text("Передать ещё показания")
+            }
+            TextButton(onClick = back) {
+                Text("Вернуться ко входу")
+            }
+        }
+    }
+}
+
+@Composable
+private fun GuestFatal(
+    message: String,
+    retry: () -> Unit,
+    officialSite: () -> Unit,
+) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(
+                Icons.Outlined.Speed,
+                contentDescription = null,
+                modifier = Modifier.size(52.dp),
+                tint = MaterialTheme.colorScheme.error,
+            )
+            Text(
+                "Форма недоступна",
                 style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Bold,
             )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                message,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(20.dp))
-            Button(onClick = onRetry, shape = RoundedCornerShape(18.dp)) {
-                Icon(Icons.Outlined.Refresh, contentDescription = null)
-                Spacer(Modifier.size(8.dp))
+            Text(message)
+            Button(
+                onClick = retry,
+                shape = RoundedCornerShape(18.dp),
+            ) {
                 Text("Повторить")
             }
-            TextButton(onClick = onOpenInBrowser) {
-                Icon(Icons.Outlined.OpenInBrowser, contentDescription = null)
-                Spacer(Modifier.size(8.dp))
+            TextButton(onClick = officialSite) {
                 Text("Открыть официальный сайт")
             }
         }
     }
 }
+
+@Composable
+private fun GuestError(
+    message: String?,
+    officialSite: () -> Unit,
+) {
+    if (message == null) return
+    Text(
+        message,
+        color = MaterialTheme.colorScheme.error,
+        style = MaterialTheme.typography.bodyMedium,
+    )
+    TextButton(onClick = officialSite) {
+        Icon(Icons.Outlined.OpenInBrowser, contentDescription = null)
+        Spacer(Modifier.width(6.dp))
+        Text("Открыть официальный сайт")
+    }
+}
+
+@Composable
+private fun <T> Choice(
+    value: String,
+    items: List<T>,
+    itemLabel: (T) -> String,
+    select: (T) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+
+    Box(Modifier.fillMaxWidth()) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 58.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .clickable(enabled = items.isNotEmpty()) { expanded = true },
+            shape = RoundedCornerShape(18.dp),
+            color = Color(0xFFF5FAFF),
+            border = BorderStroke(1.dp, Color(0xFFBFD7EA)),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 15.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    value,
+                    modifier = Modifier.weight(1f),
+                    color = Color(0xFF355B7C),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                Icon(
+                    Icons.Outlined.KeyboardArrowDown,
+                    contentDescription = null,
+                    tint = Color(0xFF355B7C),
+                )
+            }
+        }
+
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+        ) {
+            items.forEach { item ->
+                DropdownMenuItem(
+                    text = { Text(itemLabel(item)) },
+                    onClick = {
+                        expanded = false
+                        select(item)
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun GuestTextFieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedContainerColor = Color(0xFFF5FAFF),
+    unfocusedContainerColor = Color(0xFFF5FAFF),
+    focusedBorderColor = Color(0xFF138EE3),
+    unfocusedBorderColor = Color(0xFFBFD7EA),
+)
