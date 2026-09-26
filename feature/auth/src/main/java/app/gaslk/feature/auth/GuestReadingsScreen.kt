@@ -282,10 +282,9 @@ private fun OfficialGuestFormWebView(
                     useWideViewPort = false
                 }
 
-                CookieManager.getInstance().apply {
-                    setAcceptCookie(true)
-                    setAcceptThirdPartyCookies(this@apply, false)
-                }
+                val cookieManager = CookieManager.getInstance()
+                cookieManager.setAcceptCookie(true)
+                cookieManager.setAcceptThirdPartyCookies(this, false)
 
                 setDownloadListener { _, _, _, _, _ -> Unit }
 
