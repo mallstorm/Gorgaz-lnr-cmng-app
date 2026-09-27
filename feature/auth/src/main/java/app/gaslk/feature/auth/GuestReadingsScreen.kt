@@ -34,6 +34,112 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.platform.LocalContext
 
+private val GUEST_FORM_VIEWPORT_FIX_JS = """
+    (function() {
+      if (window.__gaslkGuestViewportFixInstalled) {
+        if (window.__gaslkEnsureSubmitVisible) {
+          window.__gaslkEnsureSubmitVisible();
+        }
+        return;
+      }
+
+      window.__gaslkGuestViewportFixInstalled = true;
+      var recentInteractionUntil = 0;
+      var timer = 0;
+
+      function isVisible(element) {
+        if (!element) return false;
+        var style = window.getComputedStyle(element);
+        if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') return false;
+        var rect = element.getBoundingClientRect();
+        return rect.width > 0 && rect.height > 0;
+      }
+
+      function findSubmitControl() {
+        var nodes = document.querySelectorAll('button,input[type="submit"],input[type="button"],a');
+        for (var i = 0; i < nodes.length; i++) {
+          var node = nodes[i];
+          var label = (node.innerText || node.value || node.textContent || '')
+            .replace(/\s+/g, ' ')
+            .trim()
+            .toUpperCase();
+          if (label.indexOf('ПЕРЕДАТЬ ПОКАЗАНИЯ') !== -1 && isVisible(node)) {
+            return node;
+          }
+        }
+        return null;
+      }
+
+      function ensureSubmitVisible() {
+        if (Date.now() > recentInteractionUntil) return;
+        var control = findSubmitControl();
+        if (!control) return;
+
+        var rect = control.getBoundingClientRect();
+        var bottomGap = 24;
+        var overflow = rect.bottom - (window.innerHeight - bottomGap);
+        if (overflow > 0) {
+          window.scrollBy({
+            top: Math.ceil(overflow),
+            left: 0,
+            behavior: 'smooth'
+          });
+        }
+      }
+
+      function scheduleEnsureVisible() {
+        if (timer) window.clearTimeout(timer);
+        timer = window.setTimeout(ensureSubmitVisible, 160);
+        window.setTimeout(ensureSubmitVisible, 420);
+        window.setTimeout(ensureSubmitVisible, 850);
+      }
+
+      function markSelectInteraction(target) {
+        if (!target) return;
+        var select = target.tagName === 'SELECT'
+          ? target
+          : (target.closest ? target.closest('select') : null);
+        if (!select) return;
+        recentInteractionUntil = Date.now() + 2500;
+        scheduleEnsureVisible();
+      }
+
+      document.addEventListener('change', function(event) {
+        markSelectInteraction(event.target);
+      }, true);
+
+      document.addEventListener('click', function(event) {
+        markSelectInteraction(event.target);
+      }, true);
+
+      var spacer = document.getElementById('gaslk-guest-form-bottom-spacer');
+      if (!spacer && document.body) {
+        spacer = document.createElement('div');
+        spacer.id = 'gaslk-guest-form-bottom-spacer';
+        spacer.setAttribute('aria-hidden', 'true');
+        spacer.style.height = '32px';
+        spacer.style.width = '1px';
+        spacer.style.pointerEvents = 'none';
+        document.body.appendChild(spacer);
+      }
+
+      var observer = new MutationObserver(function() {
+        if (Date.now() <= recentInteractionUntil) {
+          scheduleEnsureVisible();
+        }
+      });
+
+      observer.observe(document.documentElement || document.body, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['style', 'class', 'hidden']
+      });
+
+      window.__gaslkEnsureSubmitVisible = ensureSubmitVisible;
+    })();
+""".trimIndent()
+
 @Composable
 fun GuestReadingsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
@@ -175,7 +281,10 @@ private fun OfficialFormWebView(
                     }
 
                     override fun onPageFinished(view: WebView, url: String?) {
-                        view.post { view.scrollTo(0, 0) }
+                        view.post {
+                            view.scrollTo(0, 0)
+                            view.evaluateJavascript(GUEST_FORM_VIEWPORT_FIX_JS, null)
+                        }
                         onLoadingChanged(false)
                     }
 
