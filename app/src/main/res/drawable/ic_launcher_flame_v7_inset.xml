@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Keep the approved flame artwork unchanged; render it at 88% of the
+         adaptive-icon layer so it sits deeper inside the launcher mask. -->
+    <item
+        android:width="95dp"
+        android:height="95dp"
+        android:gravity="center">
+        <bitmap
+            android:src="@drawable/ic_launcher_flame_v7"
+            android:gravity="fill" />
+    </item>
+</layer-list>
