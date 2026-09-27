@@ -87,7 +87,7 @@ fun AuthScreen(onAuthenticated: () -> Unit, vm: AuthViewModel = hiltViewModel())
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 12.dp)
+                        .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 42.dp)
                         .imePadding(),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -152,7 +152,7 @@ private fun ApprovedBrandHeader(
         AuthMode.RECOVER -> "Восстановление доступа"
     }
     val subtitle = when (mode) {
-        AuthMode.LOGIN -> "Управляйте объектами,\nплатежами и показаниями\nв одном месте"
+        AuthMode.LOGIN -> "Управляйте платежами и показаниями"
         AuthMode.REGISTER -> "Создайте учётную запись в существующем сервисе ЧМНГ"
         AuthMode.RECOVER -> "Восстановите доступ к личному кабинету ЧМНГ"
     }
