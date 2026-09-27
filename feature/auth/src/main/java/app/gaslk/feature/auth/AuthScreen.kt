@@ -21,6 +21,9 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.semantics.contentType
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.draw.clip
@@ -329,7 +332,16 @@ private fun AuthFormCard(
                 leadingIcon = { Icon(Icons.Outlined.PersonOutline, contentDescription = null) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                modifier = Modifier.fillMaxWidth().then(if (compact) Modifier.heightIn(min = 58.dp) else Modifier),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics {
+                        contentType = when (state.mode) {
+                            AuthMode.LOGIN -> ContentType.Username + ContentType.EmailAddress
+                            AuthMode.REGISTER -> ContentType.NewUsername + ContentType.EmailAddress
+                            AuthMode.RECOVER -> ContentType.Username + ContentType.EmailAddress
+                        }
+                    }
+                    .then(if (compact) Modifier.heightIn(min = 58.dp) else Modifier),
                 shape = RoundedCornerShape(18.dp),
                 colors = GlassTextFieldColors(compact),
             )
@@ -345,10 +357,26 @@ private fun AuthFormCard(
             }
 
             if (state.mode != AuthMode.RECOVER) {
-                PasswordField("Пароль", state.password, vm::setPassword, state.passwordVisible, vm::togglePassword, compact = compact)
+                PasswordField(
+                    label = "Пароль",
+                    value = state.password,
+                    onValue = vm::setPassword,
+                    visible = state.passwordVisible,
+                    toggle = vm::togglePassword,
+                    autofillContentType = if (state.mode == AuthMode.REGISTER) ContentType.NewPassword else ContentType.Password,
+                    compact = compact,
+                )
             }
             if (state.mode == AuthMode.REGISTER) {
-                PasswordField("Повторите пароль", state.passwordRetype, vm::setPasswordRetype, state.passwordVisible, vm::togglePassword, compact = compact)
+                PasswordField(
+                    label = "Повторите пароль",
+                    value = state.passwordRetype,
+                    onValue = vm::setPasswordRetype,
+                    visible = state.passwordVisible,
+                    toggle = vm::togglePassword,
+                    autofillContentType = ContentType.NewPassword,
+                    compact = compact,
+                )
                 Row(verticalAlignment = Alignment.Top) {
                     Checkbox(checked = state.consent, onCheckedChange = vm::setConsent)
                     Text(
@@ -504,6 +532,7 @@ private fun PasswordField(
     onValue: (String) -> Unit,
     visible: Boolean,
     toggle: () -> Unit,
+    autofillContentType: ContentType,
     compact: Boolean = false,
 ) {
     OutlinedTextField(
@@ -518,7 +547,11 @@ private fun PasswordField(
                 Icon(if (visible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, contentDescription = null)
             }
         },
-        modifier = Modifier.fillMaxWidth().then(if (compact) Modifier.heightIn(min = 58.dp) else Modifier),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics { contentType = autofillContentType }
+            .then(if (compact) Modifier.heightIn(min = 58.dp) else Modifier),
         shape = RoundedCornerShape(18.dp),
         colors = GlassTextFieldColors(compact),
     )
