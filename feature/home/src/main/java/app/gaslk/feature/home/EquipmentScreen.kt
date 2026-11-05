@@ -22,15 +22,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import app.gaslk.core.data.DashboardRepository
 import app.gaslk.core.data.DashboardSource
+import app.gaslk.core.designsystem.GasPullToRefresh
+import app.gaslk.core.designsystem.OnScreenVisible
 import app.gaslk.core.designsystem.SectionCard
 import app.gaslk.core.model.GasMeter
-import app.gaslk.core.network.AuthGateway
 import app.gaslk.core.network.SessionExpiredException
 import app.gaslk.core.network.UserFacingErrorMapper
 import app.gaslk.core.reminders.VerificationPreferencesStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -43,6 +45,8 @@ sealed interface EquipmentUiState {
         val accountNumber: String?,
         val address: String?,
         val offline: Boolean,
+        val refreshing: Boolean = false,
+        val fetchedAtEpochMillis: Long = 0L,
     ) : EquipmentUiState
     data class Error(val message: String) : EquipmentUiState
 }
@@ -52,7 +56,6 @@ sealed interface EquipmentEffect { data object SessionExpired : EquipmentEffect 
 @HiltViewModel
 class EquipmentViewModel @Inject constructor(
     private val repository: DashboardRepository,
-    private val authGateway: AuthGateway,
     private val verificationStore: VerificationPreferencesStore,
 ) : ViewModel() {
     private val _state = MutableStateFlow<EquipmentUiState>(EquipmentUiState.Loading)
@@ -60,12 +63,22 @@ class EquipmentViewModel @Inject constructor(
     private val _effects = Channel<EquipmentEffect>(Channel.BUFFERED)
     val effects = _effects.receiveAsFlow()
 
+    private var loadJob: Job? = null
+
     init { load() }
     fun refresh() = load(forceNetwork = true)
 
+    fun onVisible() {
+        val current = _state.value as? EquipmentUiState.Content ?: return
+        if (loadJob?.isActive == true) return
+        if (current.offline || repository.needsRefresh(current.fetchedAtEpochMillis)) load(forceNetwork = true)
+    }
+
     private fun load(forceNetwork: Boolean = false) {
-        viewModelScope.launch {
-            _state.value = EquipmentUiState.Loading
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            val shown = _state.value as? EquipmentUiState.Content
+            _state.value = shown?.copy(refreshing = true) ?: EquipmentUiState.Loading
             try {
                 val loaded = if (forceNetwork) repository.refreshNetwork() else repository.load()
                 val snapshot = loaded.snapshot
@@ -82,12 +95,14 @@ class EquipmentViewModel @Inject constructor(
                     accountNumber = snapshot.profile.accountNumber,
                     address = snapshot.profile.address,
                     offline = loaded.source is DashboardSource.Cache,
+                    fetchedAtEpochMillis = snapshot.fetchedAtEpochMillis,
                 )
             } catch (error: Throwable) {
                 if (error is kotlinx.coroutines.CancellationException) throw error
                 if (error is SessionExpiredException) {
-                    authGateway.clearLocalSession()
                     _effects.send(EquipmentEffect.SessionExpired)
+                } else if (shown != null) {
+                    _state.value = shown.copy(refreshing = false, offline = true)
                 } else {
                     _state.value = EquipmentUiState.Error(
                         UserFacingErrorMapper.message(
@@ -111,6 +126,7 @@ fun EquipmentScreen(
     vm: EquipmentViewModel = hiltViewModel(),
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
+    OnScreenVisible(vm::onVisible)
 
     LaunchedEffect(vm) {
         vm.effects.collectLatest { if (it == EquipmentEffect.SessionExpired) onSessionEnded() }
@@ -140,7 +156,11 @@ fun EquipmentScreen(
             ) { CircularProgressIndicator() }
 
             is EquipmentUiState.Error -> EquipmentError(current.message, vm::refresh, Modifier.padding(padding))
-            is EquipmentUiState.Content -> EquipmentContent(current, Modifier.padding(padding))
+            is EquipmentUiState.Content -> GasPullToRefresh(
+                refreshing = current.refreshing,
+                onRefresh = vm::refresh,
+                modifier = Modifier.fillMaxSize().padding(padding),
+            ) { EquipmentContent(current) }
         }
     }
 }
@@ -399,8 +419,9 @@ private fun EquipmentError(message: String, retry: () -> Unit, modifier: Modifie
     }
 }
 
-private fun formatReading(value: Double): String = if (value % 1.0 == 0.0) {
-    "${value.toLong()} м³"
-} else {
-    "${value.toString().replace('.', ',')} м³"
-}
+private fun formatReading(value: Double): String = java.math.BigDecimal.valueOf(value)
+    .setScale(3, java.math.RoundingMode.HALF_UP)
+    .stripTrailingZeros()
+    .let { if (it.scale() < 0) it.setScale(0) else it }
+    .toPlainString()
+    .replace('.', ',') + " м³"

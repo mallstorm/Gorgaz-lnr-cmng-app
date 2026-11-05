@@ -145,10 +145,17 @@ data class PaymentLink(
     val method: PaymentMethod,
 )
 
+/** How the official cabinet confirms that the subscriber owns the account being attached. */
+enum class AccountVerificationType(val backendValue: String) {
+    METER("meter"),
+    AMOUNT("amount"),
+}
+
 data class AccountAttachRequest(
     val accountNumber: String,
     val address: String,
     val verificationValue: String,
+    val verificationType: AccountVerificationType = AccountVerificationType.METER,
 )
 
 data class AccountOperationResult(

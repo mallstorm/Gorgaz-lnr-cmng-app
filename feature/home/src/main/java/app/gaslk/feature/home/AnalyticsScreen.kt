@@ -29,18 +29,20 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import app.gaslk.core.data.DashboardRepository
 import app.gaslk.core.data.DashboardSource
+import app.gaslk.core.designsystem.GasPullToRefresh
+import app.gaslk.core.designsystem.OnScreenVisible
 import app.gaslk.core.designsystem.SectionCard
 import app.gaslk.core.model.ConsumptionInsights
 import app.gaslk.core.model.ConsumptionInsightsCalculator
 import app.gaslk.core.model.DashboardSnapshot
 import app.gaslk.core.model.MeterReading
-import app.gaslk.core.network.AuthGateway
 import app.gaslk.core.network.ProfileSection
 import app.gaslk.core.network.SessionExpiredException
 import app.gaslk.core.network.UserFacingErrorMapper
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -48,7 +50,11 @@ import javax.inject.Inject
 
 sealed interface AnalyticsUiState {
     data object Loading : AnalyticsUiState
-    data class Content(val snapshot: DashboardSnapshot, val offline: Boolean) : AnalyticsUiState
+    data class Content(
+        val snapshot: DashboardSnapshot,
+        val offline: Boolean,
+        val refreshing: Boolean = false,
+    ) : AnalyticsUiState
     data class Error(val message: String) : AnalyticsUiState
 }
 
@@ -57,18 +63,31 @@ sealed interface AnalyticsEffect { data object SessionExpired : AnalyticsEffect 
 @HiltViewModel
 class AnalyticsViewModel @Inject constructor(
     private val repository: DashboardRepository,
-    private val authGateway: AuthGateway,
 ) : ViewModel() {
     private val _state = MutableStateFlow<AnalyticsUiState>(AnalyticsUiState.Loading)
     val state = _state.asStateFlow()
     private val _effects = Channel<AnalyticsEffect>(Channel.BUFFERED)
     val effects = _effects.receiveAsFlow()
 
+    private var loadJob: Job? = null
+
     init { load() }
     fun refresh() = load(forceNetwork = true)
 
-    private fun load(forceNetwork: Boolean = false) = viewModelScope.launch {
-        _state.value = AnalyticsUiState.Loading
+    fun onVisible() {
+        val current = _state.value as? AnalyticsUiState.Content ?: return
+        if (loadJob?.isActive == true) return
+        if (current.offline || repository.needsRefresh(current.snapshot.fetchedAtEpochMillis)) load(forceNetwork = true)
+    }
+
+    private fun load(forceNetwork: Boolean = false) {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch { loadNow(forceNetwork) }
+    }
+
+    private suspend fun loadNow(forceNetwork: Boolean) {
+        val shown = _state.value as? AnalyticsUiState.Content
+        _state.value = shown?.copy(refreshing = true) ?: AnalyticsUiState.Loading
         try {
             // DashboardRepository automatically pins this section to the runtime-selected account.
             val loaded = if (forceNetwork) repository.refreshNetwork(section = ProfileSection.READINGS)
@@ -77,8 +96,9 @@ class AnalyticsViewModel @Inject constructor(
         } catch (error: Throwable) {
             if (error is kotlinx.coroutines.CancellationException) throw error
             if (error is SessionExpiredException) {
-                authGateway.clearLocalSession()
                 _effects.send(AnalyticsEffect.SessionExpired)
+            } else if (shown != null) {
+                _state.value = shown.copy(refreshing = false, offline = true)
             } else {
                 _state.value = AnalyticsUiState.Error(
                     UserFacingErrorMapper.message(
@@ -102,6 +122,7 @@ fun AnalyticsScreen(
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     var range by rememberSaveable { mutableStateOf("12") }
+    OnScreenVisible(vm::onVisible)
 
     LaunchedEffect(vm) {
         vm.effects.collectLatest { if (it == AnalyticsEffect.SessionExpired) onSessionEnded() }
@@ -131,7 +152,11 @@ fun AnalyticsScreen(
             }
 
             is AnalyticsUiState.Error -> AnalyticsError(current.message, vm::refresh, Modifier.padding(padding))
-            is AnalyticsUiState.Content -> AnalyticsContent(current, range, { range = it }, Modifier.padding(padding))
+            is AnalyticsUiState.Content -> GasPullToRefresh(
+                refreshing = current.refreshing,
+                onRefresh = vm::refresh,
+                modifier = Modifier.fillMaxSize().padding(padding),
+            ) { AnalyticsContent(current, range, { range = it }) }
         }
     }
 }

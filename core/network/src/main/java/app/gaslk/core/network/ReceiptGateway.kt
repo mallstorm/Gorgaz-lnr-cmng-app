@@ -45,7 +45,9 @@ class ReceiptGateway(
             val result = responseClient.postCurrentForm("/lk/backend_functions.php", mapOf(
                 "action" to "get_receipt", "uuid" to uuid, "date" to date,
             ), refererPath = "/lk/kvitanci.php").jsonObject
-            if (result["error"] != null) throw BackendOperationException("Сервис не предоставил квитанцию")
+            if (MutationResponseClassifier.hasError(result["error"])) {
+                throw BackendOperationException("Сервис не предоставил квитанцию")
+            }
             val encoded = result["receipt"]?.jsonPrimitive?.content
                 ?: throw BackendCompatibilityException("Receipt field missing")
             // Base64 JSON is held as a String and then decoded into a ByteArray. Keep one
@@ -71,11 +73,8 @@ class ReceiptGateway(
             .header("Referer", BackendConfig.baseUrl.resolve("/lk/profile.php?open=kvitanciya").toString())
             .get()
             .build()
-        client.newCall(request).execute().use { response ->
-            if (response.code in 300..399) {
-                val location = response.header("Location").orEmpty().lowercase()
-                if ("/lk" in location || "login" in location) throw SessionExpiredException()
-            }
+        client.newCall(request).await().use { response ->
+            if (response.code in 300..399) throw SessionExpiredException()
             if (!response.isSuccessful) throw BackendHttpException(response.code)
             val contentType = response.header("Content-Type").orEmpty()
             val bytes = response.body.bytes()

@@ -52,4 +52,40 @@ class MutationResponseClassifierTest {
         assertEquals(MutationAck.UNKNOWN, result.ack)
         assertNull(result.message)
     }
+
+    @Test
+    fun phpFalsyErrorDoesNotRejectExplicitSuccess() {
+        listOf(
+            """{"error":false,"success":true}""",
+            """{"error":0,"success":true}""",
+            """{"error":"","result":"success"}""",
+            """{"error":null,"status":"ok"}""",
+            """{"error":[],"success":"1"}""",
+            """{"errors":{},"success":"true"}""",
+        ).forEach { payload ->
+            assertEquals(payload, MutationAck.SUCCESS, MutationResponseClassifier.classify(json.parseToJsonElement(payload)).ack)
+        }
+    }
+
+    @Test
+    fun truthyErrorRejectsEvenWithSuccessFlag() {
+        val result = MutationResponseClassifier.classify(json.parseToJsonElement("""{"error":true,"success":true,"message":"Нет доступа"}"""))
+        assertEquals(MutationAck.REJECTED, result.ack)
+        assertEquals("Нет доступа", result.message)
+    }
+
+    @Test
+    fun errorArrayMessagesAreJoined() {
+        val result = MutationResponseClassifier.classify(json.parseToJsonElement("""{"errors":["Неверная сумма"]}"""))
+        assertEquals(MutationAck.REJECTED, result.ack)
+        assertEquals("Неверная сумма", result.message)
+    }
+
+    @Test
+    fun hasErrorTreatsPhpFalsyValuesAsNoError() {
+        listOf("false", "0", "\"\"", "null", "[]").forEach { raw ->
+            assertEquals(raw, false, MutationResponseClassifier.hasError(json.parseToJsonElement(raw)))
+        }
+        assertEquals(true, MutationResponseClassifier.hasError(json.parseToJsonElement("\"bad\"")))
+    }
 }

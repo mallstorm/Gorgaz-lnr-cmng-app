@@ -32,6 +32,7 @@ sealed interface ReceiptsUiState {
         val offline: Boolean = false,
         val syncing: Boolean = false,
         val archivedUrls: Set<String> = emptySet(),
+        val fetchedAtEpochMillis: Long = 0L,
     ) : ReceiptsUiState
     data class Error(val message: String) : ReceiptsUiState
 }
@@ -49,7 +50,6 @@ class ReceiptsViewModel @Inject constructor(
     private val repository: DashboardRepository,
     private val receiptGateway: ReceiptGateway,
     private val electronicReceiptGateway: ElectronicReceiptGateway,
-    private val authGateway: AuthGateway,
     private val accountScope: AccountSelectionContext,
     encryptedFileStore: EncryptedFileStore,
 ) : ViewModel() {
@@ -74,6 +74,12 @@ class ReceiptsViewModel @Inject constructor(
     }
 
     fun retry() = load(true)
+
+    fun onVisible() {
+        val current = _state.value as? ReceiptsUiState.Content ?: return
+        if (loadJob?.isActive == true || current.preferenceBusy || current.busyUrl != null) return
+        if (current.offline || repository.needsRefresh(current.fetchedAtEpochMillis)) load(force = true)
+    }
     fun open(receipt: Receipt) = download(receipt, share = false)
     fun share(receipt: Receipt) = download(receipt, share = true)
 
@@ -90,13 +96,14 @@ class ReceiptsViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 electronicReceiptGateway.setEnabled(enabled, current.accountNumber)
+                repository.invalidate()
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
                 if (t is SessionExpiredException) {
-                    authGateway.clearLocalSession()
                     _effects.send(ReceiptsEffect.SessionExpired)
                 } else {
-                    val uncertain = t is IOException || t is BackendCompatibilityException
+                    val uncertain = MutationFailurePolicy.outcomeMayBeUnknown(t)
+                    if (uncertain) repository.invalidate()
                     _state.value = current.copy(
                         preferenceBusy = false,
                         preferenceRequiresRefresh = uncertain,
@@ -126,7 +133,6 @@ class ReceiptsViewModel @Inject constructor(
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
                 if (t is SessionExpiredException) {
-                    authGateway.clearLocalSession()
                     _effects.send(ReceiptsEffect.SessionExpired)
                 } else {
                     _state.value = current.copy(
@@ -146,12 +152,17 @@ class ReceiptsViewModel @Inject constructor(
     private fun load(force: Boolean = false) {
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
-            _state.value = ReceiptsUiState.Loading
-            if (!force) {
-                repository.cached()?.let { cached ->
-                    // A cached list is useful instantly, while only locally archived PDFs can
-                    // be opened before a fresh authenticated page restores operation context.
-                    _state.value = content(cached.snapshot, offline = true, syncing = true)
+            val shown = _state.value as? ReceiptsUiState.Content
+            if (shown != null) {
+                _state.value = shown.copy(syncing = true)
+            } else {
+                _state.value = ReceiptsUiState.Loading
+                if (!force) {
+                    repository.cached()?.let { cached ->
+                        // A cached list is useful instantly, while only locally archived PDFs can
+                        // be opened before a fresh authenticated page restores operation context.
+                        _state.value = content(cached.snapshot, offline = true, syncing = true)
+                    }
                 }
             }
             try {
@@ -161,10 +172,15 @@ class ReceiptsViewModel @Inject constructor(
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t
                 if (t is SessionExpiredException) {
-                    authGateway.clearLocalSession()
                     _effects.send(ReceiptsEffect.SessionExpired)
                 } else {
-                    _state.value = ReceiptsUiState.Error(mapLoadError(t))
+                    val visible = _state.value as? ReceiptsUiState.Content
+                    if (visible != null) {
+                        _state.value = visible.copy(syncing = false, offline = true)
+                        _effects.send(ReceiptsEffect.Message(mapLoadError(t)))
+                    } else {
+                        _state.value = ReceiptsUiState.Error(mapLoadError(t))
+                    }
                 }
             }
         }
@@ -183,11 +199,13 @@ class ReceiptsViewModel @Inject constructor(
                 offline = offline,
                 syncing = syncing,
                 archivedUrls = snapshot.receipts.filter(archive::contains).map { it.url }.toSet(),
+                fetchedAtEpochMillis = snapshot.fetchedAtEpochMillis,
             )
         }
 
     private fun download(receipt: Receipt, share: Boolean) = viewModelScope.launch {
         val current = _state.value as? ReceiptsUiState.Content ?: return@launch
+        if (current.busyUrl != null) return@launch
         _state.value = current.copy(busyUrl = receipt.url)
         try {
             val ready = kotlinx.coroutines.withContext(Dispatchers.IO) {
@@ -202,13 +220,14 @@ class ReceiptsViewModel @Inject constructor(
                     }
                 }
             }
-            _state.value = current.copy(busyUrl = null, archivedUrls = current.archivedUrls + receipt.url)
+            (_state.value as? ReceiptsUiState.Content)?.let { latest ->
+                _state.value = latest.copy(busyUrl = null, archivedUrls = latest.archivedUrls + receipt.url)
+            }
             _effects.send(if (share) ReceiptsEffect.SharePdf(ready.absolutePath) else ReceiptsEffect.OpenPdf(ready.absolutePath))
         } catch (t: Throwable) {
             if (t is kotlinx.coroutines.CancellationException) throw t
-            _state.value = current.copy(busyUrl = null)
+            (_state.value as? ReceiptsUiState.Content)?.let { latest -> _state.value = latest.copy(busyUrl = null) }
             if (t is SessionExpiredException) {
-                authGateway.clearLocalSession()
                 _effects.send(ReceiptsEffect.SessionExpired)
             } else {
                 _effects.send(ReceiptsEffect.Message(mapReceiptError(t)))
@@ -217,7 +236,8 @@ class ReceiptsViewModel @Inject constructor(
     }
 
     override fun onCleared() {
-        archive.clearTransient()
+        // viewModelScope is already cancelled here; a short-lived IO thread removes decrypted PDFs.
+        Thread { runCatching { archive.clearTransient() } }.start()
         super.onCleared()
     }
 

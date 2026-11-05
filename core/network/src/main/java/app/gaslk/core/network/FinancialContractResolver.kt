@@ -16,7 +16,9 @@ import kotlin.math.abs
 class FinancialContractResolver {
     fun resolve(html: String, dashboard: DashboardSnapshot): DashboardSnapshot {
         val balance = dashboard.balance
-        val text = Jsoup.parse(html).text().replace('\u00A0', ' ')
+        val text = app.gaslk.core.network.parsers.ParserSupport.normalizeSigns(
+            app.gaslk.core.network.parsers.ParserSupport.clean(Jsoup.parse(html).text()),
+        )
 
         val payable = findMoney(text, listOf("к оплате"))
         val overpayment = findMoney(text, listOf("переплата"))

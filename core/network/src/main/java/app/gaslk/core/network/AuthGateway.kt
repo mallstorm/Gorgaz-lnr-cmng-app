@@ -4,7 +4,6 @@ import app.gaslk.core.model.DashboardSnapshot
 import app.gaslk.core.network.parsers.ProfilePageParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.FormBody
 import okhttp3.MultipartBody
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -47,7 +46,7 @@ class AuthGateway(
             .header("X-Requested-With", "XMLHttpRequest")
             .header("Referer", BackendConfig.baseUrl.resolve("/lk/").toString())
             .post(body).build()
-        client.newCall(request).execute().use { response ->
+        client.newCall(request).await().use { response ->
             val raw = response.body.string()
             if (ChallengeDetector.isDdosGuardPage(raw)) {
                 throw BackendCompatibilityException("Login requires additional verification")
@@ -87,7 +86,7 @@ class AuthGateway(
         val imageUrl = descriptor.imageUrl
 
         val imageRequest = Request.Builder().url(imageUrl).header("Referer", BackendConfig.baseUrl.resolve("/lk/").toString()).get().build()
-        client.newCall(imageRequest).execute().use { response ->
+        client.newCall(imageRequest).await().use { response ->
             if (!response.isSuccessful) throw BackendHttpException(response.code)
             val bytes = response.body.bytes()
             if (bytes.isEmpty()) throw BackendCompatibilityException("Registration CAPTCHA image is empty")
@@ -140,13 +139,13 @@ class AuthGateway(
         PublicOperationResult(true, "Если адрес зарегистрирован, инструкция будет отправлена на e-mail.")
     }
 
-    private fun authJson(body: MultipartBody): kotlinx.serialization.json.JsonObject {
+    private suspend fun authJson(body: MultipartBody): kotlinx.serialization.json.JsonObject {
         val request = Request.Builder().url(BackendConfig.baseUrl.resolve("/local/ajax/auth.php")!!)
             .header("Accept", "application/json")
             .header("X-Requested-With", "XMLHttpRequest")
             .header("Referer", BackendConfig.baseUrl.resolve("/lk/").toString())
             .post(body).build()
-        return client.newCall(request).execute().use { response ->
+        return client.newCall(request).await().use { response ->
             val raw = response.body.string()
             if (ChallengeDetector.isDdosGuardPage(raw)) throw BackendCompatibilityException("Authentication verification required")
             if (!response.isSuccessful) throw BackendHttpException(response.code)
@@ -164,7 +163,7 @@ class AuthGateway(
                     .addQueryParameter("logout", "yes")
                     .addQueryParameter("sessid", sessid)
                     .build()
-                client.newCall(Request.Builder().url(url).get().build()).execute().close()
+                client.newCall(Request.Builder().url(url).get().build()).await().close()
             }
         } finally {
             clearLocalSession()
@@ -189,25 +188,6 @@ class AuthGateway(
             html
         }
     }
-
-    private fun postPublicForm(url: String, body: FormBody): String {
-        val request = Request.Builder()
-            .url(url)
-            .header("Referer", BackendConfig.baseUrl.resolve("/lk/").toString())
-            .post(body)
-            .build()
-        return client.newCall(request).execute().use { response ->
-            val html = response.body.string()
-            if (ChallengeDetector.isDdosGuardPage(html)) throw BackendCompatibilityException("DDoS-Guard challenge requires compatibility update")
-            if (!response.isSuccessful && response.code !in 300..399) throw BackendHttpException(response.code)
-            html
-        }
-    }
-
-    private fun looksAuthenticated(html: String): Boolean =
-        html.contains("profile.php", ignoreCase = true) ||
-            html.contains("Баланс", ignoreCase = true) ||
-            html.contains("История показаний", ignoreCase = true)
 
     private fun extractAuthError(html: String): String {
         val lower = html.lowercase()

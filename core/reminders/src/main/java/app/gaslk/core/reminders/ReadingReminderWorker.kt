@@ -54,7 +54,7 @@ class ReadingReminderWorker(
         }
 
         val builder = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setSmallIcon(R.drawable.ic_stat_gas)
             .setContentTitle("Показания газа")
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))

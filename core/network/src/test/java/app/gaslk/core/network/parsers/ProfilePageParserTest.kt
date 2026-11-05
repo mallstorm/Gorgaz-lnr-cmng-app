@@ -31,9 +31,9 @@ class ProfilePageParserTest {
         assertEquals("Тестовое МРУЭГХ Тестовый участок", d.serviceCenter!!.name)
         assertEquals(2, d.serviceCenter!!.phones.size)
         assertEquals("SANITIZED_SESSION_ID", parsed.sessid)
-        assertEquals("SANITIZED_EQUIPMENT_UUID", parsed.operationContext.meters["meter-0"]?.equipmentUuid)
-        assertEquals("SANITIZED_ABONENT_UUID", parsed.operationContext.meters["meter-0"]?.abonentUuid)
-        assertEquals("SANITIZED_PAY_TOKEN", parsed.operationContext.meters["meter-0"]?.payToken)
+        assertEquals("SANITIZED_EQUIPMENT_UUID", parsed.operationContext.meters[d.meters.single().operationKey]?.equipmentUuid)
+        assertEquals("SANITIZED_ABONENT_UUID", parsed.operationContext.meters[d.meters.single().operationKey]?.abonentUuid)
+        assertEquals("SANITIZED_PAY_TOKEN", parsed.operationContext.meters[d.meters.single().operationKey]?.payToken)
         assertEquals("SANITIZED_ACCOUNT_UUID", parsed.operationContext.payment?.accountUuid)
         assertEquals("SANITIZED_DELETE_TARGET", parsed.operationContext.accounts?.deleteTargets?.get("000000000002"))
         assertEquals("test@example.invalid", parsed.operationContext.electronicReceipt?.email)
@@ -55,11 +55,11 @@ class ProfilePageParserTest {
         assertEquals(2, parsed.operationContext.meters.size)
         assertEquals(
             "SANITIZED_EQUIPMENT_A",
-            parsed.operationContext.meters["meter-0"]?.equipmentUuid,
+            parsed.operationContext.meters[dashboard.meters[0].operationKey]?.equipmentUuid,
         )
         assertEquals(
             "SANITIZED_EQUIPMENT_B",
-            parsed.operationContext.meters["meter-1"]?.equipmentUuid,
+            parsed.operationContext.meters[dashboard.meters[1].operationKey]?.equipmentUuid,
         )
 
         assertEquals(2, dashboard.readings.size)

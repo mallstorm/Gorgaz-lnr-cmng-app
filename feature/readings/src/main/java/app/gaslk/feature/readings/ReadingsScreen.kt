@@ -3,7 +3,7 @@ package app.gaslk.feature.readings
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -23,10 +23,13 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.gaslk.core.designsystem.GasPullToRefresh
+import app.gaslk.core.designsystem.OnScreenVisible
 import app.gaslk.core.designsystem.SectionCard
 import app.gaslk.core.model.*
 import kotlinx.coroutines.flow.collectLatest
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -37,6 +40,8 @@ fun ReadingsScreen(
     val state by vm.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     var tab by rememberSaveable { mutableIntStateOf(0) }
+
+    OnScreenVisible(vm::onVisible)
 
     LaunchedEffect(vm) {
         vm.effects.collectLatest {
@@ -78,7 +83,7 @@ fun ReadingsScreen(
                             Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                                 Spacer(Modifier.width(10.dp))
-                                Text("Показаны сохранённые данные. Обновляем показания из личного кабинета…", style = MaterialTheme.typography.bodySmall)
+                                Text("Получаем актуальные показания из личного кабинета…", style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     } else if (s.offline) {
@@ -86,7 +91,7 @@ fun ReadingsScreen(
                             Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Outlined.CloudOff, contentDescription = null)
                                 Spacer(Modifier.width(8.dp))
-                                Text("Показаны сохранённые данные. Передача показаний доступна только после обновления из сети.", style = MaterialTheme.typography.bodySmall)
+                                Text("Показаны сохранённые данные. Передача показаний доступна после обновления из сети — потяните вниз.", style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     }
@@ -104,7 +109,11 @@ fun ReadingsScreen(
                         }
                     }
                     AccountScopeStrip(s.dashboard)
-                    Box(Modifier.weight(1f)) { if (tab == 0) SubmitPane(s, vm) else HistoryPane(s.dashboard) }
+                    GasPullToRefresh(
+                        refreshing = s.syncing,
+                        onRefresh = vm::retry,
+                        modifier = Modifier.weight(1f),
+                    ) { if (tab == 0) SubmitPane(s, vm) else HistoryPane(s.dashboard) }
                 }
             }
         }
@@ -120,7 +129,7 @@ fun ReadingsScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     request.previousValue?.let { Text("Предыдущие: ${formatReading(it)}") }
                     Text("Новые: ${formatReading(request.newValue)}", fontWeight = FontWeight.SemiBold)
-                    request.consumption?.let { Text("Расход: ${formatReading(it)}") }
+                    request.previousValue?.let { previous -> Text("Расход: ${formatReading(ReadingInput.difference(request.newValue, previous))}") }
                     Text("После подтверждения данные будут отправлены в личный кабинет.", style = MaterialTheme.typography.bodySmall)
                 }
             },
@@ -224,14 +233,14 @@ private fun SubmitPane(state: ReadingsUiState.Content, vm: ReadingsViewModel) {
                         supportingText = state.validationError?.let { message -> { Text(message) } },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     )
-                    val typed = state.draft.replace(',', '.').toDoubleOrNull()
+                    val typed = ReadingInput.parse(state.draft)
                     val lastReading = meter.lastReading
                     if (typed != null && lastReading != null && typed >= lastReading) {
-                        Text("Расход: ${formatReading(typed - lastReading)}", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
+                        Text("Расход: ${formatReading(ReadingInput.difference(typed, lastReading))}", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
                     }
                     Button(
                         onClick = vm::requestSubmit,
-                        enabled = !state.submitting && !state.offline && !state.requiresRefreshBeforeSubmit,
+                        enabled = !state.submitting && !state.offline && !state.syncing && !state.requiresRefreshBeforeSubmit,
                         modifier = Modifier.fillMaxWidth().height(52.dp),
                     ) {
                         if (state.submitting) {
@@ -352,7 +361,9 @@ private fun HistoryPane(data: DashboardSnapshot) {
         }
         if (filtered.any { it.consumption != null }) item { ConsumptionChart(filtered) }
         if (filtered.isEmpty()) item { SectionCard { Text("История показаний пока отсутствует.") } }
-        else items(filtered, key = { "${it.meterName}-${it.date}-${it.value}" }) { reading -> ReadingCard(reading) }
+        // Index-qualified keys: the cabinet may print two identical rows (same meter, date, value),
+        // and duplicate LazyColumn keys crash the screen.
+        else itemsIndexed(filtered, key = { index, it -> "$index-${it.meterName}-${it.date}-${it.value}" }) { _, reading -> ReadingCard(reading) }
     }
 }
 
@@ -393,7 +404,7 @@ private fun ConsumptionChart(readings: List<MeterReading>) = SectionCard {
 private fun ReadingCard(reading: MeterReading) = SectionCard {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(reading.date?.format(DateTimeFormatter.ofPattern("dd MMMM yyyy")) ?: "Дата не указана", fontWeight = FontWeight.SemiBold)
+            Text(reading.date?.format(DateTimeFormatter.ofPattern("d MMMM yyyy", RU)) ?: "Дата не указана", fontWeight = FontWeight.SemiBold)
             Text(reading.meterName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         reading.status?.takeIf { it.isNotBlank() }?.let { status ->
@@ -420,4 +431,6 @@ private fun maskAccount(value: String?): String = value?.let {
     if (it.length <= 4) it else "••••••••${it.takeLast(4)}"
 } ?: "ЛС не определён"
 
-private fun formatReading(value: Double): String = if (value % 1.0 == 0.0) "${value.toLong()} м³" else "${value.toString().replace('.', ',')} м³"
+private val RU = Locale("ru", "RU")
+
+private fun formatReading(value: Double): String = "${ReadingInput.format(value)} м³"

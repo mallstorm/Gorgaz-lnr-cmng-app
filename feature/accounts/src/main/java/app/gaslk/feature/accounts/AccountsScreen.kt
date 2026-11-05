@@ -17,6 +17,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.gaslk.core.designsystem.SectionCard
 import app.gaslk.core.model.AccountRef
+import app.gaslk.core.model.AccountVerificationType
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -139,6 +140,7 @@ private fun AccountCard(account: AccountRef, disabled: Boolean, primary: (Accoun
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AddAccountDialog(s: AccountsUiState.Content, vm: AccountsViewModel) {
     AlertDialog(
@@ -148,8 +150,27 @@ private fun AddAccountDialog(s: AccountsUiState.Content, vm: AccountsViewModel) 
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(s.newAccount, vm::updateAccount, label = { Text("Номер ЛС · 12 цифр") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(s.newAddress, vm::updateAddress, label = { Text("Адрес объекта") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(s.verification, vm::updateVerification, label = { Text("№ прибора учёта или сумма оплаты") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(s.newAddress, vm::updateAddress, label = { Text("Адрес объекта") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Text("Подтвердить по", style = MaterialTheme.typography.labelLarge)
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    AccountVerificationType.entries.forEachIndexed { index, type ->
+                        SegmentedButton(
+                            selected = s.verificationType == type,
+                            onClick = { vm.selectVerificationType(type) },
+                            shape = SegmentedButtonDefaults.itemShape(index, AccountVerificationType.entries.size),
+                        ) { Text(if (type == AccountVerificationType.METER) "№ счётчика" else "Сумме оплаты") }
+                    }
+                }
+                OutlinedTextField(
+                    s.verification,
+                    vm::updateVerification,
+                    label = { Text(if (s.verificationType == AccountVerificationType.METER) "Заводской номер счётчика" else "Сумма одной из оплат, ₽") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = if (s.verificationType == AccountVerificationType.AMOUNT) KeyboardType.Decimal else KeyboardType.Ascii,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
                 s.validationError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                 Text("Для подтверждения принадлежности официальный кабинет использует номер прибора учёта либо сумму одной из предыдущих оплат.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

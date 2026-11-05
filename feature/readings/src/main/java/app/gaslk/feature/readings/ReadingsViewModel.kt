@@ -16,7 +16,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
-import java.io.IOException
 import javax.inject.Inject
 
 sealed interface ReadingsUiState {
@@ -44,7 +43,6 @@ sealed interface ReadingsEffect {
 class ReadingsViewModel @Inject constructor(
     private val repository: DashboardRepository,
     private val readingGateway: ReadingGateway,
-    private val authGateway: AuthGateway,
     private val reminderStore: ReminderSettingsStore,
     private val accountScope: AccountSelectionContext,
 ) : ViewModel() {
@@ -77,6 +75,15 @@ class ReadingsViewModel @Inject constructor(
 
     fun retry() = load(forceNetwork = true)
 
+    /** Called when the tab becomes visible again; reloads stale data without blanking the screen. */
+    fun onVisible() {
+        val current = _state.value as? ReadingsUiState.Content ?: return
+        if (loadJob?.isActive == true || current.submitting || current.pendingConfirmation != null) return
+        if (current.offline || repository.needsRefresh(current.dashboard.fetchedAtEpochMillis)) {
+            load(forceNetwork = true)
+        }
+    }
+
     fun selectMeter(operationKey: String) {
         val current = _state.value as? ReadingsUiState.Content ?: return
         if (current.dashboard.meters.none { it.operationKey == operationKey }) return
@@ -85,8 +92,7 @@ class ReadingsViewModel @Inject constructor(
 
     fun updateDraft(value: String) {
         val current = _state.value as? ReadingsUiState.Content ?: return
-        val filtered = value.filter { it.isDigit() || it == ',' || it == '.' }.take(12)
-        _state.value = current.copy(draft = filtered, validationError = null)
+        _state.value = current.copy(draft = ReadingInput.sanitize(value), validationError = null)
     }
 
     fun requestSubmit() {
@@ -102,7 +108,7 @@ class ReadingsViewModel @Inject constructor(
             return
         }
         val meter = current.selectedMeter() ?: return
-        val value = current.draft.replace(',', '.').toDoubleOrNull()
+        val value = ReadingInput.parse(current.draft)
         val error = validate(meter, value)
         if (error != null) {
             _state.value = current.copy(validationError = error)
@@ -136,11 +142,11 @@ class ReadingsViewModel @Inject constructor(
             } catch (e: Throwable) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 if (e is SessionExpiredException) {
-                    authGateway.clearLocalSession()
                     _effects.send(ReadingsEffect.SessionExpired)
                 } else {
                     val latest = _state.value as? ReadingsUiState.Content
-                    val uncertain = e is IOException || e is BackendCompatibilityException
+                    val uncertain = MutationFailurePolicy.outcomeMayBeUnknown(e)
+                    if (uncertain) repository.invalidate()
                     if (latest != null) {
                         _state.value = latest.copy(
                             submitting = false,
@@ -155,10 +161,17 @@ class ReadingsViewModel @Inject constructor(
             // response.php gave an explicit positive acknowledgement. From this point we never tell
             // the user that the submit failed merely because the follow-up refresh failed.
             reminderStore.markSubmitted(current.dashboard.profile.accountNumber)
+            // Home, analytics and equipment show the same meter; force them to reload on return.
+            repository.invalidate()
 
             try {
                 val snapshot = repository.refreshNetwork(section = ProfileSection.READINGS).snapshot
-                val reflected = ReadingMutationVerifier.reflected(snapshot, request.meterOperationKey, request.newValue)
+                val reflected = ReadingMutationVerifier.reflected(
+                    snapshot = snapshot,
+                    meterOperationKey = request.meterOperationKey,
+                    submittedValue = request.newValue,
+                    previousValue = request.previousValue,
+                )
                 val selected = snapshot.meters.firstOrNull { it.operationKey == request.meterOperationKey }?.operationKey
                     ?: snapshot.meters.firstOrNull()?.operationKey.orEmpty()
                 _state.value = ReadingsUiState.Content(snapshot, selected, draft = "", offline = false)
@@ -174,7 +187,6 @@ class ReadingsViewModel @Inject constructor(
             } catch (e: Throwable) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 if (e is SessionExpiredException) {
-                    authGateway.clearLocalSession()
                     _effects.send(ReadingsEffect.SessionExpired)
                 } else {
                     _state.value = current.copy(
@@ -196,41 +208,53 @@ class ReadingsViewModel @Inject constructor(
     private fun load(forceNetwork: Boolean = false) {
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
-            _state.value = ReadingsUiState.Loading
-            if (!forceNetwork) {
-                repository.cached()?.let { cached ->
-                    val data = cached.snapshot
-                    val first = data.meters.firstOrNull()?.operationKey.orEmpty()
-                    // Cached data has no live backend operation tokens, so it must remain
-                    // read-only until the background refresh completes.
-                    _state.value = ReadingsUiState.Content(
-                        dashboard = data,
-                        selectedMeterKey = first,
-                        // The cached page has no live operation context yet.  It is not an
-                        // offline failure though: the request below is already restoring it.
-                        offline = true,
-                        syncing = true,
-                    )
+            val shown = _state.value as? ReadingsUiState.Content
+            if (shown != null) {
+                // Keep the visible data while live data is fetched; submission stays disabled
+                // until the fresh page restores runtime operation context.
+                _state.value = shown.copy(syncing = true, pendingConfirmation = null, validationError = null)
+            } else {
+                _state.value = ReadingsUiState.Loading
+                if (!forceNetwork) {
+                    repository.cached()?.let { cached ->
+                        _state.value = ReadingsUiState.Content(
+                            dashboard = cached.snapshot,
+                            selectedMeterKey = cached.snapshot.meters.firstOrNull()?.operationKey.orEmpty(),
+                            // Cached data has no live backend operation tokens: read-only until
+                            // the request below completes.
+                            offline = true,
+                            syncing = true,
+                        )
+                    }
                 }
             }
             try {
-            val loaded = if (forceNetwork) repository.refreshNetwork(section = ProfileSection.READINGS)
-            else repository.load(section = ProfileSection.READINGS)
-            val data = loaded.snapshot
-            val first = data.meters.firstOrNull()?.operationKey.orEmpty()
-            _state.value = ReadingsUiState.Content(
-                dashboard = data,
-                selectedMeterKey = first,
-                offline = loaded.source is DashboardSource.Cache,
-                syncing = false,
-            )
-        } catch (e: Throwable) {
-            if (e is kotlinx.coroutines.CancellationException) throw e
-            if (e is SessionExpiredException) {
-                authGateway.clearLocalSession()
-                _effects.send(ReadingsEffect.SessionExpired)
+                val loaded = if (forceNetwork) repository.refreshNetwork(section = ProfileSection.READINGS)
+                else repository.load(section = ProfileSection.READINGS)
+                val data = loaded.snapshot
+                val before = _state.value as? ReadingsUiState.Content
+                val sameAccount = before?.dashboard?.profile?.accountNumber == data.profile.accountNumber
+                val keepKey = before?.selectedMeterKey?.takeIf { key -> sameAccount && data.meters.any { it.operationKey == key } }
+                _state.value = ReadingsUiState.Content(
+                    dashboard = data,
+                    selectedMeterKey = keepKey ?: data.meters.firstOrNull()?.operationKey.orEmpty(),
+                    draft = if (keepKey != null) before?.draft.orEmpty() else "",
+                    offline = loaded.source is DashboardSource.Cache,
+                    syncing = false,
+                    requiresRefreshBeforeSubmit = false,
+                )
+            } catch (e: Throwable) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                if (e is SessionExpiredException) {
+                    _effects.send(ReadingsEffect.SessionExpired)
                 } else {
-                    _state.value = ReadingsUiState.Error(mapLoadError(e))
+                    val visible = _state.value as? ReadingsUiState.Content
+                    if (visible != null) {
+                        _state.value = visible.copy(syncing = false, offline = true)
+                        _effects.send(ReadingsEffect.Message(mapLoadError(e)))
+                    } else {
+                        _state.value = ReadingsUiState.Error(mapLoadError(e))
+                    }
                 }
             }
         }
@@ -261,5 +285,5 @@ class ReadingsViewModel @Inject constructor(
     )
 
     private fun ReadingsUiState.Content.selectedMeter(): GasMeter? = dashboard.meters.firstOrNull { it.operationKey == selectedMeterKey }
-    private fun format(value: Double): String = if (value % 1.0 == 0.0) value.toLong().toString() else value.toString().replace('.', ',')
+    private fun format(value: Double): String = ReadingInput.format(value)
 }

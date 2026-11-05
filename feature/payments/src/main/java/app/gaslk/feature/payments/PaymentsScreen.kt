@@ -21,6 +21,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.gaslk.core.designsystem.OnScreenVisible
 import app.gaslk.core.designsystem.SectionCard
 import app.gaslk.core.model.BalanceKind
 import app.gaslk.core.model.PaymentMethod
@@ -36,14 +37,21 @@ fun PaymentsScreen(onSessionEnded: () -> Unit, onBack: () -> Unit = {}, vm: Paym
     val lifecycleOwner = LocalLifecycleOwner.current
     var confirmAbandon by remember { mutableStateOf(false) }
 
+    OnScreenVisible(vm::onVisible)
+
     LaunchedEffect(vm) {
         vm.effects.collect { effect ->
             when (effect) {
                 is PaymentsEffect.OpenPayment -> {
                     val uri = Uri.parse(effect.url)
-                    if (uri.scheme.equals("https", true)) {
-                        CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, uri)
-                    } else context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+                    val opened = runCatching {
+                        if (uri.scheme.equals("https", true)) {
+                            CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, uri)
+                        } else {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE))
+                        }
+                    }.isSuccess
+                    if (!opened) vm.onPaymentLaunchFailed()
                 }
                 is PaymentsEffect.Message -> snackbar.showSnackbar(effect.text)
                 PaymentsEffect.SessionExpired -> onSessionEnded()
@@ -51,10 +59,22 @@ fun PaymentsScreen(onSessionEnded: () -> Unit, onBack: () -> Unit = {}, vm: Paym
         }
     }
 
-    DisposableEffect(lifecycleOwner, state) {
+    // Registered once per lifecycle owner. Re-registering on every state change replayed a
+    // synthetic ON_RESUME immediately after the payment link was created, so the balance was
+    // "verified" before the bank page had even opened.
+    val currentState by rememberUpdatedState(state)
+    DisposableEffect(lifecycleOwner) {
+        // After an activity recreation while the bank app was open, the first ON_RESUME is the return.
+        var pausedSinceLaunch = (currentState as? PaymentsUiState.Content)?.paymentLaunched == true
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME && (state as? PaymentsUiState.Content)?.paymentLaunched == true) {
-                vm.onReturnedFromPayment()
+            val launched = (currentState as? PaymentsUiState.Content)?.paymentLaunched == true
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> if (launched) pausedSinceLaunch = true
+                Lifecycle.Event.ON_RESUME -> if (launched && pausedSinceLaunch) {
+                    pausedSinceLaunch = false
+                    vm.onReturnedFromPayment()
+                }
+                else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)

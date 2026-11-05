@@ -11,6 +11,7 @@ import app.gaslk.core.network.UserFacingErrorMapper
 import app.gaslk.core.reminders.ReminderSettingsStore
 import app.gaslk.core.reminders.VerificationPreferencesStore
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -31,6 +32,7 @@ sealed interface HomeUiState {
 sealed interface HomeEffect {
     data object SessionExpired : HomeEffect
     data object LoggedOut : HomeEffect
+    data class Message(val text: String) : HomeEffect
 }
 
 @HiltViewModel
@@ -45,10 +47,21 @@ class HomeViewModel @Inject constructor(
     private val _effects = Channel<HomeEffect>(Channel.BUFFERED)
     val effects = _effects.receiveAsFlow()
 
+    private var loadJob: Job? = null
+
     init { load() }
 
     fun refresh() = load(refresh = true, forceNetwork = true)
-    fun selectAccount(selector: String) = load(accountSelector = selector, forceNetwork = true)
+    fun selectAccount(selector: String) = load(accountSelector = selector, refresh = true, forceNetwork = true)
+
+    /** Tab re-entry, return from a sub-screen or from background: reload when the data is stale. */
+    fun onVisible() {
+        val current = _state.value as? HomeUiState.Content ?: return
+        if (loadJob?.isActive == true) return
+        if (current.offline || repository.needsRefresh(current.data.fetchedAtEpochMillis)) {
+            load(refresh = true, forceNetwork = true)
+        }
+    }
 
     fun logout() = viewModelScope.launch {
         runCatching { authGateway.logout() }
@@ -57,45 +70,49 @@ class HomeViewModel @Inject constructor(
     }
 
     private fun load(accountSelector: String? = null, refresh: Boolean = false, forceNetwork: Boolean = false) {
-        viewModelScope.launch {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
             var previous = _state.value as? HomeUiState.Content
             if (!forceNetwork && previous == null) {
                 repository.cached(accountSelector)?.let { cached ->
-                    val data = resolved(cached.snapshot)
-                    previous = HomeUiState.Content(data, refreshing = true, offline = false)
-                    _state.value = previous
+                    previous = HomeUiState.Content(resolved(cached.snapshot), refreshing = true, offline = false)
+                    _state.value = previous!!
                 }
             }
-            if (refresh && previous != null) _state.value = previous.copy(refreshing = true)
-            else if (previous == null || accountSelector != null) _state.value = HomeUiState.Loading
+            val shown = previous
+            // Switching the object keeps the current screen visible with a progress indicator
+            // instead of a blank spinner; the new object's data replaces it once it arrives.
+            _state.value = if (shown != null && (refresh || accountSelector != null)) shown.copy(refreshing = true)
+            else shown ?: HomeUiState.Loading
             try {
                 val loaded = if (forceNetwork) repository.refreshNetwork(accountSelector) else repository.load(accountSelector)
-                val effective = resolved(loaded.snapshot)
                 _state.value = HomeUiState.Content(
-                    data = effective,
+                    data = resolved(loaded.snapshot),
                     refreshing = false,
                     offline = loaded.source is DashboardSource.Cache,
                 )
             } catch (error: Throwable) {
                 if (error is kotlinx.coroutines.CancellationException) throw error
                 if (error is SessionExpiredException) {
-                    authGateway.clearLocalSession()
                     _effects.send(HomeEffect.SessionExpired)
-                } else if (previous != null) {
-                    _state.value = previous.copy(refreshing = false, offline = true)
+                } else if (shown != null) {
+                    // A failed object switch must not label the previous object's data as offline.
+                    _state.value = shown.copy(refreshing = false, offline = shown.offline || accountSelector == null)
+                    _effects.send(HomeEffect.Message(mapError(error, cached = true)))
                 } else {
-                    _state.value = HomeUiState.Error(
-                        UserFacingErrorMapper.message(
-                            error = error,
-                            fallback = "Не удалось загрузить личный кабинет.",
-                            networkFallback = "Нет подключения к сервису. Сохранённых данных для этого объекта пока нет.",
-                            compatibilityFallback = "Формат личного кабинета изменился или сервис запросил дополнительную проверку.",
-                        ),
-                    )
+                    _state.value = HomeUiState.Error(mapError(error, cached = false))
                 }
             }
         }
     }
+
+    private fun mapError(error: Throwable, cached: Boolean) = UserFacingErrorMapper.message(
+        error = error,
+        cachedDataAvailable = cached,
+        fallback = "Не удалось загрузить личный кабинет.",
+        networkFallback = if (cached) "Нет подключения к сервису. Показаны последние сохранённые данные." else "Нет подключения к сервису. Сохранённых данных для этого объекта пока нет.",
+        compatibilityFallback = "Формат личного кабинета изменился или сервис запросил дополнительную проверку.",
+    )
 
     private fun resolved(raw: DashboardSnapshot): DashboardSnapshot {
         reminderStore.setCurrentAccount(raw.profile.accountNumber)

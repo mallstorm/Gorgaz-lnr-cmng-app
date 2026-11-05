@@ -13,6 +13,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
@@ -24,12 +26,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -37,6 +39,8 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.gaslk.core.designsystem.AppThemeMode
+import app.gaslk.core.designsystem.GasPullToRefresh
+import app.gaslk.core.designsystem.OnScreenVisible
 import app.gaslk.core.designsystem.LabelValueRow
 import app.gaslk.core.designsystem.LocalAppThemeDecor
 import app.gaslk.core.designsystem.LocalAppThemeMode
@@ -66,24 +70,43 @@ fun DashboardScreen(
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     var accountMenu by remember { mutableStateOf(false) }
+    var confirmLogout by remember { mutableStateOf(false) }
+    val snackbar = remember { SnackbarHostState() }
+
+    OnScreenVisible(vm::onVisible)
 
     LaunchedEffect(vm) {
         vm.effects.collect { effect ->
             when (effect) {
                 HomeEffect.SessionExpired -> onSessionEnded()
                 HomeEffect.LoggedOut -> onLoggedOut()
+                is HomeEffect.Message -> snackbar.showSnackbar(effect.text)
             }
         }
     }
 
+    if (confirmLogout) {
+        AlertDialog(
+            onDismissRequest = { confirmLogout = false },
+            icon = { Icon(Icons.Outlined.Logout, contentDescription = null) },
+            title = { Text("Выйти из кабинета?") },
+            text = { Text("Сохранённый вход, кэш и локальный архив квитанций будут удалены с этого устройства.") },
+            confirmButton = {
+                Button(onClick = { confirmLogout = false; vm.logout() }) { Text("Выйти") }
+            },
+            dismissButton = { TextButton(onClick = { confirmLogout = false }) { Text("Отмена") } },
+        )
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
                 title = { Text("ЧМНГ · Кабинет абонента", fontWeight = FontWeight.SemiBold) },
                 actions = {
                     IconButton(onClick = vm::refresh) { Icon(Icons.Outlined.Refresh, "Обновить") }
-                    IconButton(onClick = vm::logout) { Icon(Icons.Outlined.Logout, "Выйти") }
+                    IconButton(onClick = { confirmLogout = true }) { Icon(Icons.Outlined.Logout, "Выйти") }
                 },
             )
         },
@@ -96,7 +119,11 @@ fun DashboardScreen(
 
             is HomeUiState.Error -> ErrorPane(current.message, vm::refresh, Modifier.padding(padding))
 
-            is HomeUiState.Content -> BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
+            is HomeUiState.Content -> GasPullToRefresh(
+                refreshing = current.refreshing,
+                onRefresh = vm::refresh,
+                modifier = Modifier.fillMaxSize().padding(padding),
+            ) { BoxWithConstraints(Modifier.fillMaxSize()) {
                 val wide = maxWidth >= 760.dp
                 val displayMeters = remember(current.data) {
                     MeterPresentationResolver.resolve(
@@ -135,10 +162,9 @@ fun DashboardScreen(
                     if (current.data.receipts.isNotEmpty()) {
                         item { ReceiptCard(current.data.receipts.first(), onOpenReceipts) }
                     }
-                    if (current.refreshing) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
                     current.data.serviceCenter?.let { service -> item { ServiceCard(service) } }
                 }
-            }
+            } }
         }
     }
 }
@@ -203,7 +229,7 @@ private fun SettlementRow(row: BillingHistoryEntry) {
 @Composable
 private fun OfflineBanner(fetchedAt: Long) {
     val stamp = remember(fetchedAt) {
-        java.time.Instant.ofEpochMilli(fetchedAt)
+        if (fetchedAt <= 0L) null else java.time.Instant.ofEpochMilli(fetchedAt)
             .atZone(java.time.ZoneId.systemDefault())
             .format(DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm"))
     }
@@ -214,7 +240,8 @@ private fun OfflineBanner(fetchedAt: Long) {
             Column {
                 Text("Офлайн-данные", fontWeight = FontWeight.SemiBold)
                 Text(
-                    "Показана сохранённая копия от $stamp. Операции отправки требуют интернет.",
+                    (stamp?.let { "Показана сохранённая копия от $it." } ?: "Показана сохранённая копия.") +
+                        " Потяните вниз, чтобы получить актуальные данные.",
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
@@ -404,14 +431,18 @@ private fun FinanceSummary(finance: FinancialPresentation, modifier: Modifier = 
                 maxLines = 2,
             )
         }
-        Text(
-            formatRub(finance.headline),
-            color = decor.heroContent,
-            fontWeight = FontWeight.Bold,
-            fontSize = 35.sp,
-            lineHeight = 39.sp,
+        // Large debts ("123 456,78 ₽") used to be clipped in the narrow half of the hero card.
+        BasicText(
+            text = formatRub(finance.headline),
+            style = TextStyle(
+                color = decor.heroContent,
+                fontWeight = FontWeight.Bold,
+                fontSize = 35.sp,
+                lineHeight = 39.sp,
+            ),
             maxLines = 1,
             softWrap = false,
+            autoSize = TextAutoSize.StepBased(minFontSize = 18.sp, maxFontSize = 35.sp, stepSize = 1.sp),
         )
     }
 }
@@ -441,7 +472,13 @@ private fun Metric(
         ) {
             Icon(icon, null, tint = decor.heroContent, modifier = Modifier.size(18.dp))
             Text(label, color = decor.heroMuted, style = MaterialTheme.typography.labelSmall, maxLines = 1)
-            Text(value, color = decor.heroContent, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+            BasicText(
+                text = value,
+                style = MaterialTheme.typography.bodySmall.copy(color = decor.heroContent, fontWeight = FontWeight.SemiBold),
+                maxLines = 1,
+                softWrap = false,
+                autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 12.sp, stepSize = 0.5.sp),
+            )
         }
     }
 }
@@ -536,30 +573,6 @@ private fun copyAccountNumber(context: Context, accountNumber: String) {
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     clipboard.setPrimaryClip(ClipData.newPlainText("Лицевой счёт", accountNumber))
     Toast.makeText(context, "Лицевой номер скопирован", Toast.LENGTH_SHORT).show()
-}
-
-@Composable
-private fun FlameWatermark(modifier: Modifier = Modifier) {
-    Canvas(modifier) {
-        val w = size.width
-        val h = size.height
-        val outer = Path().apply {
-            moveTo(w * .50f, h * .93f)
-            cubicTo(w * .24f, h * .79f, w * .25f, h * .56f, w * .44f, h * .36f)
-            cubicTo(w * .57f, h * .22f, w * .61f, h * .12f, w * .57f, h * .04f)
-            cubicTo(w * .85f, h * .24f, w * .92f, h * .50f, w * .80f, h * .67f)
-            cubicTo(w * .72f, h * .79f, w * .72f, h * .87f, w * .77f, h * .93f)
-        }
-        drawPath(outer, Color.White.copy(alpha = .14f), style = Stroke(width = 1.6.dp.toPx()))
-        val inner = Path().apply {
-            moveTo(w * .58f, h * .92f)
-            cubicTo(w * .45f, h * .80f, w * .47f, h * .67f, w * .58f, h * .55f)
-            cubicTo(w * .65f, h * .47f, w * .68f, h * .39f, w * .66f, h * .32f)
-            cubicTo(w * .80f, h * .48f, w * .81f, h * .67f, w * .71f, h * .79f)
-            cubicTo(w * .66f, h * .85f, w * .64f, h * .89f, w * .67f, h * .93f)
-        }
-        drawPath(inner, Color.White.copy(alpha = .12f), style = Stroke(width = 1.3.dp.toPx()))
-    }
 }
 
 @Composable
@@ -722,7 +735,7 @@ private fun VerificationBadge(
 @Composable
 private fun ObjectCard(profile: UserProfile) = SectionCard {
     Text("Информация об объекте", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-    profile.totalAreaM2?.let { LabelValueRow("Площадь", "${it.toString().replace('.', ',')} м²") }
+    profile.totalAreaM2?.let { LabelValueRow("Площадь", "${formatDecimal(it)} м²") }
     profile.residentsCount?.let { LabelValueRow("Проживающих", "$it") }
     profile.accountNumber?.let {
         Row(
@@ -786,7 +799,8 @@ private fun ServiceCard(service: ServiceCenter) {
                     )
                     TextButton(onClick = {
                         val normalized = phone.replace(Regex("[^+\\d]"), "")
-                        context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$normalized")))
+                        runCatching { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$normalized"))) }
+                            .onFailure { Toast.makeText(context, "На устройстве нет приложения для звонков", Toast.LENGTH_SHORT).show() }
                     }) {
                         Icon(Icons.Outlined.Call, null, Modifier.size(17.dp))
                         Spacer(Modifier.width(6.dp))
@@ -824,3 +838,8 @@ private fun formatReading(value: Double): String = if (value % 1.0 == 0.0) {
 } else {
     String.format(Locale.US, "%.3f", value).trimEnd('0').trimEnd('.').replace('.', ',')
 }
+
+private fun formatDecimal(value: Double): String = NumberFormat.getNumberInstance(Locale("ru", "RU"))
+    .apply { maximumFractionDigits = 2 }
+    .format(value)
+    .replace('\u00A0', ' ')
