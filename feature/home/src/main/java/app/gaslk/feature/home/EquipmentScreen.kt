@@ -1,6 +1,7 @@
 package app.gaslk.feature.home
 
 import androidx.compose.foundation.Image
+import app.gaslk.core.designsystem.GasTopBarTitle
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -22,15 +23,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import app.gaslk.core.data.DashboardRepository
 import app.gaslk.core.data.DashboardSource
+import app.gaslk.core.designsystem.GasPullToRefresh
+import app.gaslk.core.designsystem.OnScreenVisible
 import app.gaslk.core.designsystem.SectionCard
 import app.gaslk.core.model.GasMeter
-import app.gaslk.core.network.AuthGateway
 import app.gaslk.core.network.SessionExpiredException
 import app.gaslk.core.network.UserFacingErrorMapper
 import app.gaslk.core.reminders.VerificationPreferencesStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -43,6 +46,8 @@ sealed interface EquipmentUiState {
         val accountNumber: String?,
         val address: String?,
         val offline: Boolean,
+        val refreshing: Boolean = false,
+        val fetchedAtEpochMillis: Long = 0L,
     ) : EquipmentUiState
     data class Error(val message: String) : EquipmentUiState
 }
@@ -52,7 +57,6 @@ sealed interface EquipmentEffect { data object SessionExpired : EquipmentEffect 
 @HiltViewModel
 class EquipmentViewModel @Inject constructor(
     private val repository: DashboardRepository,
-    private val authGateway: AuthGateway,
     private val verificationStore: VerificationPreferencesStore,
 ) : ViewModel() {
     private val _state = MutableStateFlow<EquipmentUiState>(EquipmentUiState.Loading)
@@ -60,12 +64,22 @@ class EquipmentViewModel @Inject constructor(
     private val _effects = Channel<EquipmentEffect>(Channel.BUFFERED)
     val effects = _effects.receiveAsFlow()
 
+    private var loadJob: Job? = null
+
     init { load() }
     fun refresh() = load(forceNetwork = true)
 
+    fun onVisible() {
+        val current = _state.value as? EquipmentUiState.Content ?: return
+        if (loadJob?.isActive == true) return
+        if (current.offline || repository.needsRefresh(current.fetchedAtEpochMillis)) load(forceNetwork = true)
+    }
+
     private fun load(forceNetwork: Boolean = false) {
-        viewModelScope.launch {
-            _state.value = EquipmentUiState.Loading
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            val shown = _state.value as? EquipmentUiState.Content
+            _state.value = shown?.copy(refreshing = true) ?: EquipmentUiState.Loading
             try {
                 val loaded = if (forceNetwork) repository.refreshNetwork() else repository.load()
                 val snapshot = loaded.snapshot
@@ -82,12 +96,14 @@ class EquipmentViewModel @Inject constructor(
                     accountNumber = snapshot.profile.accountNumber,
                     address = snapshot.profile.address,
                     offline = loaded.source is DashboardSource.Cache,
+                    fetchedAtEpochMillis = snapshot.fetchedAtEpochMillis,
                 )
             } catch (error: Throwable) {
                 if (error is kotlinx.coroutines.CancellationException) throw error
                 if (error is SessionExpiredException) {
-                    authGateway.clearLocalSession()
                     _effects.send(EquipmentEffect.SessionExpired)
+                } else if (shown != null) {
+                    _state.value = shown.copy(refreshing = false, offline = true)
                 } else {
                     _state.value = EquipmentUiState.Error(
                         UserFacingErrorMapper.message(
@@ -111,6 +127,7 @@ fun EquipmentScreen(
     vm: EquipmentViewModel = hiltViewModel(),
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
+    OnScreenVisible(vm::onVisible)
 
     LaunchedEffect(vm) {
         vm.effects.collectLatest { if (it == EquipmentEffect.SessionExpired) onSessionEnded() }
@@ -119,7 +136,7 @@ fun EquipmentScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Приборы учёта") },
+                title = { GasTopBarTitle("Приборы учёта") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.Outlined.ArrowBack, contentDescription = "Назад")
@@ -140,7 +157,11 @@ fun EquipmentScreen(
             ) { CircularProgressIndicator() }
 
             is EquipmentUiState.Error -> EquipmentError(current.message, vm::refresh, Modifier.padding(padding))
-            is EquipmentUiState.Content -> EquipmentContent(current, Modifier.padding(padding))
+            is EquipmentUiState.Content -> GasPullToRefresh(
+                refreshing = current.refreshing,
+                onRefresh = vm::refresh,
+                modifier = Modifier.fillMaxSize().padding(padding),
+            ) { EquipmentContent(current) }
         }
     }
 }
@@ -166,7 +187,7 @@ private fun EquipmentContent(state: EquipmentUiState.Content, modifier: Modifier
                 .fillMaxHeight()
                 .fillMaxWidth(if (wide) 0.88f else 1f)
                 .align(Alignment.TopCenter),
-            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (state.offline) {
@@ -203,7 +224,7 @@ private fun EquipmentContent(state: EquipmentUiState.Content, modifier: Modifier
                         )
                     }
                     HorizontalDivider()
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         SummaryChip("Всего", state.items.size, MaterialTheme.colorScheme.secondaryContainer, Modifier.weight(1f))
                         SummaryChip("Просрочено", overdue, MaterialTheme.colorScheme.errorContainer, Modifier.weight(1f))
                         SummaryChip("До 90 дней", dueSoon, MaterialTheme.colorScheme.tertiaryContainer, Modifier.weight(1f))
@@ -236,10 +257,10 @@ private fun EquipmentContent(state: EquipmentUiState.Content, modifier: Modifier
 
 @Composable
 private fun SummaryChip(label: String, value: Int, color: Color, modifier: Modifier = Modifier) {
-    Surface(modifier = modifier, shape = MaterialTheme.shapes.medium, color = color) {
+    Surface(modifier = modifier.fillMaxHeight(), shape = MaterialTheme.shapes.medium, color = color) {
         Column(Modifier.padding(10.dp)) {
-            Text(value.toString(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Text(label, style = MaterialTheme.typography.labelSmall)
+            Text(value.toString(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -259,10 +280,10 @@ private fun MeterDetailsCard(
         MeterVisualKind.GENERIC -> R.drawable.ic_meter_generic
     }
 
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(verticalAlignment = Alignment.Top) {
         Surface(
-            modifier = Modifier.size(88.dp),
-            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier.size(56.dp),
+            shape = RoundedCornerShape(14.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
             Image(
@@ -275,9 +296,9 @@ private fun MeterDetailsCard(
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
                 meter.name,
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
@@ -297,8 +318,9 @@ private fun MeterDetailsCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            // Badge under the text: a third column squeezed the name on narrow screens.
+            VerificationBadge(verificationEnabled, overdue, dueSoon, date != null)
         }
-        VerificationBadge(verificationEnabled, overdue, dueSoon, date != null)
     }
 
     HorizontalDivider()
@@ -399,8 +421,9 @@ private fun EquipmentError(message: String, retry: () -> Unit, modifier: Modifie
     }
 }
 
-private fun formatReading(value: Double): String = if (value % 1.0 == 0.0) {
-    "${value.toLong()} м³"
-} else {
-    "${value.toString().replace('.', ',')} м³"
-}
+private fun formatReading(value: Double): String = java.math.BigDecimal.valueOf(value)
+    .setScale(3, java.math.RoundingMode.HALF_UP)
+    .stripTrailingZeros()
+    .let { if (it.scale() < 0) it.setScale(0) else it }
+    .toPlainString()
+    .replace('.', ',') + " м³"

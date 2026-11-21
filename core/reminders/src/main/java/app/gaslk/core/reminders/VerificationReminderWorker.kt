@@ -57,7 +57,7 @@ class VerificationReminderWorker(
             else -> "Дата поверки для «${entry.name}» — $formatted. До указанной даты осталось не более 90 дней."
         }
         val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setSmallIcon(R.drawable.ic_stat_gas)
             .setContentTitle("Поверка оборудования")
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))

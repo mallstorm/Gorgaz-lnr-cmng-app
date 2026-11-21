@@ -6,6 +6,7 @@ import app.gaslk.core.data.DashboardRepository
 import app.gaslk.core.model.AccountAttachRequest
 import app.gaslk.core.model.AccountOperationResult
 import app.gaslk.core.model.AccountRef
+import app.gaslk.core.model.AccountVerificationType
 import app.gaslk.core.model.DashboardSnapshot
 import app.gaslk.core.network.*
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -25,6 +26,7 @@ sealed interface AccountsUiState {
         val newAccount: String = "",
         val newAddress: String = "",
         val verification: String = "",
+        val verificationType: AccountVerificationType = AccountVerificationType.METER,
         val validationError: String? = null,
         val pendingDelete: AccountRef? = null,
         val pendingPrimary: AccountRef? = null,
@@ -41,7 +43,6 @@ sealed interface AccountsEffect {
 class AccountsViewModel @Inject constructor(
     private val repository: DashboardRepository,
     private val accountGateway: AccountGateway,
-    private val authGateway: AuthGateway,
 ) : ViewModel() {
     private val _state = MutableStateFlow<AccountsUiState>(AccountsUiState.Loading)
     val state = _state.asStateFlow()
@@ -55,7 +56,17 @@ class AccountsViewModel @Inject constructor(
     fun closeAdd() = mutate { it.copy(showAdd = false, validationError = null) }
     fun updateAccount(value: String) = mutate { it.copy(newAccount = value.filter(Char::isDigit).take(12), validationError = null) }
     fun updateAddress(value: String) = mutate { it.copy(newAddress = value.take(180), validationError = null) }
-    fun updateVerification(value: String) = mutate { it.copy(verification = value.take(64), validationError = null) }
+    fun updateVerification(value: String) = mutate { state ->
+        val cleaned = if (state.verificationType == AccountVerificationType.AMOUNT) {
+            value.filter { it.isDigit() || it == ',' || it == '.' }.take(12)
+        } else {
+            value.filter { it.isLetterOrDigit() || it == '-' }.take(32)
+        }
+        state.copy(verification = cleaned, validationError = null)
+    }
+    fun selectVerificationType(type: AccountVerificationType) = mutate {
+        it.copy(verificationType = type, verification = "", validationError = null)
+    }
     fun requestDelete(account: AccountRef) = mutate { it.copy(pendingDelete = account) }
     fun cancelDelete() = mutate { it.copy(pendingDelete = null) }
     fun requestPrimary(account: AccountRef) = mutate { it.copy(pendingPrimary = account) }
@@ -67,7 +78,13 @@ class AccountsViewModel @Inject constructor(
         val error = when {
             state.newAccount.length != 12 -> "Номер лицевого счёта должен содержать 12 цифр"
             state.newAddress.trim().length < 5 -> "Укажите адрес объекта"
-            state.verification.trim().isEmpty() -> "Укажите номер прибора учёта или сумму предыдущей оплаты"
+            state.verification.trim().isEmpty() -> if (state.verificationType == AccountVerificationType.AMOUNT) {
+                "Укажите сумму одной из предыдущих оплат"
+            } else {
+                "Укажите заводской номер прибора учёта"
+            }
+            state.verificationType == AccountVerificationType.AMOUNT &&
+                !state.verification.trim().matches(Regex("\\d{1,9}(?:[.,]\\d{1,2})?")) -> "Сумма должна быть указана в рублях, например 1250,50"
             else -> null
         }
         if (error != null) {
@@ -77,7 +94,11 @@ class AccountsViewModel @Inject constructor(
         val target = state.newAccount
         executeVerified(
             fallback = "Не удалось добавить лицевой счёт",
-            operation = { accountGateway.attach(AccountAttachRequest(target, state.newAddress.trim(), state.verification.trim())) },
+            operation = {
+                accountGateway.attach(
+                    AccountAttachRequest(target, state.newAddress.trim(), state.verification.trim(), state.verificationType),
+                )
+            },
             verify = { AccountMutationVerifier.attached(it.accounts, target) },
             confirmedMessage = "Лицевой счёт добавлен и появился в списке объектов.",
             pendingMessage = "Запрос отправлен, но новый лицевой счёт пока не появился в списке. Повторное изменение заблокировано до обновления списка.",
@@ -139,14 +160,14 @@ class AccountsViewModel @Inject constructor(
         _state.value = initial.copy(busy = true, pendingDelete = null, pendingPrimary = null)
         viewModelScope.launch {
             val serverResult = try {
-                operation()
+                operation().also { repository.invalidate() }
             } catch (e: Throwable) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 if (e is SessionExpiredException) {
-                    authGateway.clearLocalSession()
                     _effects.send(AccountsEffect.SessionExpired)
                 } else {
                     val uncertain = MutationFailurePolicy.outcomeMayBeUnknown(e)
+                    if (uncertain) repository.invalidate()
                     _state.value = initial.copy(
                         busy = false,
                         requiresRefreshBeforeMutation = uncertain,
@@ -170,7 +191,6 @@ class AccountsViewModel @Inject constructor(
             } catch (e: Throwable) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 if (e is SessionExpiredException) {
-                    authGateway.clearLocalSession()
                     _effects.send(AccountsEffect.SessionExpired)
                 } else {
                     _state.value = initial.copy(
@@ -205,7 +225,6 @@ class AccountsViewModel @Inject constructor(
         } catch (e: Throwable) {
             if (e is kotlinx.coroutines.CancellationException) throw e
             if (e is SessionExpiredException) {
-                authGateway.clearLocalSession()
                 _effects.send(AccountsEffect.SessionExpired)
             } else {
                 _state.value = AccountsUiState.Error(mapLoadError(e))

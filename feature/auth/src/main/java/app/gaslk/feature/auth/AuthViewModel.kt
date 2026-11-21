@@ -125,6 +125,9 @@ class AuthViewModel @Inject constructor(
             state.phone.isBlank() -> "Укажите телефон"
             state.login.isBlank() -> "Укажите e-mail"
             !state.login.contains('@') -> "Проверьте e-mail"
+            state.firstName.trim().length < 2 -> "Имя должно содержать минимум 2 символа"
+            state.lastName.trim().length < 2 -> "Фамилия должна содержать минимум 2 символа"
+            state.phone.filter(Char::isDigit).length < 10 -> "Проверьте номер телефона"
             state.password.length < 6 -> "Пароль должен содержать не менее 6 символов"
             state.password != state.passwordRetype -> "Пароли не совпадают"
             !state.consent -> "Для регистрации необходимо согласие на обработку персональных данных"
@@ -181,7 +184,16 @@ class AuthViewModel @Inject constructor(
         }
     }
 
-    private fun mapError(error: Throwable): String = UserFacingErrorMapper.message(
+    private fun mapError(error: Throwable): String {
+        // Server validation texts ("Неверный логин или пароль", "Пользователь с таким e-mail уже
+        // существует") are meant for the user; show them instead of a generic fallback.
+        val serverText = (error as? app.gaslk.core.network.AuthenticationRejectedException)?.message
+            ?: (error as? app.gaslk.core.network.BackendOperationException)?.message
+        serverText?.takeIf { it.isNotBlank() && it != "Authentication rejected" }?.let { return it }
+        return genericError(error)
+    }
+
+    private fun genericError(error: Throwable): String = UserFacingErrorMapper.message(
         error = error,
         fallback = "Не удалось выполнить операцию авторизации.",
         networkFallback = "Нет соединения с сервисом. Проверьте интернет и повторите попытку.",

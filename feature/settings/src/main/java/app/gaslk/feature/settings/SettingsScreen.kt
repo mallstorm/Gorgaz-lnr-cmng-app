@@ -1,6 +1,7 @@
 package app.gaslk.feature.settings
 
 import androidx.compose.foundation.background
+import app.gaslk.core.designsystem.GasTopBarTitle
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -22,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.gaslk.core.designsystem.AppThemeController
+import app.gaslk.core.designsystem.UiScale
 import app.gaslk.core.designsystem.AppThemeMode
 import app.gaslk.core.designsystem.SectionCard
 import app.gaslk.core.security.DeviceUnlockPolicy
@@ -37,11 +39,12 @@ fun SettingsScreen(
     val context = LocalContext.current
     AppThemeController.ensureInitialized(context)
     val selectedTheme = AppThemeController.modeState.value
+    val selectedScale = AppThemeController.scaleState.value
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Настройки") },
+                title = { GasTopBarTitle("Настройки") },
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.Outlined.ArrowBack, "Назад") }
                 },
@@ -50,8 +53,8 @@ fun SettingsScreen(
     ) { padding ->
         androidx.compose.foundation.lazy.LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(18.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
                 SectionCard {
@@ -76,6 +79,48 @@ fun SettingsScreen(
                     }
                     Text(
                         "Тема применяется сразу и сохраняется после закрытия приложения.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            item { TariffSection() }
+
+            item {
+                SectionCard {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.FormatSize, null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text("Масштаб интерфейса", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "Уменьшает или увеличивает все экраны приложения целиком. Системные настройки телефона не меняются.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        UiScale.entries.forEachIndexed { index, scale ->
+                            SegmentedButton(
+                                selected = selectedScale == scale,
+                                onClick = { AppThemeController.setScale(context, scale) },
+                                shape = SegmentedButtonDefaults.itemShape(index, UiScale.entries.size),
+                            ) {
+                                Text(
+                                    when (scale) {
+                                        UiScale.COMPACT -> "Компактно"
+                                        UiScale.NORMAL -> "Обычно"
+                                        UiScale.LARGE -> "Крупно"
+                                    },
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        "Сейчас: ${selectedScale.title}. Применяется сразу.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -227,6 +272,6 @@ private fun RelockChip(
         modifier = modifier,
         selected = selectedSeconds == seconds,
         onClick = { onSelect(seconds) },
-        label = { Text(label) },
+        label = { Text(label, maxLines = 1) },
     )
 }

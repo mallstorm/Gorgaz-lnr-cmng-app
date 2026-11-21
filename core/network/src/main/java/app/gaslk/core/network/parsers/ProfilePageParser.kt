@@ -17,6 +17,10 @@ internal data class ParsedProfilePage(
 )
 
 class ProfilePageParser {
+    private companion object {
+        val EMAIL = Regex("[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}", RegexOption.IGNORE_CASE)
+    }
+
     internal fun parse(html: String, pageUrl: HttpUrl): ParsedProfilePage {
         val doc = Jsoup.parse(html, pageUrl.toString())
         val profile = parseProfile(doc)
@@ -87,7 +91,9 @@ class ProfilePageParser {
         val address = p.labelValue(doc, listOf("Адрес")) ?: regexAfter(doc.text(), "Адрес")
         val fio = p.labelValue(doc, listOf("ФИО")) ?: regexAfter(doc.text(), "ФИО")
         val email = p.labelValue(doc, listOf("E-mail", "Email", "Электронная почта"))
-            ?: Regex("[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}", RegexOption.IGNORE_CASE).find(doc.text())?.value
+            ?.let { EMAIL.find(it)?.value }
+            ?: doc.selectFirst("input[type=email][value]")?.attr("value")?.takeIf { EMAIL.matches(it.trim()) }?.trim()
+            ?: subscriberScopedEmail(doc)
         val account = doc.selectFirst(".dropdown-item.active[data-account]")?.attr("data-account")?.takeIf { it.matches(Regex("\\d{12}")) }
             ?: p.labelValue(doc, listOf("Номер ЛС", "№ лицевого счета", "Номер лицевого счета"))
             ?.let(::extractAccount)
@@ -96,6 +102,19 @@ class ProfilePageParser {
         val residents = p.labelValue(doc, listOf("Кол-во проживающих", "Количество проживающих"))
             ?.let(p::parseDouble)?.toInt()
         return UserProfile(fio, email, address, account, area, residents)
+    }
+
+    /**
+     * Free-text fallback limited to profile blocks. Footer, header and mailto links carry the
+     * organisation's support address, which must never be used as the subscriber's e-mail for
+     * electronic receipts.
+     */
+    private fun subscriberScopedEmail(doc: Document): String? {
+        val scopes = doc.select(".profile-info, .user-info, .account-info, .profile, .personal-data, .lk-profile")
+        return scopes.asSequence()
+            .filter { it.closest("footer, header, nav") == null }
+            .mapNotNull { EMAIL.find(it.text())?.value }
+            .firstOrNull()
     }
 
     private fun parseBalance(doc: Document): Balance {
@@ -107,13 +126,23 @@ class ProfilePageParser {
             "долг" to BalanceKind.DEBT,
         ).firstNotNullOfOrNull { (label, kind) ->
             Regex("(?i)${Regex.escape(label)}\\s*([-+]?\\s*[\\d ,]+(?:[.,]\\d+)?)\\s*р")
-                .find(text)?.let { m -> MoneyAmount(p.parseDouble(m.groupValues[1]) ?: 0.0) to kind }
+                .find(ParserSupport.normalizeSigns(text))?.let { m -> MoneyAmount(p.parseDouble(m.groupValues[1]) ?: 0.0) to kind }
         }
         val debtStart = findMoneyAfter(text, "Долг на начало")
         val accrued = findMoneyAfter(text, "Начислено")
         val paid = findMoneyAfter(text, "Оплачено")
-        val headline = headlinePair?.first ?: if (debtStart != null && debtStart.rubles != 0.0) debtStart else MoneyAmount(0.0)
-        val kind = headlinePair?.second ?: if (headline.rubles == 0.0) BalanceKind.ZERO else BalanceKind.UNKNOWN
+        // Section pages (readings, receipts, accounts) have no settlement block. Reporting them
+        // as a confirmed zero balance used to overwrite a real debt in the merged cache and in
+        // the widget, so "nothing found" stays null/UNKNOWN.
+        val reported = headlinePair != null || debtStart != null || accrued != null || paid != null
+        val headline = headlinePair?.first
+            ?: debtStart?.takeIf { it.rubles != 0.0 }
+            ?: if (reported) MoneyAmount(0.0) else null
+        val kind = headlinePair?.second ?: when {
+            headline == null -> BalanceKind.UNKNOWN
+            headline.rubles == 0.0 -> BalanceKind.ZERO
+            else -> BalanceKind.UNKNOWN
+        }
         return Balance(headline, kind, debtStart, accrued, paid)
     }
 
@@ -183,6 +212,7 @@ class ProfilePageParser {
         ?.let(::MoneyAmount)
 
     private fun numberFromCell(value: String?): Double? = value
+        ?.let(ParserSupport::normalizeSigns)
         ?.replace(Regex("[^0-9,.-]"), "")
         ?.takeIf { it.isNotBlank() && it != "-" }
         ?.let(ParserSupport::parseDouble)
@@ -214,17 +244,14 @@ class ProfilePageParser {
                     ParserSupport.clean(item.selectFirst(".meter-label")?.text()).lowercase() to
                         ParserSupport.clean(item.selectFirst(".meter-value")?.text())
                 }
-                val key = "meter-$index"
+                val key = uniqueKey(stableMeterKey(uuid, index), index, contexts.keys + meters.map { it.operationKey })
                 val verify = labels.entries.firstOrNull { it.key.contains("поверк") }?.value
                 meters += GasMeter(
                     operationKey = key,
                     name = labels.entries.firstOrNull { it.key.contains("тип") }?.value?.ifBlank { "Счётчик газа" } ?: "Счётчик газа",
                     serialNumber = labels.entries.firstOrNull { it.key.contains("номер") }?.value,
                     nextVerificationDate = ParserSupport.parseDate(verify),
-                    lastReading = html.substringAfter("\"uuid\":\"" + uuid + "\"", "")
-                        .substringBefore("}")
-                        .substringAfter("\"last_reading\":", "")
-                        .trimStart().takeWhile { it.isDigit() || it == '.' }.toDoubleOrNull(),
+                    lastReading = scriptMeterLastReading(html, uuid) ?: parseLatestReading(card),
                 )
                 contexts[key] = RawMeterContext(uuid, abonent, "")
             }
@@ -265,7 +292,7 @@ class ProfilePageParser {
 
             val root = nearestOperationRoot(card)
             val equipmentUuid = namedValue(root, html, "equipmUuid") ?: namedValue(doc, html, "equipmUuid")
-            val operationKey = "meter-$index"
+            val operationKey = uniqueKey(stableMeterKey(equipmentUuid, index), index, meters.map { it.operationKey }.toSet())
             meters += GasMeter(
                 operationKey = operationKey,
                 name = name,
@@ -283,6 +310,34 @@ class ProfilePageParser {
         }
 
         return ParsedMeters(meters = meters, contexts = contexts)
+    }
+
+    /**
+     * Meter keys are derived from the backend equipment id instead of the card position. A page
+     * refreshed between "confirm" and "send" may list meters in another order; an index-based
+     * key then pointed the confirmed value at a different meter. The raw UUID never reaches UI.
+     */
+    private fun stableMeterKey(equipmentUuid: String?, index: Int): String {
+        val id = equipmentUuid?.trim()?.takeIf { it.isNotEmpty() } ?: return "meter-$index"
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(id.toByteArray(Charsets.UTF_8))
+        return "meter-" + digest.take(8).joinToString("") { "%02x".format(it.toInt() and 0xff) }
+    }
+
+    private fun uniqueKey(candidate: String, index: Int, used: Set<String>): String =
+        if (candidate in used) "$candidate-$index" else candidate
+
+    /** Reads `last_reading` from the JSON object of the meter, wherever the key sits inside it. */
+    private fun scriptMeterLastReading(html: String, equipmentUuid: String): Double? {
+        val objectPattern = Regex(
+            "\\{[^{}]*?[\"']?uuid[\"']?\\s*:\\s*[\"']${Regex.escape(equipmentUuid)}[\"'][^{}]*?\\}",
+            RegexOption.IGNORE_CASE,
+        )
+        val body = objectPattern.find(html)?.value ?: return null
+        val raw = Regex(
+            "[\"']?last_?reading[\"']?\\s*:\\s*[\"']?\\s*([-+]?\\d[\\d \\u00A0]*(?:[.,]\\d+)?)",
+            RegexOption.IGNORE_CASE,
+        ).find(body)?.groupValues?.getOrNull(1) ?: return null
+        return raw.replace(" ", "").replace("\u00A0", "").replace(',', '.').toDoubleOrNull()
     }
 
     private fun meterCardForMarker(marker: Element): Element? {
@@ -548,7 +603,8 @@ class ProfilePageParser {
                 else -> null
             }
         }
-        val email = doc.selectFirst("input[type=email]")?.attr("value")?.takeIf { it.isNotBlank() } ?: profileEmail
+        val email = doc.selectFirst("input[type=email]")?.attr("value")?.trim()?.takeIf { EMAIL.matches(it) }
+            ?: profileEmail
         return ElectronicReceiptPreference(enabled = enabled, email = email)
     }
 
@@ -739,7 +795,8 @@ class ProfilePageParser {
     private fun extractAccount(text: String): String? = Regex("(?<!\\d)\\d{12}(?!\\d)").find(text)?.value
 
     private fun findMoneyAfter(text: String, label: String): MoneyAmount? {
-        val segment = Regex("(?i)${Regex.escape(label)}.{0,120}?\\s*р\\.?").find(text)?.value ?: return null
+        val segment = Regex("(?i)${Regex.escape(label)}.{0,120}?\\s*р\\.?")
+            .find(ParserSupport.normalizeSigns(text))?.value ?: return null
         val amount = Regex(
             "([-+]?\\d{1,3}(?:[ \\u00A0]\\d{3})*(?:[.,]\\d{1,2})?|[-+]?\\d+(?:[.,]\\d{1,2})?)\\s*р",
             RegexOption.IGNORE_CASE,

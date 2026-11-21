@@ -47,7 +47,7 @@ jobs:
         shell: bash
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon --stacktrace test :app:assembleDebug
+          ./gradlew --no-daemon --stacktrace --continue test :app:assembleDebug :app:assembleRelease
 
       - name: Upload debug APK
         if: success()

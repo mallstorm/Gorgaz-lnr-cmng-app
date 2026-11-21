@@ -1,6 +1,9 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package app.gaslk.feature.receipts
 
 import android.content.Intent
+import app.gaslk.core.designsystem.GasTopBarTitle
 import android.graphics.Bitmap
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
@@ -33,6 +36,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.gaslk.core.designsystem.GasPullToRefresh
+import app.gaslk.core.designsystem.OnScreenVisible
 import app.gaslk.core.designsystem.SectionCard
 import app.gaslk.core.model.Receipt
 import kotlinx.coroutines.Dispatchers
@@ -53,6 +58,8 @@ fun ReceiptsScreen(onSessionEnded: () -> Unit, vm: ReceiptsViewModel = hiltViewM
     val snackbar = remember { SnackbarHostState() }
     var viewerFile by remember { mutableStateOf<File?>(null) }
 
+    OnScreenVisible(vm::onVisible)
+
     LaunchedEffect(vm) {
         vm.effects.collect { effect ->
             when (effect) {
@@ -65,7 +72,8 @@ fun ReceiptsScreen(onSessionEnded: () -> Unit, vm: ReceiptsViewModel = hiltViewM
                         putExtra(Intent.EXTRA_STREAM, uri)
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
-                    context.startActivity(Intent.createChooser(intent, "Поделиться квитанцией"))
+                    runCatching { context.startActivity(Intent.createChooser(intent, "Поделиться квитанцией")) }
+                        .onFailure { snackbar.showSnackbar("Не найдено приложение для отправки PDF") }
                 }
                 is ReceiptsEffect.Message -> snackbar.showSnackbar(effect.text)
                 ReceiptsEffect.SessionExpired -> onSessionEnded()
@@ -77,7 +85,7 @@ fun ReceiptsScreen(onSessionEnded: () -> Unit, vm: ReceiptsViewModel = hiltViewM
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
-                title = { Text("Квитанции") },
+                title = { GasTopBarTitle("Квитанции") },
                 actions = {
                     IconButton(onClick = vm::retry) {
                         Icon(Icons.Outlined.Refresh, contentDescription = "Обновить квитанции")
@@ -89,9 +97,13 @@ fun ReceiptsScreen(onSessionEnded: () -> Unit, vm: ReceiptsViewModel = hiltViewM
         when (val s = state) {
             ReceiptsUiState.Loading -> Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             is ReceiptsUiState.Error -> ErrorPane(s.message, vm::retry, Modifier.padding(padding))
-            is ReceiptsUiState.Content -> LazyColumn(
+            is ReceiptsUiState.Content -> GasPullToRefresh(
+                refreshing = s.syncing,
+                onRefresh = vm::retry,
                 modifier = Modifier.fillMaxSize().padding(padding),
-                contentPadding = PaddingValues(18.dp),
+            ) { LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (s.syncing) item {
@@ -99,7 +111,7 @@ fun ReceiptsScreen(onSessionEnded: () -> Unit, vm: ReceiptsViewModel = hiltViewM
                         Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                             CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                             Spacer(Modifier.width(10.dp))
-                            Text("Показан сохранённый список. Обновляем квитанции и доступ к PDF…", style = MaterialTheme.typography.bodySmall)
+                            Text("Получаем актуальный список квитанций…", style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 } else if (s.offline) item {
@@ -163,9 +175,9 @@ fun ReceiptsScreen(onSessionEnded: () -> Unit, vm: ReceiptsViewModel = hiltViewM
                 }
                 if (s.receipts.isEmpty()) item { SectionCard { Text("Квитанции пока не найдены.") } }
                 itemsIndexed(s.receipts, key = { _, r -> r.url }) { _, receipt ->
-                    ReceiptRow(receipt, s.busyUrl == receipt.url, receipt.url in s.archivedUrls, vm::open, vm::share)
+                    ReceiptRow(receipt, s.busyUrl != null, s.busyUrl == receipt.url, receipt.url in s.archivedUrls, vm::open, vm::share)
                 }
-            }
+            } }
         }
     }
 
@@ -173,7 +185,7 @@ fun ReceiptsScreen(onSessionEnded: () -> Unit, vm: ReceiptsViewModel = hiltViewM
 }
 
 @Composable
-private fun ReceiptRow(receipt: Receipt, busy: Boolean, archived: Boolean, open: (Receipt) -> Unit, share: (Receipt) -> Unit) = SectionCard {
+private fun ReceiptRow(receipt: Receipt, anyBusy: Boolean, busy: Boolean, archived: Boolean, open: (Receipt) -> Unit, share: (Receipt) -> Unit) = SectionCard {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(Icons.Outlined.PictureAsPdf, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.width(12.dp))
@@ -183,13 +195,13 @@ private fun ReceiptRow(receipt: Receipt, busy: Boolean, archived: Boolean, open:
         }
         if (busy) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = { open(receipt) }, enabled = !busy) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Button(onClick = { open(receipt) }, enabled = !anyBusy) {
             Icon(Icons.Outlined.Visibility, contentDescription = null)
             Spacer(Modifier.width(6.dp))
             Text("Открыть")
         }
-        OutlinedButton(onClick = { share(receipt) }, enabled = !busy) {
+        OutlinedButton(onClick = { share(receipt) }, enabled = !anyBusy) {
             Icon(Icons.Outlined.Share, contentDescription = null)
             Spacer(Modifier.width(6.dp))
             Text("Поделиться")

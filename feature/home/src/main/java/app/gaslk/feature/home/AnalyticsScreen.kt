@@ -1,6 +1,12 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package app.gaslk.feature.home
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.text.BasicText
+import app.gaslk.core.designsystem.GasTopBarTitle
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
@@ -29,18 +35,21 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import app.gaslk.core.data.DashboardRepository
 import app.gaslk.core.data.DashboardSource
+import app.gaslk.core.designsystem.GasPullToRefresh
+import app.gaslk.core.designsystem.OnScreenVisible
+import app.gaslk.core.designsystem.LabelValueRow
 import app.gaslk.core.designsystem.SectionCard
 import app.gaslk.core.model.ConsumptionInsights
 import app.gaslk.core.model.ConsumptionInsightsCalculator
 import app.gaslk.core.model.DashboardSnapshot
 import app.gaslk.core.model.MeterReading
-import app.gaslk.core.network.AuthGateway
 import app.gaslk.core.network.ProfileSection
 import app.gaslk.core.network.SessionExpiredException
 import app.gaslk.core.network.UserFacingErrorMapper
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -48,7 +57,11 @@ import javax.inject.Inject
 
 sealed interface AnalyticsUiState {
     data object Loading : AnalyticsUiState
-    data class Content(val snapshot: DashboardSnapshot, val offline: Boolean) : AnalyticsUiState
+    data class Content(
+        val snapshot: DashboardSnapshot,
+        val offline: Boolean,
+        val refreshing: Boolean = false,
+    ) : AnalyticsUiState
     data class Error(val message: String) : AnalyticsUiState
 }
 
@@ -57,18 +70,33 @@ sealed interface AnalyticsEffect { data object SessionExpired : AnalyticsEffect 
 @HiltViewModel
 class AnalyticsViewModel @Inject constructor(
     private val repository: DashboardRepository,
-    private val authGateway: AuthGateway,
+    tariffStore: app.gaslk.core.reminders.TariffStore,
 ) : ViewModel() {
     private val _state = MutableStateFlow<AnalyticsUiState>(AnalyticsUiState.Loading)
     val state = _state.asStateFlow()
     private val _effects = Channel<AnalyticsEffect>(Channel.BUFFERED)
     val effects = _effects.receiveAsFlow()
 
+    private var loadJob: Job? = null
+    val tariffs = tariffStore.periods
+
     init { load() }
     fun refresh() = load(forceNetwork = true)
 
-    private fun load(forceNetwork: Boolean = false) = viewModelScope.launch {
-        _state.value = AnalyticsUiState.Loading
+    fun onVisible() {
+        val current = _state.value as? AnalyticsUiState.Content ?: return
+        if (loadJob?.isActive == true) return
+        if (current.offline || repository.needsRefresh(current.snapshot.fetchedAtEpochMillis)) load(forceNetwork = true)
+    }
+
+    private fun load(forceNetwork: Boolean = false) {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch { loadNow(forceNetwork) }
+    }
+
+    private suspend fun loadNow(forceNetwork: Boolean) {
+        val shown = _state.value as? AnalyticsUiState.Content
+        _state.value = shown?.copy(refreshing = true) ?: AnalyticsUiState.Loading
         try {
             // DashboardRepository automatically pins this section to the runtime-selected account.
             val loaded = if (forceNetwork) repository.refreshNetwork(section = ProfileSection.READINGS)
@@ -77,8 +105,9 @@ class AnalyticsViewModel @Inject constructor(
         } catch (error: Throwable) {
             if (error is kotlinx.coroutines.CancellationException) throw error
             if (error is SessionExpiredException) {
-                authGateway.clearLocalSession()
                 _effects.send(AnalyticsEffect.SessionExpired)
+            } else if (shown != null) {
+                _state.value = shown.copy(refreshing = false, offline = true)
             } else {
                 _state.value = AnalyticsUiState.Error(
                     UserFacingErrorMapper.message(
@@ -101,7 +130,9 @@ fun AnalyticsScreen(
     vm: AnalyticsViewModel = hiltViewModel(),
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
+    val tariffs by vm.tariffs.collectAsStateWithLifecycle()
     var range by rememberSaveable { mutableStateOf("12") }
+    OnScreenVisible(vm::onVisible)
 
     LaunchedEffect(vm) {
         vm.effects.collectLatest { if (it == AnalyticsEffect.SessionExpired) onSessionEnded() }
@@ -110,7 +141,7 @@ fun AnalyticsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Расход газа") },
+                title = { GasTopBarTitle("Расход газа") },
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.Outlined.ArrowBack, contentDescription = "Назад") }
                 },
@@ -131,7 +162,11 @@ fun AnalyticsScreen(
             }
 
             is AnalyticsUiState.Error -> AnalyticsError(current.message, vm::refresh, Modifier.padding(padding))
-            is AnalyticsUiState.Content -> AnalyticsContent(current, range, { range = it }, Modifier.padding(padding))
+            is AnalyticsUiState.Content -> GasPullToRefresh(
+                refreshing = current.refreshing,
+                onRefresh = vm::refresh,
+                modifier = Modifier.fillMaxSize().padding(padding),
+            ) { AnalyticsContent(current, range, { range = it }, tariffs) }
         }
     }
 }
@@ -141,6 +176,7 @@ private fun AnalyticsContent(
     state: AnalyticsUiState.Content,
     range: String,
     onRange: (String) -> Unit,
+    tariffs: List<app.gaslk.core.model.TariffPeriod>,
     modifier: Modifier = Modifier,
 ) {
     val ordered = remember(state.snapshot.readings) {
@@ -162,8 +198,8 @@ private fun AnalyticsContent(
                 .fillMaxHeight()
                 .fillMaxWidth(if (wide) 0.88f else 1f)
                 .align(Alignment.TopCenter),
-            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (state.offline) {
                 item {
@@ -190,6 +226,7 @@ private fun AnalyticsContent(
                 }
             } else {
                 item { SummaryGrid(insights, wide) }
+                item { CostCard(filtered, tariffs) }
                 item { ConsumptionBars(filtered) }
                 item { TrendCard(insights) }
             }
@@ -220,15 +257,15 @@ private fun AccountScopeCard(snapshot: DashboardSnapshot) = SectionCard {
         Column(Modifier.weight(1f)) {
             Text("Объект анализа", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(snapshot.profile.address ?: "Текущий объект", fontWeight = FontWeight.SemiBold)
+            Text(maskAccount(snapshot.profile.accountNumber), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Text(maskAccount(snapshot.profile.accountNumber), style = MaterialTheme.typography.labelMedium)
     }
 }
 
 @Composable
 private fun RangeSelector(range: String, onRange: (String) -> Unit) = SectionCard {
     Text("Период анализа", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf("6" to "6 мес.", "12" to "12 мес.", "all" to "Всё").forEach { (key, label) ->
             FilterChip(
                 selected = range == key,
@@ -271,7 +308,16 @@ private fun MetricCard(label: String, value: String, modifier: Modifier = Modifi
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            BasicText(
+                text = value,
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                ),
+                maxLines = 1,
+                softWrap = false,
+                autoSize = TextAutoSize.StepBased(minFontSize = 13.sp, maxFontSize = 22.sp, stepSize = 0.5.sp),
+            )
         }
     }
 }
@@ -386,3 +432,35 @@ private fun maskAccount(value: String?): String = value?.let {
 
 private fun formatVolume(value: Double): String = String.format(Locale("ru", "RU"), "%.1f м³", value)
 private fun formatPercent(value: Double): String = String.format(Locale("ru", "RU"), "%+.1f%%", value)
+
+/** Estimated cost of the selected periods with the user's prices valid on each reading date. */
+@Composable
+private fun CostCard(readings: List<MeterReading>, tariffs: List<app.gaslk.core.model.TariffPeriod>) = SectionCard {
+    Text("Стоимость расхода", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+    if (tariffs.isEmpty()) {
+        Text(
+            "Укажите цену за м³ в Настройках, чтобы видеть стоимость расхода по периодам.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        return@SectionCard
+    }
+    val priced = readings.mapNotNull { r ->
+        val volume = r.consumption?.takeIf { it >= 0 } ?: return@mapNotNull null
+        val date = r.date ?: return@mapNotNull null
+        app.gaslk.core.model.TariffCalculator.cost(tariffs, volume, date)?.let { date to it }
+    }
+    if (priced.isEmpty()) {
+        Text("Нет периодов, для которых задана цена.", style = MaterialTheme.typography.bodySmall)
+        return@SectionCard
+    }
+    val total = priced.fold(java.math.BigDecimal.ZERO) { acc, (_, cost) -> acc + cost }
+    val latest = priced.maxByOrNull { it.first }!!
+    LabelValueRow("Последний период", app.gaslk.core.model.TariffCalculator.formatRubles(latest.second))
+    LabelValueRow("За выбранный срок", app.gaslk.core.model.TariffCalculator.formatRubles(total))
+    Text(
+        "Оценка по вашей цене за м³, без учёта льгот и перерасчётов ЧМНГ.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}

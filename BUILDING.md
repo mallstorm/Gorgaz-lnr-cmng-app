@@ -1,4 +1,4 @@
-# Building ЧМНГ Луганск 0.8.1-beta02
+# Building ЧМНГ Луганск
 
 ## Toolchain
 
@@ -62,3 +62,24 @@ Debug APK: `app/build/outputs/apk/debug/app-debug.apk`.
 - реальные reading/e-receipt/account/payment flows проверены;
 - session restore/expiry и DDoS-Guard edge cases проверены;
 - signed-release workflow проверен с постоянным release keystore.
+
+
+## Релизная подпись и R8
+
+Релизная сборка (`assembleRelease`) включает R8 (`isMinifyEnabled = true`, `isShrinkResources = true`).
+CI проверяет компиляцию R8 на каждом коммите (неподписанный `app-release-unsigned.apk`).
+
+Подписанный APK собирает workflow **Android Signed Release** (Actions → Run workflow). Ему нужны
+четыре repository secrets (Settings → Secrets and variables → Actions):
+
+| Secret | Значение |
+|---|---|
+| `GASLK_RELEASE_KEYSTORE_B64` | keystore `gaslk-release.jks` в Base64 |
+| `GASLK_STORE_PASSWORD` | пароль keystore |
+| `GASLK_KEY_ALIAS` | `gaslk-release` |
+| `GASLK_KEY_PASSWORD` | пароль ключа (совпадает с паролем keystore, PKCS12) |
+
+Сертификат подписи: RSA 4096, действует до 2056 года,
+SHA-256 `19:6F:AD:2D:A0:22:71:6D:E3:8C:0F:FE:0F:97:CD:89:26:A8:FA:88:F5:3C:86:AC:3C:93:3A:37:EA:FC:E2:5B`.
+Keystore и пароли в репозиторий не коммитятся. Потеря keystore означает, что обновить уже
+установленное приложение будет невозможно — храните резервную копию.

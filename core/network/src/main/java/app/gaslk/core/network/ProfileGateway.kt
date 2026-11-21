@@ -43,8 +43,15 @@ class ProfileGateway(
             }
             val parsed = parser.parse(html, it.request.url)
             val requested = accountSelector?.takeIf { it.isNotBlank() }
-            if (requested != null && parsed.dashboard.profile.accountNumber != requested) {
-                throw BackendCompatibilityException("Response belongs to a different account")
+            if (requested != null) {
+                // A selector is normally the 12-digit account number, but older layouts link
+                // objects by an opaque id. Resolve it through the page's own account list.
+                val expected = parsed.dashboard.accounts.firstOrNull { it.selector == requested }?.number
+                    ?: requested.takeIf { it.matches(ACCOUNT_NUMBER) }
+                val actual = parsed.dashboard.profile.accountNumber
+                if (expected != null && actual != null && actual != expected) {
+                    throw BackendCompatibilityException("Response belongs to a different account")
+                }
             }
             sessionContext.updateSessid(parsed.sessid)
             operationContextStore.replace(parsed.operationContext)
@@ -56,5 +63,9 @@ class ProfileGateway(
             val financial = financialContractResolver.resolve(html, accountsComplete)
             serviceCenterContractResolver.resolve(html, financial)
         }
+    }
+
+    private companion object {
+        val ACCOUNT_NUMBER = Regex("\\d{12}")
     }
 }

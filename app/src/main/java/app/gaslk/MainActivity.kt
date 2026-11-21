@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package app.gaslk
 
 import android.content.Intent
@@ -36,11 +38,13 @@ import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.*
 import app.gaslk.core.designsystem.GasTheme
+import app.gaslk.core.designsystem.GasTopBarTitle
 import app.gaslk.core.designsystem.HouseLoadingBackdrop
 import app.gaslk.core.reminders.ReminderNavigation
 import app.gaslk.core.security.DeviceUnlockPolicy
 import app.gaslk.core.session.AppSessionState
 import app.gaslk.feature.accounts.AccountsScreen
+import app.gaslk.feature.auth.AppLockScreen
 import app.gaslk.feature.auth.AuthScreen
 import app.gaslk.feature.auth.GuestReadingsScreen
 import app.gaslk.feature.home.AnalyticsScreen
@@ -222,7 +226,7 @@ private fun UnlockScreen(
     onUnlock: () -> Unit,
     onLogout: () -> Unit,
     onGuestReadings: () -> Unit,
-) = GasLockScreen(
+) = AppLockScreen(
     onUnlock = onUnlock,
     onLogout = onLogout,
     onGuestReadings = onGuestReadings,
@@ -244,7 +248,7 @@ private fun CompatibilityPane(message: String, retry: () -> Unit, logout: () -> 
             tint = MaterialTheme.colorScheme.primary,
         )
         Text("Требуется проверка совместимости", style = MaterialTheme.typography.titleLarge)
-        Text(message)
+        Text(message, textAlign = TextAlign.Center)
         Button(onClick = retry) { Text("Проверить снова") }
         TextButton(onClick = logout) { Text("Выйти") }
     }
@@ -285,7 +289,11 @@ private fun AuthenticatedShell(
                 )
             }
         } else {
+            // Each destination has its own Scaffold/TopAppBar that already pads for the status
+            // bar. The shell must not add system insets again (that produced an empty strip above
+            // every title); it only reserves the bottom bar and marks that space as consumed.
             Scaffold(
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
                 bottomBar = {
                     if (route in main) AppBottomBar(current = route, nav = nav)
                 },
@@ -294,7 +302,7 @@ private fun AuthenticatedShell(
                     nav = nav,
                     onSessionEnded = onSessionEnded,
                     onLoggedOut = onLoggedOut,
-                    modifier = Modifier.padding(padding),
+                    modifier = Modifier.padding(padding).consumeWindowInsets(padding),
                 )
             }
         }
@@ -420,7 +428,7 @@ private fun RailItem(
         selected = current == target,
         onClick = { nav.navigateMain(target) },
         icon = { Icon(icon, contentDescription = null) },
-        label = { Text(label) },
+        label = { Text(label, maxLines = 1) },
         alwaysShowLabel = true,
     )
 }
@@ -462,7 +470,7 @@ private fun RowScope.BottomItem(
                 onClick = { nav.navigateMain(target) },
             )
             .semantics { contentDescription = label }
-            .padding(horizontal = 4.dp, vertical = 8.dp),
+            .padding(horizontal = 4.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
@@ -474,7 +482,7 @@ private fun RowScope.BottomItem(
                 imageVector = icon,
                 contentDescription = null,
                 tint = contentColor,
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp),
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
             )
         }
         Text(
@@ -482,6 +490,9 @@ private fun RowScope.BottomItem(
             style = MaterialTheme.typography.labelSmall,
             color = contentColor,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            maxLines = 1,
+            softWrap = false,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
         )
     }
 }
@@ -496,7 +507,7 @@ private fun MoreScreen(
     onService: () -> Unit,
     onEquipment: () -> Unit,
 ) {
-    Scaffold(topBar = { TopAppBar(title = { Text("Ещё") }) }) { padding ->
+    Scaffold(topBar = { TopAppBar(title = { GasTopBarTitle("Ещё") }) }) { padding ->
         BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
             val wide = maxWidth >= 760.dp
             androidx.compose.foundation.lazy.LazyColumn(
@@ -504,7 +515,7 @@ private fun MoreScreen(
                     .fillMaxHeight()
                     .fillMaxWidth(if (wide) 0.86f else 1f)
                     .align(Alignment.TopCenter),
-                contentPadding = PaddingValues(18.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 item { MenuRow("Профиль и объект", "Персональные данные и сведения об объекте", Icons.Outlined.Person, onProfile) }
@@ -531,7 +542,7 @@ private fun MenuRow(
         color = MaterialTheme.colorScheme.surfaceContainer,
     ) {
         ListItem(
-            headlineContent = { Text(title, fontWeight = FontWeight.SemiBold) },
+            headlineContent = { Text(title, fontWeight = FontWeight.SemiBold, maxLines = 2) },
             supportingContent = { Text(subtitle) },
             leadingContent = { Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
             trailingContent = { Icon(Icons.Outlined.ChevronRight, contentDescription = null) },

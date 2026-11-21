@@ -3,6 +3,8 @@ package app.gaslk.core.designsystem
 import android.content.Context
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
+import androidx.compose.ui.unit.sp
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -229,6 +231,30 @@ private val SilverGlossDecor = AppThemeDecor(
     useLightHero = true,
 )
 
+/** User-selected interface scale, applied on top of the adaptive density. */
+enum class UiScale(val storageKey: String, val factor: Float, val title: String) {
+    COMPACT("compact", 0.90f, "90%"),
+    NORMAL("normal", 1.00f, "100%"),
+    LARGE("large", 1.10f, "110%");
+
+    companion object {
+        fun fromStorage(value: String?): UiScale = entries.firstOrNull { it.storageKey == value } ?: NORMAL
+    }
+}
+
+/**
+ * Slightly denser type scale than the Material default: section and top-bar titles were 22 sp
+ * and dominated the cards. Body text keeps its standard size for readability.
+ */
+private val GasTypography = Typography().let { base ->
+    base.copy(
+        headlineMedium = base.headlineMedium.copy(fontSize = 26.sp, lineHeight = 32.sp),
+        headlineSmall = base.headlineSmall.copy(fontSize = 22.sp, lineHeight = 28.sp),
+        titleLarge = base.titleLarge.copy(fontSize = 19.sp, lineHeight = 25.sp),
+        titleMedium = base.titleMedium.copy(fontSize = 15.sp, lineHeight = 21.sp),
+    )
+}
+
 val LocalAppThemeMode = staticCompositionLocalOf { AppThemeMode.CLASSIC }
 val LocalAppThemeDecor = staticCompositionLocalOf { ClassicDecor }
 
@@ -239,7 +265,11 @@ val LocalAppThemeDecor = staticCompositionLocalOf { ClassicDecor }
 object AppThemeController {
     private const val PREFS = "gaslk_ui_theme_v1"
     private const val KEY = "theme"
+    private const val KEY_SCALE = "ui_scale"
     private val mutableMode = mutableStateOf(AppThemeMode.CLASSIC)
+    private val mutableScale = mutableStateOf(UiScale.NORMAL)
+
+    val scaleState: State<UiScale> get() = mutableScale
     private var initialized = false
 
     val modeState: State<AppThemeMode> get() = mutableMode
@@ -250,6 +280,7 @@ object AppThemeController {
         if (initialized) return
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         mutableMode.value = AppThemeMode.fromStorage(prefs.getString(KEY, null))
+        mutableScale.value = UiScale.fromStorage(prefs.getString(KEY_SCALE, null))
         initialized = true
     }
 
@@ -261,6 +292,16 @@ object AppThemeController {
             .putString(KEY, mode.storageKey)
             .apply()
         mutableMode.value = mode
+    }
+
+    @Synchronized
+    fun setScale(context: Context, scale: UiScale) {
+        ensureInitialized(context)
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_SCALE, scale.storageKey)
+            .apply()
+        mutableScale.value = scale
     }
 }
 
@@ -300,9 +341,12 @@ fun GasTheme(content: @Composable () -> Unit) {
         LocalAppThemeMode provides heroLayoutMode,
         LocalAppThemeDecor provides decor,
     ) {
-        MaterialTheme(
-            colorScheme = colors,
-            content = content,
-        )
+        AdaptiveDensity(userScale = AppThemeController.scaleState.value.factor) {
+            MaterialTheme(
+                colorScheme = colors,
+                typography = GasTypography,
+                content = content,
+            )
+        }
     }
 }

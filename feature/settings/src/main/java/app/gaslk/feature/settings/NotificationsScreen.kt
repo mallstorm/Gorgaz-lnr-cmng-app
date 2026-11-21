@@ -1,6 +1,7 @@
 package app.gaslk.feature.settings
 
 import android.Manifest
+import app.gaslk.core.designsystem.GasTopBarTitle
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.content.pm.PackageManager
@@ -19,6 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -76,7 +78,7 @@ fun NotificationsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Уведомления") },
+                title = { GasTopBarTitle("Уведомления") },
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.Outlined.ArrowBack, "Назад") }
                 },
@@ -85,8 +87,8 @@ fun NotificationsScreen(
     ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(18.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (!permissionGranted && Build.VERSION.SDK_INT >= 33) {
                 item {
@@ -138,14 +140,14 @@ fun NotificationsScreen(
                                 modifier = Modifier.weight(1f),
                                 selected = state.payment.mode == PaymentReminderMode.SINGLE_DATE,
                                 onClick = { vm.setPaymentMode(PaymentReminderMode.SINGLE_DATE) },
-                                label = { Text("Конкретная дата") },
+                                label = { Text("Дата", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                 leadingIcon = { Icon(Icons.Outlined.Event, null, Modifier.size(18.dp)) },
                             )
                             FilterChip(
                                 modifier = Modifier.weight(1f),
                                 selected = state.payment.mode == PaymentReminderMode.PERIOD,
                                 onClick = { vm.setPaymentMode(PaymentReminderMode.PERIOD) },
-                                label = { Text("Период") },
+                                label = { Text("Период", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                 leadingIcon = { Icon(Icons.Outlined.DateRange, null, Modifier.size(18.dp)) },
                             )
                         }
@@ -326,8 +328,8 @@ private fun PaymentDateButton(
         if (icon != null) icon() else Icon(Icons.Outlined.CalendarMonth, null)
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f), horizontalAlignment = Alignment.Start) {
-            Text(label, style = MaterialTheme.typography.labelSmall)
-            Text(value, fontWeight = FontWeight.SemiBold)
+            Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+            Text(value, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -355,7 +357,7 @@ private fun VerificationDateEditor(
                 Text(entry.name, fontWeight = FontWeight.SemiBold)
                 entry.type?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
-            AssistChip(onClick = {}, label = { Text(source) })
+            AssistChip(onClick = {}, label = { Text(source, maxLines = 1) }, modifier = Modifier.padding(start = 8.dp))
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -414,7 +416,7 @@ private fun ReminderHourChip(
         modifier = modifier,
         selected = selectedHour == hour,
         onClick = { onSelect(hour) },
-        label = { Text("%02d:00".format(hour)) },
+        label = { Text("%02d:00".format(hour), maxLines = 1) },
     )
 }
 

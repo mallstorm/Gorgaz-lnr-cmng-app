@@ -4,12 +4,12 @@ import app.gaslk.core.model.DashboardSnapshot
 import app.gaslk.core.network.parsers.ProfilePageParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import okhttp3.FormBody
 import okhttp3.MultipartBody
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
 import org.jsoup.Jsoup
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -47,7 +47,7 @@ class AuthGateway(
             .header("X-Requested-With", "XMLHttpRequest")
             .header("Referer", BackendConfig.baseUrl.resolve("/lk/").toString())
             .post(body).build()
-        client.newCall(request).execute().use { response ->
+        client.newCall(request).await().use { response ->
             val raw = response.body.string()
             if (ChallengeDetector.isDdosGuardPage(raw)) {
                 throw BackendCompatibilityException("Login requires additional verification")
@@ -57,7 +57,10 @@ class AuthGateway(
                 throw BackendCompatibilityException("Login returned non-JSON response")
             }
             if (obj["success"]?.jsonPrimitive?.booleanOrNull != true) {
-                throw AuthenticationRejectedException(extractAuthError(obj["message"]?.jsonPrimitive?.content.orEmpty()))
+                if (obj["requires_verification"]?.jsonPrimitive?.booleanOrNull == true) {
+                    throw AuthenticationRejectedException("E-mail не подтверждён. Перейдите по ссылке из письма и повторите вход.")
+                }
+                throw AuthenticationRejectedException(extractAuthError(serverMessage(obj).orEmpty()))
             }
         }
         // An AJAX success alone is not an authenticated account. Confirm the server-side cookie session.
@@ -87,7 +90,7 @@ class AuthGateway(
         val imageUrl = descriptor.imageUrl
 
         val imageRequest = Request.Builder().url(imageUrl).header("Referer", BackendConfig.baseUrl.resolve("/lk/").toString()).get().build()
-        client.newCall(imageRequest).execute().use { response ->
+        client.newCall(imageRequest).await().use { response ->
             if (!response.isSuccessful) throw BackendHttpException(response.code)
             val bytes = response.body.bytes()
             if (bytes.isEmpty()) throw BackendCompatibilityException("Registration CAPTCHA image is empty")
@@ -107,7 +110,9 @@ class AuthGateway(
     ): PublicOperationResult = withContext(Dispatchers.IO) {
         require(consent) { "Consent is required" }
         loadLandingHtml()
+        // Same multipart contract as the site's sendAuthRequest('register', …): `agree` is required.
         val body = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("agree", "1")
             .addFormDataPart("firstName", firstName.trim())
             .addFormDataPart("lastName", lastName.trim())
             .addFormDataPart("email", email.trim())
@@ -119,11 +124,14 @@ class AuthGateway(
             .addFormDataPart("ajax", "Y").build()
         val obj = authJson(body)
         if (obj["success"]?.jsonPrimitive?.booleanOrNull != true) {
-            throw BackendOperationException(obj["message"]?.jsonPrimitive?.content.orEmpty().ifBlank {
-                "Сервис отклонил регистрацию"
-            })
+            throw BackendOperationException(serverMessage(obj) ?: "Сервис отклонил регистрацию")
         }
-        PublicOperationResult(true, "Регистрация выполнена. Теперь можно войти.")
+        val needsVerification = obj["requires_verification"]?.jsonPrimitive?.booleanOrNull == true
+        PublicOperationResult(
+            true,
+            if (needsVerification) "Регистрация выполнена. Подтвердите e-mail по ссылке из письма, затем войдите."
+            else "Регистрация выполнена. Теперь можно войти.",
+        )
     }
 
     suspend fun recoverPassword(email: String): PublicOperationResult = withContext(Dispatchers.IO) {
@@ -135,18 +143,21 @@ class AuthGateway(
             .addFormDataPart("ajax", "Y").build()
         val obj = authJson(body)
         if (obj["success"]?.jsonPrimitive?.booleanOrNull != true) {
-            throw BackendOperationException("Сервис не подтвердил отправку инструкции")
+            throw BackendOperationException(serverMessage(obj) ?: "Сервис не подтвердил отправку инструкции")
         }
-        PublicOperationResult(true, "Если адрес зарегистрирован, инструкция будет отправлена на e-mail.")
+        PublicOperationResult(
+            true,
+            serverText(obj["message"]) ?: "Если адрес зарегистрирован, инструкция будет отправлена на e-mail.",
+        )
     }
 
-    private fun authJson(body: MultipartBody): kotlinx.serialization.json.JsonObject {
+    private suspend fun authJson(body: MultipartBody): kotlinx.serialization.json.JsonObject {
         val request = Request.Builder().url(BackendConfig.baseUrl.resolve("/local/ajax/auth.php")!!)
             .header("Accept", "application/json")
             .header("X-Requested-With", "XMLHttpRequest")
             .header("Referer", BackendConfig.baseUrl.resolve("/lk/").toString())
             .post(body).build()
-        return client.newCall(request).execute().use { response ->
+        return client.newCall(request).await().use { response ->
             val raw = response.body.string()
             if (ChallengeDetector.isDdosGuardPage(raw)) throw BackendCompatibilityException("Authentication verification required")
             if (!response.isSuccessful) throw BackendHttpException(response.code)
@@ -164,7 +175,7 @@ class AuthGateway(
                     .addQueryParameter("logout", "yes")
                     .addQueryParameter("sessid", sessid)
                     .build()
-                client.newCall(Request.Builder().url(url).get().build()).execute().close()
+                client.newCall(Request.Builder().url(url).get().build()).await().close()
             }
         } finally {
             clearLocalSession()
@@ -190,24 +201,21 @@ class AuthGateway(
         }
     }
 
-    private fun postPublicForm(url: String, body: FormBody): String {
-        val request = Request.Builder()
-            .url(url)
-            .header("Referer", BackendConfig.baseUrl.resolve("/lk/").toString())
-            .post(body)
-            .build()
-        return client.newCall(request).execute().use { response ->
-            val html = response.body.string()
-            if (ChallengeDetector.isDdosGuardPage(html)) throw BackendCompatibilityException("DDoS-Guard challenge requires compatibility update")
-            if (!response.isSuccessful && response.code !in 300..399) throw BackendHttpException(response.code)
-            html
-        }
+    /** The site returns validation problems as `errors: [...]` and notices as `message`. */
+    private fun serverMessage(obj: kotlinx.serialization.json.JsonObject): String? {
+        val errors = (obj["errors"] as? kotlinx.serialization.json.JsonArray)
+            ?.mapNotNull { serverText(it) }
+            ?.takeIf { it.isNotEmpty() }
+            ?.joinToString("\n")
+        return errors ?: serverText(obj["message"]) ?: serverText(obj["error"])
     }
 
-    private fun looksAuthenticated(html: String): Boolean =
-        html.contains("profile.php", ignoreCase = true) ||
-            html.contains("Баланс", ignoreCase = true) ||
-            html.contains("История показаний", ignoreCase = true)
+    private fun serverText(element: kotlinx.serialization.json.JsonElement?): String? =
+        (element as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull
+            ?.replace(Regex("<[^>]+>"), " ")
+            ?.replace(Regex("\\s+"), " ")
+            ?.trim()
+            ?.takeIf { it.isNotBlank() && !it.equals("null", true) }
 
     private fun extractAuthError(html: String): String {
         val lower = html.lowercase()

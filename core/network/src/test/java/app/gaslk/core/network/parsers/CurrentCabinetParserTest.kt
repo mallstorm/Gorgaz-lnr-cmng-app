@@ -50,8 +50,8 @@ class CurrentCabinetParserTest {
         assertEquals(2, result.dashboard.accounts.size)
         assertEquals(1, result.dashboard.meters.size)
         assertEquals(123.5, result.dashboard.meters.first().lastReading!!, 0.001)
-        assertNotNull(result.operationContext.meters["meter-0"])
-        assertEquals(abonent, result.operationContext.meters["meter-0"]?.abonentUuid)
+        assertNotNull(result.operationContext.meters[result.dashboard.meters.first().operationKey])
+        assertEquals(abonent, result.operationContext.meters[result.dashboard.meters.first().operationKey]?.abonentUuid)
         assertEquals("gaslk-receipt://month/2026-08?account=123456789012", result.dashboard.receipts.single().url)
     }
 }

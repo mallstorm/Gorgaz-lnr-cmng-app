@@ -1,4 +1,4 @@
-# Architecture — GasLK 0.4.0-alpha04
+# Architecture — GasLK
 
 ```text
 app

@@ -8,7 +8,23 @@ import java.time.format.DateTimeParseException
 internal object ParserSupport {
     private val ruDate = DateTimeFormatter.ofPattern("dd.MM.yyyy")
 
-    fun clean(text: String?): String = text.orEmpty().replace('\u00A0', ' ').replace(Regex("\\s+"), " ").trim()
+    fun clean(text: String?): String = text.orEmpty()
+        .replace('\u00A0', ' ')
+        .replace('\u202F', ' ')
+        .replace('\u2009', ' ')
+        .replace(Regex("\\s+"), " ")
+        .trim()
+
+    /**
+     * Normalises typographic minus/dash signs to ASCII. The cabinet prints negative balances as
+     * "− 732,44 ₽" (U+2212); stripping that character silently turned a debt into an overpayment.
+     */
+    fun normalizeSigns(text: String): String = text
+        .replace('\u2212', '-')
+        .replace('\u2013', '-')
+        .replace('\u2012', '-')
+        .replace('\uFE63', '-')
+        .replace('\uFF0D', '-')
 
     fun parseDate(text: String?): LocalDate? {
         val m = Regex("(\\d{2}\\.\\d{2}\\.\\d{4})").find(clean(text)) ?: return null
@@ -16,7 +32,7 @@ internal object ParserSupport {
     }
 
     fun parseDouble(text: String?): Double? {
-        val cleaned = clean(text).replace(" ", "").replace(',', '.')
+        val cleaned = normalizeSigns(clean(text)).replace(" ", "").replace(',', '.')
         val m = Regex("[-+]?\\d+(?:\\.\\d+)?").find(cleaned) ?: return null
         return m.value.toDoubleOrNull()
     }

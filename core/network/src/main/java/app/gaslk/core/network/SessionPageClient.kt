@@ -4,12 +4,6 @@ import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
-import kotlinx.coroutines.suspendCancellableCoroutine
-import okhttp3.Call
-import okhttp3.Callback
-import java.io.IOException
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 
 /** Follow the server's cookie-renewal redirects for safe page reads only. */
 internal class SessionPageClient(client: OkHttpClient) {
@@ -42,19 +36,4 @@ internal class SessionPageClient(client: OkHttpClient) {
             first.scheme == "https" && second.scheme == "https" &&
                 first.host == second.host && first.port == second.port
     }
-}
-
-/** Cancels the underlying socket as soon as its coroutine is cancelled. */
-private suspend fun Call.await(): Response = suspendCancellableCoroutine { continuation ->
-    enqueue(object : Callback {
-        override fun onFailure(call: Call, e: IOException) {
-            if (continuation.isActive) continuation.resumeWithException(e)
-        }
-
-        override fun onResponse(call: Call, response: Response) {
-            if (continuation.isActive) continuation.resume(response)
-            else response.close()
-        }
-    })
-    continuation.invokeOnCancellation { cancel() }
 }

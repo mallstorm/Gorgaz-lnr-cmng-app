@@ -1,12 +1,10 @@
 package app.gaslk.core.network
 
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
+import okhttp3.FormBody
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.FormBody
 import okhttp3.RequestBody.Companion.toRequestBody
 
 class ResponsePhpClient(
@@ -15,8 +13,9 @@ class ResponsePhpClient(
 ) {
     private val mediaType = "application/json; charset=utf-8".toMediaType()
 
-    suspend fun post(payload: JsonObject): JsonElement = withContext(Dispatchers.IO) {
-        val url = BackendConfig.baseUrl.resolve("/lk/response.php")!!
+    suspend fun post(payload: JsonObject): JsonElement {
+        val url = BackendConfig.baseUrl.resolve("/lk/response.php")
+            ?: throw BackendCompatibilityException("Invalid backend path")
         val request = Request.Builder()
             .url(url)
             .header("Accept", "application/json, text/plain, */*")
@@ -24,27 +23,7 @@ class ResponsePhpClient(
             .header("X-Requested-With", "XMLHttpRequest")
             .post(payload.toString().toRequestBody(mediaType))
             .build()
-
-        client.newCall(request).execute().use { response ->
-            if (response.code in 300..399) {
-                val location = response.header("Location").orEmpty().lowercase()
-                if ("/lk" in location || "login" in location) throw SessionExpiredException()
-            }
-            val body = response.body.string()
-            if (ChallengeDetector.isDdosGuardPage(body)) {
-                throw BackendCompatibilityException("DDoS-Guard challenge requires compatibility update")
-            }
-            if (!response.isSuccessful) throw BackendHttpException(response.code)
-            if (body.contains("USER_PASSWORD", true) && body.contains("AUTH_FORM", true)) {
-                throw SessionExpiredException()
-            }
-            if (body.isBlank()) {
-                throw BackendCompatibilityException("response.php returned an empty payload")
-            }
-            runCatching { json.parseToJsonElement(body) }.getOrElse {
-                throw BackendCompatibilityException("response.php returned non-JSON payload")
-            }
-        }
+        return executeJson(request)
     }
 
     /** Current cabinet uses backend_functions.php (form or JSON), with explicit JSON acknowledgements. */
@@ -52,39 +31,56 @@ class ResponsePhpClient(
         path: String,
         fields: Map<String, String>,
         refererPath: String = "/lk/profile.php",
-    ): JsonElement = withContext(Dispatchers.IO) {
-        val url = BackendConfig.baseUrl.resolve(path) ?: throw BackendCompatibilityException("Invalid backend path")
-        if (!SessionPageClient.sameOrigin(BackendConfig.baseUrl, url)) {
-            throw BackendCompatibilityException("Cross-origin backend operation")
-        }
+    ): JsonElement {
+        val url = sameOriginUrl(path)
         val form = FormBody.Builder().apply { fields.forEach { (k, v) -> add(k, v) } }.build()
-        executeJson(Request.Builder().url(url)
-            .header("Accept", "application/json")
-            .header("X-Requested-With", "XMLHttpRequest")
-            .header("Referer", BackendConfig.baseUrl.resolve(refererPath).toString())
-            .post(form).build())
+        return executeJson(
+            Request.Builder().url(url)
+                .header("Accept", "application/json")
+                .header("X-Requested-With", "XMLHttpRequest")
+                .header("Referer", BackendConfig.baseUrl.resolve(refererPath).toString())
+                .post(form)
+                .build(),
+        )
     }
 
-    suspend fun postCurrentJson(path: String, payload: JsonObject): JsonElement = withContext(Dispatchers.IO) {
-        val url = BackendConfig.baseUrl.resolve(path) ?: throw BackendCompatibilityException("Invalid backend path")
-        if (!SessionPageClient.sameOrigin(BackendConfig.baseUrl, url)) {
-            throw BackendCompatibilityException("Cross-origin backend operation")
-        }
-        executeJson(Request.Builder().url(url)
-            .header("Accept", "application/json")
-            .header("X-Requested-With", "XMLHttpRequest")
-            .header("Referer", BackendConfig.baseUrl.resolve("/lk/pokazania.php").toString())
-            .post(payload.toString().toRequestBody(mediaType)).build())
+    suspend fun postCurrentJson(
+        path: String,
+        payload: JsonObject,
+        refererPath: String = "/lk/pokazania.php",
+    ): JsonElement {
+        val url = sameOriginUrl(path)
+        return executeJson(
+            Request.Builder().url(url)
+                .header("Accept", "application/json")
+                .header("X-Requested-With", "XMLHttpRequest")
+                .header("Referer", BackendConfig.baseUrl.resolve(refererPath).toString())
+                .post(payload.toString().toRequestBody(mediaType))
+                .build(),
+        )
     }
 
-    private fun executeJson(request: Request): JsonElement = client.newCall(request).execute().use { response ->
-        val body = response.body.string()
-        if (ChallengeDetector.isDdosGuardPage(body)) throw BackendCompatibilityException("Backend verification required")
-        if (response.code in 300..399 || BackendPageClassifier.classify(body) == BackendPageKind.LOGIN) {
+    private fun sameOriginUrl(path: String) = BackendConfig.baseUrl.resolve(path)
+        ?.takeIf { SessionPageClient.sameOrigin(BackendConfig.baseUrl, it) }
+        ?: throw BackendCompatibilityException("Cross-origin or invalid backend operation")
+
+    /**
+     * Mutations are never retried here. The call is cancellable: leaving a screen aborts the
+     * socket instead of keeping a hidden request alive until the 25-second call timeout.
+     */
+    private suspend fun executeJson(request: Request): JsonElement = client.newCall(request).await().use { response ->
+        if (response.code in 300..399) {
+            // Bitrix answers an expired cookie with a redirect to the login landing page.
             throw SessionExpiredException()
         }
+        val body = response.body.string()
+        if (ChallengeDetector.isDdosGuardPage(body)) {
+            throw BackendCompatibilityException("Backend verification required")
+        }
+        if (BackendPageClassifier.classify(body) == BackendPageKind.LOGIN) throw SessionExpiredException()
         if (!response.isSuccessful) throw BackendHttpException(response.code)
-        runCatching { json.parseToJsonElement(body) }.getOrElse {
+        if (body.isBlank()) throw BackendCompatibilityException("Backend returned an empty payload")
+        runCatching { json.parseToJsonElement(body.trim().removePrefix("﻿")) }.getOrElse {
             throw BackendCompatibilityException("Backend returned non-JSON response")
         }
     }
@@ -101,7 +97,7 @@ class ResponsePhpClient(
                 summary.message?.takeIf { it.isNotBlank() } ?: "Операция отклонена сервером",
             )
             MutationAck.UNKNOWN -> throw BackendCompatibilityException(
-                "response.php mutation acknowledgement is missing",
+                "Mutation acknowledgement is missing",
             )
         }
     }
@@ -109,7 +105,7 @@ class ResponsePhpClient(
     fun successMessage(element: JsonElement, fallback: String): String {
         val obj = element as? JsonObject ?: return fallback
         return obj.string("message")
-            ?: obj.string("result")?.takeUnless { it.equals("success", true) }
+            ?: obj.string("result")?.takeUnless { it.equals("success", true) || it.equals("ok", true) || it == "1" || it.equals("true", true) }
             ?: fallback
     }
 
@@ -123,8 +119,9 @@ class ResponsePhpClient(
 
     private fun JsonObject.string(name: String): String? = this[name]?.let { value ->
         when (value) {
-            is JsonPrimitive -> value.contentOrNull
-            else -> value.toString()
+            is JsonNull -> null
+            is JsonPrimitive -> value.contentOrNull?.takeIf { it.isNotBlank() }
+            else -> null
         }
     }
 }

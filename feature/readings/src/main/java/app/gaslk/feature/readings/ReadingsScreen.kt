@@ -1,9 +1,12 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package app.gaslk.feature.readings
 
 import androidx.compose.foundation.Canvas
+import app.gaslk.core.designsystem.GasTopBarTitle
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -23,10 +26,13 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.gaslk.core.designsystem.GasPullToRefresh
+import app.gaslk.core.designsystem.OnScreenVisible
 import app.gaslk.core.designsystem.SectionCard
 import app.gaslk.core.model.*
 import kotlinx.coroutines.flow.collectLatest
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -35,8 +41,11 @@ fun ReadingsScreen(
     vm: ReadingsViewModel = hiltViewModel(),
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
+    val tariffs by vm.tariffs.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     var tab by rememberSaveable { mutableIntStateOf(0) }
+
+    OnScreenVisible(vm::onVisible)
 
     LaunchedEffect(vm) {
         vm.effects.collectLatest {
@@ -51,7 +60,7 @@ fun ReadingsScreen(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
-                title = { Text("Показания") },
+                title = { GasTopBarTitle("Показания") },
                 actions = {
                     IconButton(onClick = vm::retry) {
                         Icon(Icons.Outlined.Refresh, contentDescription = "Обновить показания")
@@ -62,8 +71,8 @@ fun ReadingsScreen(
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             PrimaryTabRow(selectedTabIndex = tab) {
-                Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Передать") }, icon = { Icon(Icons.Outlined.Speed, null) })
-                Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("История") }, icon = { Icon(Icons.Outlined.History, null) })
+                Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Передать", maxLines = 1) }, icon = { Icon(Icons.Outlined.Speed, null) })
+                Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("История", maxLines = 1) }, icon = { Icon(Icons.Outlined.History, null) })
             }
             when (val s = state) {
                 ReadingsUiState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -78,7 +87,7 @@ fun ReadingsScreen(
                             Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                                 Spacer(Modifier.width(10.dp))
-                                Text("Показаны сохранённые данные. Обновляем показания из личного кабинета…", style = MaterialTheme.typography.bodySmall)
+                                Text("Получаем актуальные показания из личного кабинета…", style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     } else if (s.offline) {
@@ -86,7 +95,7 @@ fun ReadingsScreen(
                             Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(Icons.Outlined.CloudOff, contentDescription = null)
                                 Spacer(Modifier.width(8.dp))
-                                Text("Показаны сохранённые данные. Передача показаний доступна только после обновления из сети.", style = MaterialTheme.typography.bodySmall)
+                                Text("Показаны сохранённые данные. Передача показаний доступна после обновления из сети — потяните вниз.", style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     }
@@ -104,7 +113,11 @@ fun ReadingsScreen(
                         }
                     }
                     AccountScopeStrip(s.dashboard)
-                    Box(Modifier.weight(1f)) { if (tab == 0) SubmitPane(s, vm) else HistoryPane(s.dashboard) }
+                    GasPullToRefresh(
+                        refreshing = s.syncing,
+                        onRefresh = vm::retry,
+                        modifier = Modifier.weight(1f),
+                    ) { if (tab == 0) SubmitPane(s, vm, tariffs) else HistoryPane(s.dashboard, tariffs) }
                 }
             }
         }
@@ -120,7 +133,11 @@ fun ReadingsScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     request.previousValue?.let { Text("Предыдущие: ${formatReading(it)}") }
                     Text("Новые: ${formatReading(request.newValue)}", fontWeight = FontWeight.SemiBold)
-                    request.consumption?.let { Text("Расход: ${formatReading(it)}") }
+                    request.previousValue?.let { previous ->
+                        val volume = ReadingInput.difference(request.newValue, previous)
+                        Text("Расход: ${formatReading(volume)}")
+                        costText(tariffs, volume, java.time.LocalDate.now())?.let { Text(it, fontWeight = FontWeight.SemiBold) }
+                    }
                     Text("После подтверждения данные будут отправлены в личный кабинет.", style = MaterialTheme.typography.bodySmall)
                 }
             },
@@ -157,7 +174,7 @@ private fun AccountScopeStrip(data: DashboardSnapshot) {
                     )
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SuggestionChip(
                     onClick = {},
                     enabled = false,
@@ -176,12 +193,12 @@ private fun AccountScopeStrip(data: DashboardSnapshot) {
 }
 
 @Composable
-private fun SubmitPane(state: ReadingsUiState.Content, vm: ReadingsViewModel) {
+private fun SubmitPane(state: ReadingsUiState.Content, vm: ReadingsViewModel, tariffs: List<TariffPeriod>) {
     val meter = state.dashboard.meters.firstOrNull { it.operationKey == state.selectedMeterKey }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(18.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (state.dashboard.meters.size > 1) {
             item {
@@ -224,15 +241,26 @@ private fun SubmitPane(state: ReadingsUiState.Content, vm: ReadingsViewModel) {
                         supportingText = state.validationError?.let { message -> { Text(message) } },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     )
-                    val typed = state.draft.replace(',', '.').toDoubleOrNull()
+                    val typed = ReadingInput.parse(state.draft)
                     val lastReading = meter.lastReading
                     if (typed != null && lastReading != null && typed >= lastReading) {
-                        Text("Расход: ${formatReading(typed - lastReading)}", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
+                        val volume = ReadingInput.difference(typed, lastReading)
+                        Text("Расход: ${formatReading(volume)}", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
+                        costText(tariffs, volume, java.time.LocalDate.now())?.let {
+                            Text(it, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    if (tariffs.isEmpty()) {
+                        Text(
+                            "Чтобы видеть стоимость расхода, укажите цену за м³: Ещё → Настройки.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                     Button(
                         onClick = vm::requestSubmit,
-                        enabled = !state.submitting && !state.offline && !state.requiresRefreshBeforeSubmit,
-                        modifier = Modifier.fillMaxWidth().height(52.dp),
+                        enabled = !state.submitting && !state.offline && !state.syncing && !state.requiresRefreshBeforeSubmit,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                     ) {
                         if (state.submitting) {
                             CircularProgressIndicator(
@@ -242,7 +270,7 @@ private fun SubmitPane(state: ReadingsUiState.Content, vm: ReadingsViewModel) {
                         } else {
                             Icon(Icons.Outlined.Send, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
-                            Text(if (state.requiresRefreshBeforeSubmit) "Сначала обновите данные" else "Передать показания")
+                            Text(if (state.requiresRefreshBeforeSubmit) "Сначала обновите данные" else "Передать показания", maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -320,30 +348,30 @@ private fun MeterSummary(meter: GasMeter) = SectionCard {
         Icon(Icons.Outlined.Speed, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.width(10.dp))
         Column {
-            Text(meter.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            Text(meter.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             meter.serialNumber?.let { Text("№ $it", color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
     }
     HorizontalDivider()
     Text("Последние показания", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Text(meter.lastReading?.let(::formatReading) ?: "—", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+    Text(meter.lastReading?.let(::formatReading) ?: "—", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, maxLines = 1)
     meter.nextVerificationDate?.let { Text("Следующая поверка: ${it.format(DateTimeFormatter.ofPattern("dd.MM.yyyy"))}") }
 }
 
 @Composable
-private fun HistoryPane(data: DashboardSnapshot) {
+private fun HistoryPane(data: DashboardSnapshot, tariffs: List<TariffPeriod>) {
     var range by rememberSaveable { mutableStateOf("12") }
     val ordered = data.readings.sortedByDescending { it.date }
     val filtered = when (range) { "6" -> ordered.take(6); "12" -> ordered.take(12); else -> ordered }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(18.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
             SectionCard {
                 Text("Период", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("6" to "6 мес.", "12" to "12 мес.", "all" to "Всё").forEach { (key,label) ->
                         FilterChip(selected = range == key, onClick = { range = key }, label = { Text(label) })
                     }
@@ -352,7 +380,9 @@ private fun HistoryPane(data: DashboardSnapshot) {
         }
         if (filtered.any { it.consumption != null }) item { ConsumptionChart(filtered) }
         if (filtered.isEmpty()) item { SectionCard { Text("История показаний пока отсутствует.") } }
-        else items(filtered, key = { "${it.meterName}-${it.date}-${it.value}" }) { reading -> ReadingCard(reading) }
+        // Index-qualified keys: the cabinet may print two identical rows (same meter, date, value),
+        // and duplicate LazyColumn keys crash the screen.
+        else itemsIndexed(filtered, key = { index, it -> "$index-${it.meterName}-${it.date}-${it.value}" }) { _, reading -> ReadingCard(reading, tariffs) }
     }
 }
 
@@ -390,20 +420,26 @@ private fun ConsumptionChart(readings: List<MeterReading>) = SectionCard {
 }
 
 @Composable
-private fun ReadingCard(reading: MeterReading) = SectionCard {
+private fun ReadingCard(reading: MeterReading, tariffs: List<TariffPeriod>) = SectionCard {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(reading.date?.format(DateTimeFormatter.ofPattern("dd MMMM yyyy")) ?: "Дата не указана", fontWeight = FontWeight.SemiBold)
+            Text(reading.date?.format(DateTimeFormatter.ofPattern("d MMMM yyyy", RU)) ?: "Дата не указана", fontWeight = FontWeight.SemiBold)
             Text(reading.meterName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         reading.status?.takeIf { it.isNotBlank() }?.let { status ->
             Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.secondaryContainer) {
-                Text(status.take(22), modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium)
+                Text(status.take(22), modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
         }
     }
     Text(reading.value?.let(::formatReading) ?: "—", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-    reading.consumption?.let { Text("Расход +${formatReading(it)}", color = MaterialTheme.colorScheme.primary) }
+    reading.consumption?.let { volume ->
+        val cost = reading.date?.let { date -> costText(tariffs, volume, date) }
+        Text(
+            "Расход +${formatReading(volume)}" + (cost?.let { " · $it" } ?: ""),
+            color = MaterialTheme.colorScheme.primary,
+        )
+    }
     reading.source?.takeIf { it.isNotBlank() }?.let { Text("Источник: $it", style = MaterialTheme.typography.bodySmall) }
 }
 
@@ -420,4 +456,13 @@ private fun maskAccount(value: String?): String = value?.let {
     if (it.length <= 4) it else "••••••••${it.takeLast(4)}"
 } ?: "ЛС не определён"
 
-private fun formatReading(value: Double): String = if (value % 1.0 == 0.0) "${value.toLong()} м³" else "${value.toString().replace('.', ',')} м³"
+private val RU = Locale("ru", "RU")
+
+private fun formatReading(value: Double): String = "${ReadingInput.format(value)} м³"
+
+/** "79,00 ₽ (7,90 ₽/м³)" for the price valid on [date], or null without a price. */
+private fun costText(tariffs: List<TariffPeriod>, volume: Double, date: java.time.LocalDate): String? {
+    if (volume < 0) return null
+    val tariff = TariffCalculator.priceOn(tariffs, date) ?: return null
+    return "≈ ${TariffCalculator.formatRubles(TariffCalculator.cost(volume, tariff))} (${TariffCalculator.formatPrice(tariff)})"
+}

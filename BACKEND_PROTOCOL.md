@@ -174,105 +174,59 @@ deleteAccount=1
 
 `idLKforDelete` никогда не вычисляется из номера ЛС — он должен быть получен со страницы управления.
 
-## Public guest readings — native contract
+## Public guest readings — native contract (captured from the live page, 2026-11-21)
 
-Публичный процесс использует отдельный origin/session и не связан с `/lk/`:
+Отдельный origin/session, не связан с `/lk/`:
 
 ```text
-https://www.chmng.ru/pokazania/
+https://www.chmng.ru/pokazania/            (страница формы, assets/scripts/send-form.js)
+https://www.chmng.ru/pokazania/response.php (JSON endpoint)
 ```
 
-### Bootstrap
+### Страница формы
 
-```http
-GET /pokazania/
-```
+- Филиал: `input[name=branch]` + `ul > li[data-id][data-value]` (combobox, не `<select>`):
+  `luganskgaz`, `hersongaz`, `zaporozhgaz`, `donbassgaz`.
+- `base` вычисляется скриптом по названию: Луганскгаз → `luganskgaz`, Херсонгаз → `hersongaz`,
+  Запорожгаз → `zapozhgaz` (так в скрипте сайта), Донбассгаз → `donbassgaz`.
+- Управление (только для `luganskgaz`): `input[name=uch]` + `li[data-value]`;
+  `onclick="changePlaceholder('81010ХХХХХХХ …')"` даёт префикс ЛС участка.
+- ЛС `account-number` (12 цифр для `luganskgaz`), показание `meter-reading`,
+  `equipmUuid`, `captcha_code` (hidden) + `captcha_word`, картинка `/bitrix/tools/captcha.php?captcha_code=…`,
+  `consent=1`.
 
-HTML используется только как contract descriptor. Native parser извлекает:
-
-- список филиалов и их backend values/base scope;
-- список управлений/участков;
-- фактические `name` обязательных form fields;
-- 12-значный account field;
-- current-reading field;
-- meter selector field;
-- `captcha_code`, CAPTCHA image URL и user CAPTCHA field;
-- consent field/value.
-
-Если обязательный semantic marker исчезает, операция останавливается fail-closed.
-
-### Meter lookup
-
-```http
-POST /pokazania/response.php
-Content-Type: application/json
-```
+### Список счётчиков
 
 ```json
-{
-  "listMeters": 1,
-  "<account-field-from-form>": "<12 digits>",
-  "base": "<selected branch base>"
-}
+{ "listMeters": 1, "account-number": "<ЛС>", "base": "<base>" }
+→ { "meters": [ { "uuid": "…", "name": "…", "serial": "…" } ] }
 ```
 
-Expected response:
+Если счётчик один (или ни одного), `equipmUuid` заполняется автоматически (или остаётся пустым).
+
+### Проверка (шаг 1)
 
 ```json
-{
-  "meters": [
-    { "uuid": "<runtime>", "name": "<display>", "serial": "<display>" }
-  ]
-}
+{ "branch": "«Луганскгаз» филиал ООО «ЧМНГ»", "uch": "<управление или пусто>",
+  "account-number": "…", "meter-reading": "…", "equipmUuid": "…",
+  "captcha_code": "…", "captcha_word": "…", "consent": "1", "base": "luganskgaz" }
 ```
 
-### Verification
+Успех (HTTP 2xx): `{ "result": "success", "abonentUuid", "equipmUuid", "beforeValue", "pay" }`
+(`pay` — задолженность (>0) или переплата (<0) на 1-е число месяца).
+Ошибка (HTTP 4xx): `{ "error": "<текст>", "captcha_code": "<новый>", "link": "<url картинки>" }`.
 
-Первый mutation не является финальной отправкой. Он передаёт значения полей официальной формы, выбранный `equipmUuid`, CAPTCHA/consent и `base`.
-
-Успешный verification обязан вернуть минимум:
+### Отправка (шаг 2)
 
 ```json
-{
-  "abonentUuid": "<runtime>",
-  "equipmUuid": "<runtime>",
-  "beforeValue": "<previous reading>",
-  "pay": "<runtime>"
-}
+{ "branch": "…", "uch": "…", "account-number": "…", "meter-old": "<beforeValue>",
+  "meter-new": "<показание>", "data": "dd.MM.yyyy", "equipmUuid": "…",
+  "abonentUuid": "…", "sendEquipments": "1", "base": "…" }
 ```
 
-`date` используется из ответа, когда присутствует; иначе native client формирует текущую дату в формате `dd.MM.yyyy` для confirmation/final contract.
-
-### Final submission
-
-Только после отдельного пользовательского подтверждения:
-
-```json
-{
-  "meter-before": "<verified old>",
-  "meter-new": "<verified new>",
-  "date": "<verification date>",
-  "abonentUuid": "<runtime>",
-  "equipmUuid": "<runtime>",
-  "sendEquipments": 1,
-  "base": "<selected branch base>"
-}
-```
-
-Финальная операция считается успешной только при явном positive acknowledgement (`success`, `result` или `status`). HTTP 2xx без такого маркера = compatibility/unknown, не success.
-
-При IOException, HTTP 5xx или неизвестном ответе после final POST повтор блокируется: сервер мог выполнить запрос до разрыва соединения.
-
-### Guest session boundary
-
-- отдельный memory-only CookieJar;
-- не используется `PersistentCookieJar` личного кабинета;
-- HTTPS only;
-- host allowlist: `chmng.ru` и поддомены;
-- redirects запрещены;
-- CAPTCHA не распознаётся автоматически;
-- guest cookies очищаются при выходе из flow;
-- guest account/UUID/pay/CAPTCHA token не записываются в Room/DataStore/SharedPreferences.
+Сайт показывает «Ваши показания приняты!» на любой JSON-ответ с HTTP 2xx или 400. Приложение
+дополнительно показывает текст `error`, если он пришёл. При обрыве связи после отправки повтор
+блокируется.
 
 ## PDF
 

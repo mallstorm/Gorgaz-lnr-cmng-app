@@ -34,7 +34,7 @@ class PaymentReminderWorker(
         ensureChannel()
         val text = "Проверьте начисления и сумму к оплате по вашему лицевому счёту."
         val builder = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setSmallIcon(R.drawable.ic_stat_gas)
             .setContentTitle("Напоминание об оплате")
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))

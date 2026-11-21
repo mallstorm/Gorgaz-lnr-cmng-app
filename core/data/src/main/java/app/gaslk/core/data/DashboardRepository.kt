@@ -7,8 +7,10 @@ import app.gaslk.core.model.UserProfile
 import app.gaslk.core.network.AccountSelectionContext
 import app.gaslk.core.network.ProfileGateway
 import app.gaslk.core.network.ProfileSection
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 
@@ -35,6 +37,23 @@ class DashboardRepository(
     private val networkMutex = Mutex()
     private val memory = ConcurrentHashMap<String, DashboardSnapshot>()
     private val recentNetworkFetches = ConcurrentHashMap<RequestKey, Long>()
+    @Volatile private var invalidatedAtMillis = 0L
+
+    /**
+     * Screen-level freshness contract. Retained tab ViewModels call this when they become visible
+     * again (tab switch, return from another screen or from background). Data older than
+     * [FRESH_WINDOW_MILLIS] or loaded before the last server mutation is reloaded from the network.
+     */
+    fun needsRefresh(fetchedAtEpochMillis: Long, nowMillis: Long = System.currentTimeMillis()): Boolean =
+        fetchedAtEpochMillis <= 0L ||
+            nowMillis - fetchedAtEpochMillis > FRESH_WINDOW_MILLIS ||
+            fetchedAtEpochMillis < invalidatedAtMillis
+
+    /** Called after a confirmed or uncertain server mutation so every screen reloads live data. */
+    fun invalidate(nowMillis: Long = System.currentTimeMillis()) {
+        invalidatedAtMillis = nowMillis
+        recentNetworkFetches.clear()
+    }
 
     /** Returns immediately available data. It never contacts the backend. */
     suspend fun cached(accountSelector: String? = null): DashboardLoad? {
@@ -46,7 +65,6 @@ class DashboardRepository(
             memory[key] = stored
             stored.profile.accountNumber?.takeIf { it.isNotBlank() }?.let { memory[it] = stored }
             accountScope.update(selector, stored)
-            widgetStore.put(selector, stored)
             return DashboardLoad(stored, DashboardSource.Cache)
         }
         return null
@@ -63,7 +81,7 @@ class DashboardRepository(
         }
         keys.forEach { memory[it] = snapshot }
         keys.forEach { cache.put(it, snapshot) }
-        widgetStore.put(selector, snapshot)
+        withContext(Dispatchers.IO) { widgetStore.put(selector, snapshot) }
         recentNetworkFetches[RequestKey(selector, null)] = System.currentTimeMillis()
     }
 
@@ -119,7 +137,8 @@ class DashboardRepository(
             keys.forEach { cache.put(it, cacheValue) }
             keys.forEach { memory[it] = cacheValue }
             accountScope.update(effectiveSelector, fresh)
-            widgetStore.put(effectiveSelector, cacheValue)
+            // Keystore encryption and the widget broadcast must not run on the caller (main) thread.
+            withContext(Dispatchers.IO) { widgetStore.put(effectiveSelector, cacheValue) }
             recentNetworkFetches[requestKey] = System.currentTimeMillis()
             return DashboardLoad(cacheValue, DashboardSource.Network)
     }
@@ -130,8 +149,10 @@ class DashboardRepository(
     suspend fun clearCache() {
         memory.clear()
         recentNetworkFetches.clear()
-        cache.clear()
-        widgetStore.clear()
+        withContext(Dispatchers.IO) {
+            cache.clear()
+            widgetStore.clear()
+        }
     }
 
     private fun sameAccount(old: DashboardSnapshot, fresh: DashboardSnapshot): Boolean {
@@ -170,5 +191,6 @@ class DashboardRepository(
     private companion object {
         const val CURRENT_KEY = "current"
         const val RECENT_FETCH_WINDOW_MILLIS = 2_500L
+        const val FRESH_WINDOW_MILLIS = 30_000L
     }
 }

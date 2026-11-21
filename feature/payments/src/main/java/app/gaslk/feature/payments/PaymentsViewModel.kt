@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.gaslk.core.data.DashboardRepository
 import app.gaslk.core.model.Balance
+import app.gaslk.core.model.BalanceKind
 import app.gaslk.core.model.PaymentMethod
 import app.gaslk.core.model.PaymentRequest
 import app.gaslk.core.network.*
@@ -30,6 +31,7 @@ sealed interface PaymentsUiState {
         val paymentLaunched: Boolean = false,
         val verificationStatus: PaymentVerificationStatus = PaymentVerificationStatus.NONE,
         val baselineBalance: Double? = null,
+        val fetchedAtEpochMillis: Long = 0L,
     ) : PaymentsUiState {
         val hasUnresolvedAttempt: Boolean
             get() = verificationStatus == PaymentVerificationStatus.AWAITING_RETURN ||
@@ -49,7 +51,6 @@ sealed interface PaymentsEffect {
 class PaymentsViewModel @Inject constructor(
     private val repository: DashboardRepository,
     private val paymentGateway: PaymentGateway,
-    private val authGateway: AuthGateway,
     private val accountScope: AccountSelectionContext,
 ) : ViewModel() {
     private val _state = MutableStateFlow<PaymentsUiState>(PaymentsUiState.Loading)
@@ -69,9 +70,41 @@ class PaymentsViewModel @Inject constructor(
     }
     fun retry() = load()
 
+    /** Re-entering the screen refreshes the balance, unless an attempt is being verified. */
+    fun onVisible() {
+        val state = _state.value as? PaymentsUiState.Content ?: return
+        if (loadJob?.isActive == true || state.creating || state.verificationInProgress) return
+        if (state.paymentLaunched || state.hasUnresolvedAttempt) return
+        if (repository.needsRefresh(state.fetchedAtEpochMillis)) load(keepAmount = true)
+    }
+
+    /** The banking app or browser could not be opened: no payment page was shown. */
+    fun onPaymentLaunchFailed() {
+        val state = _state.value as? PaymentsUiState.Content ?: return
+        if (!state.paymentLaunched) return
+        _state.value = state.copy(paymentLaunched = false)
+        viewModelScope.launch {
+            _effects.send(
+                PaymentsEffect.Message(
+                    "Не удалось открыть платёжную страницу: на устройстве нет подходящего браузера или банковского приложения. Ссылка создана; проверьте баланс перед новой попыткой.",
+                ),
+            )
+        }
+    }
+
     fun updateAmount(value: String) {
         val state = _state.value as? PaymentsUiState.Content ?: return
-        val filtered = value.filter { it.isDigit() || it == ',' || it == '.' }.take(12)
+        val filtered = buildString {
+            var separator = false
+            var fraction = 0
+            value.forEach { ch ->
+                when {
+                    ch.isDigit() && !separator && length < 9 -> append(ch)
+                    ch.isDigit() && separator && fraction < 2 -> { append(ch); fraction++ }
+                    (ch == ',' || ch == '.') && !separator -> { if (isEmpty()) append('0'); append(','); separator = true }
+                }
+            }
+        }
         _state.value = state.copy(amount = filtered, validationError = null)
     }
 
@@ -97,6 +130,7 @@ class PaymentsViewModel @Inject constructor(
             amount == null -> "Введите сумму оплаты"
             amount <= 0.0 -> "Сумма должна быть больше нуля"
             amount > 5_000_000.0 -> "Проверьте сумму оплаты"
+            java.math.BigDecimal.valueOf(amount).stripTrailingZeros().scale() > 2 -> "Укажите сумму с точностью до копеек"
             else -> null
         }
         if (validation != null) {
@@ -112,7 +146,6 @@ class PaymentsViewModel @Inject constructor(
             } catch (e: Throwable) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 if (e is SessionExpiredException) {
-                    authGateway.clearLocalSession()
                     _effects.send(PaymentsEffect.SessionExpired)
                 } else {
                     _state.value = state.copy(creating = false)
@@ -127,6 +160,7 @@ class PaymentsViewModel @Inject constructor(
                 accountNumber = fresh.profile.accountNumber,
                 creating = true,
                 baselineBalance = baseline,
+                fetchedAtEpochMillis = fresh.fetchedAtEpochMillis,
             )
             _state.value = prepared
 
@@ -134,6 +168,7 @@ class PaymentsViewModel @Inject constructor(
             // ambiguous, so a new payment is blocked until the user verifies or explicitly closes it.
             try {
                 val link = paymentGateway.createPayment(PaymentRequest(amount!!, state.method, prepared.accountNumber))
+                repository.invalidate()
                 _state.value = prepared.copy(
                     creating = false,
                     paymentLaunched = true,
@@ -143,10 +178,10 @@ class PaymentsViewModel @Inject constructor(
             } catch (e: Throwable) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 if (e is SessionExpiredException) {
-                    authGateway.clearLocalSession()
                     _effects.send(PaymentsEffect.SessionExpired)
                 } else {
                     val uncertain = isUncertainCreation(e)
+                    if (uncertain) repository.invalidate()
                     _state.value = prepared.copy(
                         creating = false,
                         paymentLaunched = false,
@@ -195,6 +230,7 @@ class PaymentsViewModel @Inject constructor(
             _state.value = source.copy(
                 balance = data.balance,
                 accountNumber = data.profile.accountNumber,
+                fetchedAtEpochMillis = data.fetchedAtEpochMillis,
                 verificationInProgress = false,
                 verificationStatus = if (changed) PaymentVerificationStatus.BALANCE_CHANGED else PaymentVerificationStatus.NOT_CONFIRMED,
             )
@@ -207,7 +243,6 @@ class PaymentsViewModel @Inject constructor(
         } catch (e: Throwable) {
             if (e is kotlinx.coroutines.CancellationException) throw e
             if (e is SessionExpiredException) {
-                authGateway.clearLocalSession()
                 _effects.send(PaymentsEffect.SessionExpired)
             } else {
                 _state.value = source.copy(
@@ -223,21 +258,36 @@ class PaymentsViewModel @Inject constructor(
         }
     }
 
-    private fun load() {
+    private fun load(keepAmount: Boolean = false) {
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
-            _state.value = PaymentsUiState.Loading
+            val shown = _state.value as? PaymentsUiState.Content
+            if (shown == null) _state.value = PaymentsUiState.Loading
+            else _state.value = shown.copy(verificationInProgress = false)
             try {
                 val data = repository.refreshNetwork().snapshot
-                val suggested = if (data.balance.headlineKind == app.gaslk.core.model.BalanceKind.DEBT) {
-                    data.balance.headline?.rubles?.takeIf { it > 0.0 }?.let { String.format(java.util.Locale.US, "%.2f", it) }.orEmpty()
+                val suggested = if (data.balance.headlineKind == BalanceKind.DEBT) {
+                    data.balance.headline?.rubles?.takeIf { it > 0.0 }
+                        ?.let { java.math.BigDecimal.valueOf(it).setScale(2, java.math.RoundingMode.HALF_UP).toPlainString().replace('.', ',') }
+                        .orEmpty()
                 } else ""
-                _state.value = PaymentsUiState.Content(data.balance, data.profile.accountNumber, suggested)
+                val amount = if (keepAmount && shown != null && shown.accountNumber == data.profile.accountNumber) {
+                    shown.amount
+                } else suggested
+                _state.value = PaymentsUiState.Content(
+                    balance = data.balance,
+                    accountNumber = data.profile.accountNumber,
+                    amount = amount,
+                    method = shown?.method ?: PaymentMethod.QR,
+                    fetchedAtEpochMillis = data.fetchedAtEpochMillis,
+                )
             } catch (e: Throwable) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 if (e is SessionExpiredException) {
-                    authGateway.clearLocalSession()
                     _effects.send(PaymentsEffect.SessionExpired)
+                } else if (shown != null) {
+                    _state.value = shown
+                    _effects.send(PaymentsEffect.Message(mapLoadError(e)))
                 } else {
                     _state.value = PaymentsUiState.Error(mapLoadError(e))
                 }
