@@ -60,7 +60,7 @@ fun AccountsScreen(onSessionEnded: () -> Unit, onBack: () -> Unit = {}, vm: Acco
             is AccountsUiState.Error -> ErrorPane(s.message, vm::retry, Modifier.padding(padding))
             is AccountsUiState.Content -> LazyColumn(
                 modifier = Modifier.fillMaxSize().padding(padding),
-                contentPadding = PaddingValues(18.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (s.requiresRefreshBeforeMutation) {

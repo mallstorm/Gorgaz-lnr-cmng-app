@@ -72,8 +72,8 @@ fun ServiceScreen(onBack: () -> Unit, onSessionEnded: () -> Unit, vm: ServiceVie
             ) {
                 LazyColumn(
                     Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     if (s.offline && !s.syncing) item {
                         AssistChip(

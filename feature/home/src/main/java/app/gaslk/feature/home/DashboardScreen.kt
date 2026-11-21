@@ -141,8 +141,8 @@ fun DashboardScreen(
                         .fillMaxHeight()
                         .fillMaxWidth(if (wide) .90f else 1f)
                         .align(Alignment.TopCenter),
-                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     if (current.offline) item { OfflineBanner(current.data.fetchedAtEpochMillis) }
                     item {
@@ -215,7 +215,7 @@ private fun BillingHistoryCard(rows: List<BillingHistoryEntry>) {
 
 @Composable
 private fun SettlementRow(row: BillingHistoryEntry) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(row.period, fontWeight = FontWeight.SemiBold)
         FlowRow(
             Modifier.fillMaxWidth(),
@@ -280,7 +280,7 @@ private fun AccountSelector(
             modifier = Modifier.fillMaxWidth(),
         ) {
             Row(
-                Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
+                Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(Icons.Outlined.Home, null, tint = MaterialTheme.colorScheme.primary)
@@ -360,7 +360,7 @@ private fun SubscriberBalanceHero(data: DashboardSnapshot, onPay: () -> Unit) {
     val decor = LocalAppThemeDecor.current
     val mode = LocalAppThemeMode.current
     val finance = remember(data.balance) { financialPresentation(data.balance) }
-    val shape = RoundedCornerShape(30.dp)
+    val shape = RoundedCornerShape(26.dp)
     val gradient = Brush.linearGradient(listOf(decor.heroStart, decor.heroMiddle, decor.heroEnd))
 
     BoxWithConstraints(
@@ -375,8 +375,8 @@ private fun SubscriberBalanceHero(data: DashboardSnapshot, onPay: () -> Unit) {
         )
 
         Column(
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (heroWidth < 380.dp) {
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -463,12 +463,12 @@ private fun FinanceSummary(finance: FinancialPresentation, modifier: Modifier = 
             style = TextStyle(
                 color = decor.heroContent,
                 fontWeight = FontWeight.Bold,
-                fontSize = 35.sp,
-                lineHeight = 39.sp,
+                fontSize = 30.sp,
+                lineHeight = 34.sp,
             ),
             maxLines = 1,
             softWrap = false,
-            autoSize = TextAutoSize.StepBased(minFontSize = 18.sp, maxFontSize = 35.sp, stepSize = 1.sp),
+            autoSize = TextAutoSize.StepBased(minFontSize = 18.sp, maxFontSize = 30.sp, stepSize = 1.sp),
         )
     }
 }
@@ -531,8 +531,8 @@ private fun SubscriberPane(profile: UserProfile, modifier: Modifier = Modifier) 
         }
         Text(
             profile.fullName?.takeIf { it.isNotBlank() } ?: "Данные абонента",
-            fontSize = 18.sp,
-            lineHeight = 21.sp,
+            fontSize = 16.sp,
+            lineHeight = 20.sp,
             fontWeight = FontWeight.SemiBold,
             color = decor.heroContent,
             maxLines = 3,
@@ -562,8 +562,8 @@ private fun PayButton(onPay: () -> Unit) {
     val decor = LocalAppThemeDecor.current
     Button(
         onClick = onPay,
-        modifier = Modifier.fillMaxWidth().height(56.dp),
-        shape = RoundedCornerShape(24.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        shape = RoundedCornerShape(22.dp),
         colors = ButtonDefaults.buttonColors(
             containerColor = decor.heroPayContainer,
             contentColor = decor.heroPayContent,
@@ -659,7 +659,7 @@ private fun EquipmentAndMeteringCard(equipment: List<GasEquipment>, meters: List
     val knownDates = rows.count { it.verificationDate != null }
     val unknownDates = rows.size - knownDates
 
-    Text("Оборудование и учёт", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+    Text("Оборудование и учёт", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text("Всего ${rows.size}", style = MaterialTheme.typography.bodySmall)
         Text("Дата поверки: $knownDates", style = MaterialTheme.typography.bodySmall)
@@ -694,12 +694,12 @@ private fun EquipmentRow(item: EquipmentDisplay, today: LocalDate) {
     // Two columns only: picture + text. The status badge sits under the name instead of a
     // third column, which on narrow or zoomed screens left the name a few characters wide.
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 9.dp),
+        Modifier.fillMaxWidth().padding(vertical = 7.dp),
         verticalAlignment = Alignment.Top,
     ) {
         Surface(
-            modifier = Modifier.size(56.dp),
-            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.size(48.dp),
+            shape = RoundedCornerShape(14.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
             if (looksMeter) {
@@ -713,7 +713,7 @@ private fun EquipmentRow(item: EquipmentDisplay, today: LocalDate) {
                     Icon(
                         if (item.type?.contains("плит", true) == true) Icons.Outlined.LocalFireDepartment else Icons.Outlined.Build,
                         null,
-                        modifier = Modifier.size(28.dp),
+                        modifier = Modifier.size(24.dp),
                         tint = MaterialTheme.colorScheme.primary,
                     )
                 }
@@ -785,7 +785,7 @@ private fun VerificationBadge(
 
 @Composable
 private fun ObjectCard(profile: UserProfile) = SectionCard {
-    Text("Информация об объекте", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+    Text("Информация об объекте", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
     profile.totalAreaM2?.let { LabelValueRow("Площадь", "${formatDecimal(it)} м²") }
     profile.residentsCount?.let { LabelValueRow("Проживающих", "$it") }
     profile.accountNumber?.let {
@@ -825,37 +825,38 @@ private fun ServiceCard(service: ServiceCenter) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.SupportAgent, null, tint = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.width(10.dp))
-            Text("Ваш центр обслуживания", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            Text("Ваш центр обслуживания", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         }
         Text(
             service.department?.takeIf { it.isNotBlank() } ?: "Газоснабжение и учёт газа",
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.bodyLarge,
             fontWeight = FontWeight.SemiBold,
         )
         HorizontalDivider()
         LabelValueRow("Название", service.name)
         if (service.phones.isEmpty()) {
-            LabelValueRow("Номер телефона", "Не указан")
+            LabelValueRow("Телефон", "Не указан")
         } else {
-            service.phones.forEachIndexed { index, phone ->
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        if (index == 0) "Номер телефона" else "",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    TextButton(onClick = {
-                        val normalized = phone.replace(Regex("[^+\\d]"), "")
-                        runCatching { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$normalized"))) }
-                            .onFailure { Toast.makeText(context, "На устройстве нет приложения для звонков", Toast.LENGTH_SHORT).show() }
-                    }) {
-                        Icon(Icons.Outlined.Call, null, Modifier.size(17.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(phone)
+            Text("Телефоны", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // Compact list: each number is one tappable row instead of a padded button with a
+            // separate label column, which left large empty gaps between numbers.
+            Column {
+                service.phones.forEach { phone ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable {
+                                val normalized = phone.replace(Regex("[^+\\d]"), "")
+                                runCatching { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$normalized"))) }
+                                    .onFailure { Toast.makeText(context, "На устройстве нет приложения для звонков", Toast.LENGTH_SHORT).show() }
+                            }
+                            .padding(vertical = 8.dp, horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Outlined.Call, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(10.dp))
+                        Text(phone, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
                     }
                 }
             }
@@ -870,7 +871,7 @@ private fun ErrorPane(message: String, retry: () -> Unit, modifier: Modifier = M
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.padding(28.dp),
     ) {
         Icon(Icons.Outlined.CloudOff, null, Modifier.size(44.dp), tint = MaterialTheme.colorScheme.primary)

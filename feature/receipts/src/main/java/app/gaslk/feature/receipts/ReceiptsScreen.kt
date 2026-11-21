@@ -103,7 +103,7 @@ fun ReceiptsScreen(onSessionEnded: () -> Unit, vm: ReceiptsViewModel = hiltViewM
                 modifier = Modifier.fillMaxSize().padding(padding),
             ) { LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(18.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (s.syncing) item {

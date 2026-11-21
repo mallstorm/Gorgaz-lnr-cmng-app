@@ -193,8 +193,8 @@ private fun AnalyticsContent(
                 .fillMaxHeight()
                 .fillMaxWidth(if (wide) 0.88f else 1f)
                 .align(Alignment.TopCenter),
-            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (state.offline) {
                 item {

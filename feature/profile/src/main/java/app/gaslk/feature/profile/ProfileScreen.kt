@@ -50,7 +50,7 @@ fun ProfileScreen(onBack: () -> Unit, onSessionEnded: () -> Unit, vm: ProfileVie
                 val p = s.snapshot.profile
                 GasPullToRefresh(refreshing = s.syncing, onRefresh = vm::retry, modifier = Modifier.fillMaxSize().padding(padding)) {
                 androidx.compose.foundation.lazy.LazyColumn(
-                    Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp),
+                    Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     if (s.offline && !s.syncing) item {
                         AssistChip(onClick = {}, leadingIcon = { Icon(Icons.Outlined.CloudOff, null) }, label = { Text("Показана сохранённая копия") })

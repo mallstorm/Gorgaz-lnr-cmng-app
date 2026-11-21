@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package app.gaslk
 
 import android.content.Intent
@@ -286,7 +288,11 @@ private fun AuthenticatedShell(
                 )
             }
         } else {
+            // Each destination has its own Scaffold/TopAppBar that already pads for the status
+            // bar. The shell must not add system insets again (that produced an empty strip above
+            // every title); it only reserves the bottom bar and marks that space as consumed.
             Scaffold(
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
                 bottomBar = {
                     if (route in main) AppBottomBar(current = route, nav = nav)
                 },
@@ -295,7 +301,7 @@ private fun AuthenticatedShell(
                     nav = nav,
                     onSessionEnded = onSessionEnded,
                     onLoggedOut = onLoggedOut,
-                    modifier = Modifier.padding(padding),
+                    modifier = Modifier.padding(padding).consumeWindowInsets(padding),
                 )
             }
         }
@@ -463,7 +469,7 @@ private fun RowScope.BottomItem(
                 onClick = { nav.navigateMain(target) },
             )
             .semantics { contentDescription = label }
-            .padding(horizontal = 4.dp, vertical = 8.dp),
+            .padding(horizontal = 4.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
@@ -508,7 +514,7 @@ private fun MoreScreen(
                     .fillMaxHeight()
                     .fillMaxWidth(if (wide) 0.86f else 1f)
                     .align(Alignment.TopCenter),
-                contentPadding = PaddingValues(18.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 item { MenuRow("Профиль и объект", "Персональные данные и сведения об объекте", Icons.Outlined.Person, onProfile) }

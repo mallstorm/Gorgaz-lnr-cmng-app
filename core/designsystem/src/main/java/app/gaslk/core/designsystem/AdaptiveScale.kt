@@ -28,7 +28,17 @@ object AdaptiveScale {
 
     data class Result(val density: Float, val fontScale: Float)
 
-    fun adapt(density: Float, fontScale: Float, smallestWidthDp: Int): Result {
+    /**
+     * [userScale] is the interface scale chosen in Settings (0.9 / 1.0 / 1.1). It scales the
+     * whole layout uniformly after the zoom/font protection, so 90% makes everything denser
+     * without breaking proportions.
+     */
+    fun adapt(density: Float, fontScale: Float, smallestWidthDp: Int, userScale: Float = 1f): Result {
+        val base = adaptSystem(density, fontScale, smallestWidthDp)
+        return base.copy(density = base.density * userScale.coerceIn(0.85f, 1.15f))
+    }
+
+    private fun adaptSystem(density: Float, fontScale: Float, smallestWidthDp: Int): Result {
         val widthDp = smallestWidthDp.toFloat()
         val adaptedDensity = if (widthDp >= 1f && widthDp < REFERENCE_WIDTH_DP) {
             val widthPx = widthDp * density
@@ -41,11 +51,11 @@ object AdaptiveScale {
 }
 
 @Composable
-fun AdaptiveDensity(content: @Composable () -> Unit) {
+fun AdaptiveDensity(userScale: Float = 1f, content: @Composable () -> Unit) {
     val system = LocalDensity.current
     val configuration = LocalConfiguration.current
-    val adapted = remember(system.density, system.fontScale, configuration.smallestScreenWidthDp) {
-        val result = AdaptiveScale.adapt(system.density, system.fontScale, configuration.smallestScreenWidthDp)
+    val adapted = remember(system.density, system.fontScale, configuration.smallestScreenWidthDp, userScale) {
+        val result = AdaptiveScale.adapt(system.density, system.fontScale, configuration.smallestScreenWidthDp, userScale)
         if (result.density == system.density && result.fontScale == system.fontScale) system
         else Density(result.density, result.fontScale)
     }

@@ -30,4 +30,15 @@ class AdaptiveScaleTest {
         val r = AdaptiveScale.adapt(density = 2.75f, fontScale = 0.85f, smallestWidthDp = 392)
         assertEquals(0.85f, r.fontScale, 0.0001f)
     }
+
+    @Test fun compactUserScaleShrinksUniformly() {
+        val r = AdaptiveScale.adapt(density = 2.75f, fontScale = 1.0f, smallestWidthDp = 392, userScale = 0.9f)
+        assertEquals(2.475f, r.density, 0.0001f)
+        assertEquals(1.0f, r.fontScale, 0.0001f)
+    }
+
+    @Test fun userScaleIsBounded() {
+        val r = AdaptiveScale.adapt(density = 2.0f, fontScale = 1.0f, smallestWidthDp = 400, userScale = 0.5f)
+        assertEquals(2.0f * 0.85f, r.density, 0.0001f)
+    }
 }

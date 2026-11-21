@@ -105,8 +105,8 @@ fun PaymentsScreen(onSessionEnded: () -> Unit, onBack: () -> Unit = {}, vm: Paym
             is PaymentsUiState.Error -> ErrorPane(s.message, vm::retry, Modifier.padding(padding))
             is PaymentsUiState.Content -> LazyColumn(
                 modifier = Modifier.fillMaxSize().padding(padding),
-                contentPadding = PaddingValues(18.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 item {
                     SectionCard {

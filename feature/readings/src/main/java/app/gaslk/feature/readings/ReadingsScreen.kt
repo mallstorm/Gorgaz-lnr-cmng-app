@@ -192,8 +192,8 @@ private fun SubmitPane(state: ReadingsUiState.Content, vm: ReadingsViewModel) {
     val meter = state.dashboard.meters.firstOrNull { it.operationKey == state.selectedMeterKey }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(18.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (state.dashboard.meters.size > 1) {
             item {
@@ -349,7 +349,7 @@ private fun HistoryPane(data: DashboardSnapshot) {
     val filtered = when (range) { "6" -> ordered.take(6); "12" -> ordered.take(12); else -> ordered }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(18.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {

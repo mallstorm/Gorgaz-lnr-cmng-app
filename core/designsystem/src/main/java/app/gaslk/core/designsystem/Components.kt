@@ -19,14 +19,14 @@ fun SectionCard(
     val decor = LocalAppThemeDecor.current
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = decor.cardContainer),
         border = decor.cardOutline.takeIf { it.alpha > 0f }?.let { BorderStroke(1.dp, it) },
         elevation = CardDefaults.cardElevation(
             defaultElevation = if (LocalAppThemeMode.current == AppThemeMode.ICE_GLASS) 2.dp else 1.dp,
         ),
     ) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
     }
 }
 

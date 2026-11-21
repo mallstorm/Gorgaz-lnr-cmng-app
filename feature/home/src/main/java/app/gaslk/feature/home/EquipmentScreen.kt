@@ -187,7 +187,7 @@ private fun EquipmentContent(state: EquipmentUiState.Content, modifier: Modifier
                 .fillMaxHeight()
                 .fillMaxWidth(if (wide) 0.88f else 1f)
                 .align(Alignment.TopCenter),
-            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (state.offline) {
@@ -282,8 +282,8 @@ private fun MeterDetailsCard(
 
     Row(verticalAlignment = Alignment.Top) {
         Surface(
-            modifier = Modifier.size(64.dp),
-            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.size(56.dp),
+            shape = RoundedCornerShape(14.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
             Image(
