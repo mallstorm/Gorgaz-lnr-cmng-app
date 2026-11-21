@@ -1,0 +1,1982 @@
+<!DOCTYPE html>
+<html xml:lang="ru" lang="ru" class="">
+<head>
+		<meta http-equiv="X-UA-Compatible" content="IE=edge">
+	<meta name="viewport" content="user-scalable=no, initial-scale=1.0, maximum-scale=1.0, width=device-width">
+	<meta name="HandheldFriendly" content="true" >
+	<meta name="MobileOptimized" content="width">
+	<meta name="apple-mobile-web-app-capable" content="yes">
+	<title>Личный кабинет | Луганскгаз</title>
+	<meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
+<link href="/bitrix/cache/css/s4/landing24/template_eea40a034088b442f966ff93f72e4af5/template_eea40a034088b442f966ff93f72e4af5_v1.css?17926469912565" type="text/css" rel="stylesheet" data-template-style="true"/>
+<script src="/bitrix/js/main/jquery/jquery-1.12.4.min.js?171587129797163"></script>
+
+
+</head>
+<body class="" >
+<main class="w-100 " ><!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Личный кабинет | Луганскгаз</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        :root {
+            --primary: #2373A4;
+            --primary-dark: #134869;
+            --secondary: #f8f9fa;
+            --accent: #ff6b35;
+            --text: #333333;
+            --text-light: #6c757d;
+            --border: #dee2e6;
+            --error: #dc3545;
+            --error-light: #f8d7da;
+            --success: #28a745;
+            --success-light: #d4edda;
+            --shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+            --transition: all 0.3s ease;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        
+        /* Стили для красивых уведомлений */
+        .notification {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            padding: 20px 25px;
+            border-radius: 12px;
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.15);
+            z-index: 10000;
+            max-width: 400px;
+            transform: translateX(400px);
+            opacity: 0;
+            transition: all 0.4s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            font-weight: 500;
+        }
+
+        .notification.show {
+            transform: translateX(0);
+            opacity: 1;
+        }
+
+        .notification.success {
+            background: linear-gradient(135deg, #28a745, #20c997);
+            color: white;
+            border-left: 4px solid #1e7e34;
+        }
+
+        .notification.error {
+            background: linear-gradient(135deg, #dc3545, #e83e8c);
+            color: white;
+            border-left: 4px solid #c82333;
+        }
+
+        .notification.info {
+            background: linear-gradient(135deg, #17a2b8, #6f42c1);
+            color: white;
+            border-left: 4px solid #138496;
+        }
+
+        .notification-icon {
+            font-size: 24px;
+            flex-shrink: 0;
+        }
+
+        .notification-content {
+            flex: 1;
+        }
+
+        .notification-title {
+            font-weight: 600;
+            margin-bottom: 5px;
+            font-size: 16px;
+        }
+
+        .notification-message {
+            font-size: 14px;
+            opacity: 0.9;
+            line-height: 1.4;
+        }
+
+        .notification-close {
+            background: none;
+            border: none;
+            color: white;
+            font-size: 18px;
+            cursor: pointer;
+            opacity: 0.7;
+            transition: opacity 0.3s;
+            padding: 5px;
+            border-radius: 50%;
+            width: 30px;
+            height: 30px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .notification-close:hover {
+            opacity: 1;
+            background: rgba(255, 255, 255, 0.1);
+        }
+
+        /* Анимации для иконок */
+        @keyframes bounce {
+            0%, 20%, 53%, 80%, 100% {
+                transform: translate3d(0, 0, 0);
+            }
+            40%, 43% {
+                transform: translate3d(0, -8px, 0);
+            }
+            70% {
+                transform: translate3d(0, -4px, 0);
+            }
+        }
+
+        .notification-icon.animated {
+            animation: bounce 1s ease infinite;
+        }
+
+        /* Адаптивность для мобильных */
+        @media (max-width: 768px) {
+            .notification {
+                top: 10px;
+                right: 10px;
+                left: 10px;
+                max-width: none;
+                transform: translateY(-100px);
+            }
+            
+            .notification.show {
+                transform: translateY(0);
+            }
+        }
+        
+        body {
+            /* ЦВЕТ ФОНА ВСЕЙ СТРАНИЦЫ - МЕНЯЙТЕ ЗДЕСЬ */
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .container {
+            display: flex;
+            max-width: 1000px;
+            width: 100%;
+            background: white;
+            border-radius: 16px;
+            overflow: hidden;
+            box-shadow: var(--shadow);
+        }
+
+        .login-form {
+            flex: 1;
+            padding: 40px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+
+        .brand-section {
+            flex: 1;
+            /* ЦВЕТ ГРАДИЕНТА БРЕНД-СЕКЦИИ - МЕНЯЙТЕ ЗДЕСЬ */
+            background: linear-gradient(135deg, var(--primary-dark) 0%, var(--primary) 100%);
+            color: white;
+            padding: 40px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+        }
+
+        .logo {
+            width: 200px;
+            margin-bottom: 20px;
+        }
+
+        h1 {
+            font-size: 28px;
+            margin-bottom: 10px;
+            color: var(--text);
+            text-align: left;
+        }
+
+        .subtitle {
+            color: var(--text-light);
+            margin-bottom: 30px;
+            font-size: 16px;
+            text-align: left;
+        }
+
+        .form-group {
+            margin-bottom: 20px;
+            position: relative;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 500;
+            color: var(--text);
+            text-align: left;
+        }
+
+        .input-with-icon {
+            position: relative;
+        }
+
+        .input-icon {
+            position: absolute;
+            left: 15px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: var(--text-light);
+            transition: var(--transition);
+            z-index: 2;
+        }
+
+        input[type="text"],
+        input[type="password"],
+        input[type="email"],
+        input[type="tel"] {
+            width: 100%;
+            padding: 15px 15px 15px 45px;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            font-size: 16px;
+            transition: var(--transition);
+            position: relative;
+            background: white;
+        }
+
+        input[type="text"]:focus,
+        input[type="password"]:focus,
+        input[type="email"]:focus,
+        input[type="tel"]:focus {
+            outline: none;
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(35, 115, 164, 0.2);
+        }
+
+        /* Специальные стили для поля телефона */
+        #phone {
+            letter-spacing: 0.5px;
+            font-family: 'Courier New', monospace;
+        }
+
+        .phone-format {
+            font-size: 12px;
+            color: var(--text-light);
+            margin-top: 5px;
+            text-align: left;
+        }
+
+        /* Стили для валидации */
+        .input-error {
+            border-color: var(--error) !important;
+            background-color: var(--error-light) !important;
+            box-shadow: 0 0 0 3px rgba(220, 53, 69, 0.2) !important;
+            animation: shake 0.5s ease-in-out;
+        }
+
+        .input-error + .input-icon {
+            color: var(--error) !important;
+            animation: iconShake 0.5s ease-in-out;
+        }
+
+        .input-success {
+            border-color: var(--success) !important;
+            background-color: var(--success-light) !important;
+            box-shadow: 0 0 0 3px rgba(40, 167, 69, 0.2) !important;
+        }
+
+        .input-success + .input-icon {
+            color: var(--success) !important;
+        }
+
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            75% { transform: translateX(5px); }
+        }
+
+        @keyframes iconShake {
+            0%, 100% { transform: translateY(-50%); }
+            25% { transform: translateY(-50%) translateX(-2px); }
+            75% { transform: translateY(-50%) translateX(2px); }
+        }
+
+        .options {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 25px;
+        }
+
+        .remember-me {
+            display: flex;
+            align-items: center;
+        }
+
+        .remember-me input {
+            margin-right: 8px;
+        }
+
+        .terms-checkbox {
+            display: flex;
+            align-items: flex-start;
+            margin-bottom: 20px;
+            padding: 10px;
+            border-radius: 8px;
+            background: var(--secondary);
+            transition: var(--transition);
+        }
+
+        .terms-checkbox.error {
+            background: var(--error-light);
+            border: 1px solid var(--error);
+        }
+
+        .terms-checkbox input {
+            margin-right: 10px;
+            margin-top: 3px;
+        }
+
+        .terms-checkbox label {
+            margin-bottom: 0;
+            font-size: 14px;
+            line-height: 1.4;
+        }
+
+        .terms-link {
+            color: var(--primary);
+            text-decoration: none;
+            font-weight: 500;
+        }
+
+        .terms-link:hover {
+            text-decoration: underline;
+        }
+
+        .forgot-password {
+            color: var(--primary);
+            text-decoration: none;
+            font-size: 14px;
+            transition: var(--transition);
+            cursor: pointer;
+        }
+
+        .forgot-password:hover {
+            color: var(--primary-dark);
+            text-decoration: underline;
+        }
+
+        .btn {
+            display: block;
+            width: 100%;
+            padding: 15px;
+            background: var(--primary);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: var(--transition);
+        }
+
+        .btn:hover {
+            background: var(--primary-dark);
+            transform: translateY(-2px);
+            box-shadow: 0 6px 12px rgba(0, 0, 0, 0.15);
+        }
+
+        .btn:disabled {
+            background: var(--text-light);
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+            opacity: 0.6;
+        }
+
+        .btn-secondary {
+            background: var(--secondary);
+            color: var(--text);
+            border: 1px solid var(--border);
+        }
+
+        .btn-secondary:hover {
+            background: #e9ecef;
+        }
+
+        .register-link {
+            text-align: center;
+            margin-top: 25px;
+            color: var(--text-light);
+            font-size: 14px;
+        }
+
+        .register-link a {
+            color: var(--primary);
+            text-decoration: none;
+            font-weight: 500;
+            cursor: pointer;
+        }
+
+        .register-link a:hover {
+            text-decoration: underline;
+        }
+
+        .error-message {
+            color: var(--error);
+            font-size: 14px;
+            margin-top: 8px;
+            display: none;
+            text-align: left;
+            padding: 8px 12px;
+            background: var(--error-light);
+            border-radius: 6px;
+            border-left: 4px solid var(--error);
+            animation: fadeIn 0.3s ease-in;
+        }
+
+        .terms-error {
+            display: none;
+            color: var(--error);
+            font-size: 14px;
+            margin-top: 5px;
+            text-align: left;
+            padding-left: 10px;
+        }
+
+        .success-message {
+            color: var(--success);
+            font-size: 14px;
+            margin-top: 8px;
+            display: none;
+            text-align: left;
+            padding: 8px 12px;
+            background: var(--success-light);
+            border-radius: 6px;
+            border-left: 4px solid var(--success);
+            animation: fadeIn 0.3s ease-in;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(-10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .brand-title {
+            font-size: 32px;
+            margin-bottom: 15px;
+        }
+
+        .brand-description {
+            font-size: 18px;
+            line-height: 1.6;
+            max-width: 350px;
+        }
+
+        .features {
+            margin-top: 0px;
+            text-align: left;
+            width: 100%;
+        }
+
+        .feature {
+            display: flex;
+            align-items: center;
+            margin-bottom: 15px;
+        }
+
+        .feature-icon {
+            margin-right: 10px;
+            font-size: 18px;
+        }
+
+        /* Модальные окна */
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.5);
+            z-index: 1000;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .modal-content {
+            background: white;
+            border-radius: 16px;
+            width: 90%;
+            max-width: 500px;
+            padding: 30px;
+            box-shadow: var(--shadow);
+            position: relative;
+        }
+
+        .welcome-modal .modal-content {
+            max-width: 450px;
+            text-align: center;
+        }
+
+        .close-btn {
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            font-size: 24px;
+            cursor: pointer;
+            color: var(--text-light);
+        }
+
+        .close-btn:hover {
+            color: var(--text);
+        }
+
+        .modal-title {
+            font-size: 24px;
+            margin-bottom: 20px;
+            color: var(--text);
+        }
+
+        .modal-description {
+            color: var(--text-light);
+            margin-bottom: 20px;
+            font-size: 15px;
+            line-height: 1.5;
+        }
+
+        .welcome-icon {
+            font-size: 48px;
+            color: var(--primary);
+            margin-bottom: 20px;
+        }
+
+        .new-features {
+            text-align: left;
+            margin: 25px 0;
+            padding: 0;
+        }
+
+        .new-features li {
+            margin-bottom: 10px;
+            display: flex;
+            align-items: center;
+        }
+
+        .new-features i {
+            color: var(--success);
+            margin-right: 10px;
+        }
+
+        .form-row {
+            display: flex;
+            gap: 15px;
+        }
+
+        .form-row .form-group {
+            flex: 1;
+        }
+
+        .btn-row {
+            display: flex;
+            gap: 10px;
+            margin-top: 20px;
+        }
+
+        .btn-row .btn {
+            flex: 1;
+        }
+
+        /* Исправления для модальных окон форм */
+        #registerModal .modal-content,
+        #forgotPasswordModal .modal-content {
+            text-align: left;
+        }
+
+        #registerModal .modal-title,
+        #forgotPasswordModal .modal-title {
+            text-align: left;
+        }
+
+        #registerModal .modal-description,
+        #forgotPasswordModal .modal-description {
+            text-align: left;
+        }
+
+        /* Стили для реальной валидации в реальном времени */
+        .validation-icon {
+            position: absolute;
+            right: 15px;
+            top: 50%;
+            transform: translateY(-50%);
+            font-size: 16px;
+            opacity: 0;
+            transition: var(--transition);
+        }
+
+        .valid .validation-icon {
+            opacity: 1;
+            color: var(--success);
+        }
+
+        .invalid .validation-icon {
+            opacity: 1;
+            color: var(--error);
+        }
+
+        @media (max-width: 768px) {
+            .container {
+                flex-direction: column;
+                max-width: calc(100vw - 40px);
+            }
+
+            .logo { /* .logo-fit-mobile */
+                max-width: 100%;
+                height: auto;
+            }
+            
+            .brand-section {
+                order: -1;
+                padding: 30px 20px;
+            }
+            
+            .login-form {
+                padding: 30px 20px;
+            }
+            
+            .form-row {
+                flex-direction: column;
+                gap: 0;
+            }
+            
+            .btn-row {
+                flex-direction: column;
+            }
+        }
+    </style>
+    <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
+<link href="/bitrix/cache/css/s4/landing24/template_eea40a034088b442f966ff93f72e4af5/template_eea40a034088b442f966ff93f72e4af5_v1.css?17926469912565" type="text/css" rel="stylesheet" data-template-style="true"/>
+</head>
+<body>
+    
+<div class="container">
+    <div class="login-form">
+        <h1>Вход в личный кабинет</h1>
+        <p class="subtitle">Введите свои учетные данные для доступа к системе</p>
+        
+        <form id="loginForm">
+            <div class="form-group">
+                <label for="username">Логин </label>
+                <div class="input-with-icon">
+                    <span class="input-icon"><i class="fas fa-user"></i></span>
+                    <input type="text" id="username" placeholder="Введите ваш логин (e-mail)" required>
+                    <span class="validation-icon"><i class="fas fa-exclamation-circle"></i></span>
+                </div>
+                <div class="error-message" id="usernameError">Пожалуйста, введите корректный логин (минимум 3 символа)</div>
+            </div>
+            
+            <div class="form-group">
+                <label for="password">Пароль</label>
+                <div class="input-with-icon">
+                    <span class="input-icon"><i class="fas fa-lock"></i></span>
+                    <input type="password" id="password" placeholder="Введите ваш пароль" required>
+                    <span class="toggle-password" onclick="togglePasswordVisibility()">
+                        <i class="fas fa-eye-slash"></i>
+                    </span>
+                    <span class="validation-icon"><i class="fas fa-exclamation-circle"></i></span>
+                </div>
+                <div class="error-message" id="passwordError">Пароль должен содержать не менее 6 символов</div>
+            </div>
+            
+            <div class="options">
+                <div class="remember-me">
+                    <input type="checkbox" id="remember">
+                    <label for="remember">Запомнить меня</label>
+                </div>
+                <a class="forgot-password" id="openForgotPassword">Забыли пароль?</a>
+            </div>
+            
+            <button type="submit" class="btn">Войти</button>
+        </form>
+        
+        <div class="register-link">
+            Еще нет аккаунта? <a id="openRegister">Зарегистрироваться</a>
+        </div>
+
+        <div style="margin-top:22px;padding-top:20px;border-top:1px solid #e3e8ee">
+          <div style="font-size:12px;color:#8a94a0;text-align:center;margin-bottom:12px;text-transform:uppercase;letter-spacing:.5px">Без регистрации</div>
+          <a href="https://www.chmng.ru/pokazania" style="display:block;text-align:center;width:100%;padding:13px;border-radius:10px;background:#134869;color:#fff;text-decoration:none;font-weight:600;font-size:15px;margin-bottom:10px"><i class="fas fa-gauge-high"></i> Передать показания</a>
+          <a href="https://www.chmng.ru/oplata/" style="display:block;text-align:center;width:100%;padding:13px;border-radius:10px;background:#fff;color:#134869;border:2px solid #134869;text-decoration:none;font-weight:600;font-size:15px"><i class="fas fa-credit-card"></i> Оплата за газ</a>
+        </div>
+    </div>
+    
+    <div class="brand-section">
+		<img style="width: 400px !important;" src="img/logo_lugansk_light.png?v=3" alt="Луганскгаз" class="logo">
+        <div class="features">
+			<div style="margin-top: 0px !important" class="feature">
+                <span class="feature-icon"><i class="fas fa-check"></i></span>
+                <span>Управляйте своими счетами онлайн</span>
+            </div>
+            <div class="feature">
+                <span class="feature-icon"><i class="fas fa-check"></i></span>
+                <span>Просматривайте историю платежей</span>
+            </div>
+            <div class="feature">
+                <span class="feature-icon"><i class="fas fa-check"></i></span>
+                <span>Подавайте показания счетчиков</span>
+            </div>
+            <div class="feature">
+                <span class="feature-icon"><i class="fas fa-check"></i></span>
+                <span>Получайте уведомления и акции</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Первое модальное окно (существующее) -->
+<div class="modal-overlay" id="firstModal">
+    <div class="modal-container">
+        <div class="modal-header">
+
+            <h2 class="modal-title">Уважаемые абоненты!</h2>
+        </div>
+        <div style="width: 100%;" class="modal-content">
+            <p>Уведомляем Вас о проведении технических работ. Возможны сбои в работе личного кабинета. Приносим извинения за предоставленные неудобства.</p>
+			<button class="modal-btn" onclick="closeFirstModal()">Ок</button>
+		 </div>
+
+    </div>
+</div>
+
+
+
+<style>
+/* Стили для модальных окон */
+.modal-overlay {
+    display: none;
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(0, 0, 0, 0.7);
+    backdrop-filter: blur(5px);
+    z-index: 9999;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    transition: opacity 0.3s ease;
+}
+
+.modal-container {
+    background: white;
+    border-radius: 16px;
+    max-width: 500px;
+    width: 90%;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+    animation: modalSlideIn 0.4s ease;
+    overflow: hidden;
+}
+
+@keyframes modalSlideIn {
+    from {
+        transform: translateY(-50px);
+        opacity: 0;
+    }
+    to {
+        transform: translateY(0);
+        opacity: 1;
+    }
+}
+
+.modal-header {
+    background: linear-gradient(135deg, #2373A4 0%, #1a5a7a 100%);
+    color: white;
+    padding: 24px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.modal-icon {
+    font-size: 32px;
+    background: rgba(255, 255, 255, 0.2);
+    width: 50px;
+    height: 50px;
+    border-radius: 25px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.modal-title {
+    margin: 0;
+    font-size: 1.5rem;
+    font-weight: 600;
+    color: white;
+}
+
+.modal-content {
+    padding: 24px;
+    font-size: 1.1rem;
+    line-height: 1.6;
+    color: #333;
+}
+
+.modal-content p {
+    margin: 0;
+}
+
+.modal-footer {
+    padding: 0 24px 24px 24px;
+    display: flex;
+    justify-content: flex-end;
+}
+
+.modal-btn {
+    background: linear-gradient(135deg, #2373A4 0%, #1a5a7a 100%);
+    color: white;
+    border: none;
+    padding: 12px 40px;
+    border-radius: 30px;
+    font-size: 1.1rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    box-shadow: 0 4px 15px rgba(35, 115, 164, 0.3);
+}
+
+.modal-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 20px rgba(35, 115, 164, 0.4);
+}
+
+.modal-btn:active {
+    transform: translateY(0);
+}
+
+/* Стили для кнопки просмотра пароля */
+.toggle-password {
+    position: absolute;
+    right: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    cursor: pointer;
+    color: #999;
+    font-size: 1.1rem;
+    transition: color 0.3s ease;
+    z-index: 2;
+    background: white;
+    padding: 0 5px;
+}
+
+.toggle-password:hover {
+    color: #2373A4;
+}
+
+/* Адаптация input-with-icon для размещения кнопки просмотра */
+.input-with-icon {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.input-with-icon input {
+    width: 100%;
+    padding-right: 70px !important; /* Увеличиваем отступ справа для кнопки просмотра */
+}
+
+/* Адаптивность для модальных окон */
+@media (max-width: 768px) {
+    .modal-header {
+        padding: 20px;
+    }
+    
+    .modal-icon {
+        width: 40px;
+        height: 40px;
+        font-size: 24px;
+    }
+    
+    .modal-title {
+        font-size: 1.2rem;
+    }
+    
+    .modal-content {
+        padding: 20px;
+        font-size: 1rem;
+    }
+    
+    .modal-btn {
+        width: 100%;
+        padding: 12px;
+    }
+    
+    .input-with-icon input {
+        padding-right: 60px !important;
+    }
+    
+    .toggle-password {
+        right: 8px;
+    }
+}
+
+/* mobile-modal-scroll-fix: модалки скроллятся на мобилке, кнопка не уезжает под экран */
+.modal{align-items:flex-start!important;overflow-y:auto!important;-webkit-overflow-scrolling:touch;padding:20px 12px!important}
+.modal-content{margin-top:auto!important;margin-bottom:auto!important}
+</style>
+
+<script>
+// Функция для переключения видимости пароля
+function togglePasswordVisibility() {
+    const passwordInput = document.getElementById('password');
+    const toggleIcon = document.querySelector('.toggle-password i');
+    
+    if (passwordInput.type === 'password') {
+        passwordInput.type = 'text';
+        toggleIcon.classList.remove('fa-eye-slash');
+        toggleIcon.classList.add('fa-eye');
+    } else {
+        passwordInput.type = 'password';
+        toggleIcon.classList.remove('fa-eye');
+        toggleIcon.classList.add('fa-eye-slash');
+    }
+}
+
+// Функция для закрытия первого модального окна и показа второго
+function closeFirstModal() {
+    const firstModal = document.getElementById('firstModal');
+    if (firstModal) {
+        firstModal.style.opacity = '0';
+        setTimeout(() => {
+            firstModal.style.display = 'none';
+            // Показываем второе модальное окно
+            showTechnicalModal();
+        }, 300);
+    }
+}
+
+// Функция для показа второго модального окна
+function showTechnicalModal() {
+    const technicalModal = document.getElementById('technicalModal');
+    if (technicalModal) {
+        technicalModal.style.display = 'flex';
+        setTimeout(() => {
+            technicalModal.style.opacity = '1';
+        }, 10);
+    }
+}
+
+// Функция для закрытия второго модального окна
+function closeTechnicalModal() {
+    const technicalModal = document.getElementById('technicalModal');
+    if (technicalModal) {
+        technicalModal.style.opacity = '0';
+        setTimeout(() => {
+            technicalModal.style.display = 'none';
+        }, 300);
+    }
+}
+
+// Функция для проверки, показывать ли модальные окна
+function shouldShowModals() {
+    // Проверяем, были ли уже показаны окна в этой сессии
+    const modalsShown = sessionStorage.getItem('modalsShown');
+    if (!modalsShown) {
+        return true;
+    }
+    return false;
+}
+
+// Автоматическое отображение модальных окон при загрузке страницы
+document.addEventListener('DOMContentLoaded', function() {
+    // Проверяем, нужно ли показывать окна
+    if (shouldShowModals()) {
+        // Отмечаем, что окна были показаны
+      /*  sessionStorage.setItem('modalsShown', 'true');
+        
+        // Показываем первое модальное окно через небольшую задержку
+        setTimeout(() => {
+            const firstModal = document.getElementById('firstModal');
+            if (firstModal) {
+                firstModal.style.display = 'flex';
+                setTimeout(() => {
+                    firstModal.style.opacity = '1';
+                }, 10);
+            }
+}, 500); */
+    }
+});
+
+// Если первое модальное окно не нужно, можно сразу показывать второе
+// Раскомментируйте эту функцию, если первое окно не требуется
+/*
+function showOnlyTechnicalModal() {
+    if (shouldShowModals()) {
+        sessionStorage.setItem('modalsShown', 'true');
+        setTimeout(() => {
+            const technicalModal = document.getElementById('technicalModal');
+            if (technicalModal) {
+                technicalModal.style.display = 'flex';
+                setTimeout(() => {
+                    technicalModal.style.opacity = '1';
+                }, 10);
+            }
+        }, 500);
+    }
+}
+
+// Вызовите showOnlyTechnicalModal() вместо showFirstModal()
+*/
+</script>
+
+<!-- ЧМНГ: быстрый доступ без регистрации (мобильная шторка) -->
+<div id="noregSheet" class="nors">
+  <div class="nors-backdrop"></div>
+  <div class="nors-card">
+    <button class="nors-close" aria-label="Закрыть" onclick="norsClose()">&times;</button>
+    <div class="nors-handle"></div>
+    <div class="nors-ico"><i class="fas fa-bolt"></i></div>
+    <div class="nors-title">Без регистрации</div>
+    <div class="nors-sub">Можно передать показания прибора учёта газа или произвести оплату за потребленный природный газ не заходя в личный кабинет.</div>
+    <a class="nors-btn nors-primary" href="https://www.chmng.ru/pokazania"><i class="fas fa-gauge-high"></i>&nbsp; Передать показания</a>
+    <a class="nors-btn nors-secondary" href="https://www.chmng.ru/oplata/"><i class="fas fa-credit-card"></i>&nbsp; Оплата за газ</a>
+    <button class="nors-skip" onclick="norsClose()">Пропустить</button>
+  </div>
+</div>
+<style>
+.nors{display:none}
+.nors-backdrop{position:fixed;inset:0;background:rgba(10,30,45,.5);z-index:100000;opacity:0;transition:opacity .28s ease}
+.nors-card{position:fixed;left:0;right:0;bottom:0;z-index:100001;background:#fff;border-radius:22px 22px 0 0;padding:20px 20px calc(18px + env(safe-area-inset-bottom));box-shadow:0 -12px 40px rgba(10,30,45,.28);transform:translateY(110%);transition:transform .34s cubic-bezier(.22,1,.36,1);text-align:center}
+.nors.show .nors-backdrop{opacity:1}
+.nors.show .nors-card{transform:translateY(0)}
+.nors-handle{width:42px;height:4px;border-radius:4px;background:#d3dbe2;margin:2px auto 14px}
+.nors-close{position:absolute;top:10px;right:14px;background:none;border:none;font-size:28px;line-height:1;color:#9aa7b2;cursor:pointer}
+.nors-ico{width:56px;height:56px;border-radius:50%;background:#eaf1f6;color:#2373A4;font-size:24px;line-height:56px;margin:0 auto 12px}
+.nors-title{font-size:20px;font-weight:700;color:#134869;margin-bottom:6px}
+.nors-sub{font-size:14px;color:#5a6b78;line-height:1.5;margin:0 auto 18px;max-width:320px}
+.nors-btn{display:block;text-align:center;width:100%;padding:14px;border-radius:12px;text-decoration:none;font-weight:600;font-size:16px;margin-bottom:10px}
+.nors-primary{background:#134869;color:#fff}
+.nors-secondary{background:#fff;color:#134869;border:2px solid #134869}
+.nors-skip{display:block;width:100%;background:none;border:none;color:#9aa7b2;font-size:14px;padding:8px;margin-top:2px;cursor:pointer;font-family:inherit}
+@media(max-width:768px){.nors.show{display:block}}
+</style>
+<script>
+function norsClose(){var s=document.getElementById('noregSheet');if(s)s.classList.remove('show')}
+document.addEventListener('DOMContentLoaded',function(){
+  var s=document.getElementById('noregSheet'); if(!s) return;
+  s.querySelector('.nors-backdrop').addEventListener('click',norsClose);
+  if(!(window.matchMedia && window.matchMedia('(max-width:768px)').matches)) return; // только мобилка
+  var startedAt=Date.now(), seen=false;
+  (function loop(){
+    var wm=document.getElementById('welcomeModal');
+    var vis = wm && getComputedStyle(wm).display!=='none';
+    if(vis){ seen=true; setTimeout(loop,400); return; }           // welcome виден — ждём закрытия
+    if(!seen && (Date.now()-startedAt)<2500){ setTimeout(loop,200); return; } // ещё не появлялся — ждём появления
+    s.classList.add('show');                                       // закрыт (или не появился) — показываем шторку
+  })();
+});
+</script>
+
+    <!-- Модальное окно приветствия -->
+    <style id="hide-welcome-modal">#welcomeModal{display:none !important;}</style>
+    <div class="modal welcome-modal" id="welcomeModal">
+        <div class="modal-content">
+			<div style="margin-top: 10px !important; margin-bottom: 0 !important;" class="welcome-icon">
+				<img style="width: 260px; max-width: 80%; height: auto; display: block; margin: 0 auto;" src="img/logo_lugansk.png?v=3">
+            </div>
+            <h2 class="modal-title" style="display:none">Добро пожаловать в обновленный личный кабинет!</h2>
+           <!-- <p class="modal-description">Не переживайте, мы обновили интерфейс и добавили несколько новых фишек для вашего удобства.</p> !-->
+            
+            <ul class="new-features" style="margin-top: 8px;">
+                <li><i class="fas fa-check-circle"></i> Упрощенный процесс входа и регистрации</li>
+                <li><i class="fas fa-check-circle"></i> Восстановление пароля в один клик</li>
+                <li><i class="fas fa-check-circle"></i> Современный и интуитивно понятный дизайн</li>
+                <li><i class="fas fa-check-circle"></i> Улучшенная безопасность ваших данных</li>
+            </ul>
+            
+            <button type="button" class="btn" id="closeWelcome">Понятно, начать работу</button>
+        </div>
+    </div>
+
+    <!-- Модальное окно регистрации -->
+    <div class="modal" id="registerModal">
+        <div class="modal-content">
+            <span class="close-btn" id="closeRegister">&times;</span>
+            <h2 class="modal-title">Регистрация</h2>
+            <form id="registerForm">
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="firstName">Имя</label>
+                        <div class="input-with-icon">
+                            <span class="input-icon"><i class="fas fa-user"></i></span>
+                            <input type="text" id="firstName" placeholder="Введите ваше имя" required>
+                            <span class="validation-icon"><i class="fas fa-exclamation-circle"></i></span>
+                        </div>
+                        <div class="error-message" id="firstNameError">Имя должно содержать минимум 2 символа</div>
+                    </div>
+                    <div class="form-group">
+                        <label for="lastName">Фамилия</label>
+                        <div class="input-with-icon">
+                            <span class="input-icon"><i class="fas fa-user"></i></span>
+                            <input type="text" id="lastName" placeholder="Введите вашу фамилию" required>
+                            <span class="validation-icon"><i class="fas fa-exclamation-circle"></i></span>
+                        </div>
+                        <div class="error-message" id="lastNameError">Фамилия должна содержать минимум 2 символа</div>
+                    </div>
+                </div>
+                
+                <div class="form-group">
+                    <label for="email">Электронная почта</label>
+                    <div class="input-with-icon">
+                        <span class="input-icon"><i class="fas fa-envelope"></i></span>
+                        <input type="email" id="email" placeholder="Введите вашу почту" required>
+                        <span class="validation-icon"><i class="fas fa-exclamation-circle"></i></span>
+                    </div>
+                    <div class="error-message" id="emailError">Пожалуйста, введите корректный email</div>
+                </div>
+                
+                <div class="form-group">
+                    <label for="phone">Телефон</label>
+                    <div class="input-with-icon">
+                        <span class="input-icon"><i class="fas fa-phone"></i></span>
+                        <input type="tel" id="phone" placeholder="+7 (___) ___ __ __" required>
+                        <span class="validation-icon"><i class="fas fa-exclamation-circle"></i></span>
+                    </div>
+                    <div class="phone-format">Формат: +7 (999) 999 99 99</div>
+                    <div class="error-message" id="phoneError">Пожалуйста, введите корректный номер телефона</div>
+                </div>
+                
+                <div class="form-group">
+                    <label for="regPassword">Пароль</label>
+                    <div class="input-with-icon">
+                        <span class="input-icon"><i class="fas fa-lock"></i></span>
+                        <input type="password" id="regPassword" placeholder="Придумайте пароль" required>
+                        <span class="validation-icon"><i class="fas fa-exclamation-circle"></i></span>
+                    </div>
+                    <div class="error-message" id="regPasswordError">Пароль должен содержать не менее 8 символов</div>
+                </div>
+                
+                <div class="form-group">
+                    <label for="confirmPassword">Подтверждение пароля</label>
+                    <div class="input-with-icon">
+                        <span class="input-icon"><i class="fas fa-lock"></i></span>
+                        <input type="password" id="confirmPassword" placeholder="Повторите пароль" required>
+                        <span class="validation-icon"><i class="fas fa-exclamation-circle"></i></span>
+                    </div>
+                    <div class="error-message" id="confirmPasswordError">Пароли не совпадают</div>
+                </div>
+                
+                <div class="terms-checkbox" id="termsContainer">
+                    <input type="checkbox" id="agreeTerms" required>
+                    <label for="agreeTerms">
+                        Я даю согласие на обработку персональных данных и принимаю <a href="/upload/Приложение_1_Политика_обработки_персональных_данных_в_ООО_ЧМНГ.pdf" target="_blank" class="terms-link">Политику обработки персональных данных</a> и 
+                        <a href="/upload/politics.pdf" target="_blank" class="terms-link">Политику конфиденциальности</a>
+                    </label>
+                </div>
+                <div class="terms-error" id="termsError">Необходимо принять условия использования</div>
+                
+                <button type="submit" class="btn" id="registerBtn" disabled>Зарегистрироваться</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Модальное окно восстановления пароля -->
+    <div class="modal" id="forgotPasswordModal">
+        <div class="modal-content">
+            <span class="close-btn" id="closeForgotPassword">&times;</span>
+            <h2 class="modal-title">Восстановление пароля</h2>
+            <p class="modal-description">Введите адрес электронной почты, указанный при регистрации. Мы вышлем вам инструкции по восстановлению пароля.</p>
+            
+            <form id="forgotPasswordForm">
+                <div class="form-group">
+                    <label for="recoveryEmail">Электронная почта</label>
+                    <div class="input-with-icon">
+                        <span class="input-icon"><i class="fas fa-envelope"></i></span>
+                        <input type="email" id="recoveryEmail" placeholder="Введите вашу почту" required>
+                        <span class="validation-icon"><i class="fas fa-exclamation-circle"></i></span>
+                    </div>
+                    <div class="error-message" id="recoveryEmailError">Пожалуйста, введите корректный email</div>
+                    <div class="success-message" id="recoverySuccess">Инструкции по восстановлению пароля отправлены на вашу почту!</div>
+                </div>
+                
+                <div class="btn-row">
+                    <button type="button" class="btn btn-secondary" id="backToLogin">Назад к входу</button>
+                    <button type="submit" class="btn">Восстановить пароль</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+                
+        // Ваш JavaScript код здесь...
+        const loginForm = document.getElementById('loginForm');
+        const registerForm = document.getElementById('registerForm');
+        const forgotPasswordForm = document.getElementById('forgotPasswordForm');
+
+        const welcomeModal = document.getElementById('welcomeModal');
+        const registerModal = document.getElementById('registerModal');
+        const forgotPasswordModal = document.getElementById('forgotPasswordModal');
+
+        const openRegisterBtn = document.getElementById('openRegister');
+        const closeRegisterBtn = document.getElementById('closeRegister');
+
+        const openForgotPasswordBtn = document.getElementById('openForgotPassword');
+        const closeForgotPasswordBtn = document.getElementById('closeForgotPassword');
+        const backToLoginBtn = document.getElementById('backToLogin');
+        const closeWelcomeBtn = document.getElementById('closeWelcome');
+
+        // Элементы для управления кнопкой регистрации
+        const agreeTermsCheckbox = document.getElementById('agreeTerms');
+        const registerBtn = document.getElementById('registerBtn');
+        const termsContainer = document.getElementById('termsContainer');
+        const termsError = document.getElementById('termsError');
+
+        // Функция для управления состоянием кнопки регистрации
+        function updateRegisterButtonState() {
+            const isTermsAccepted = agreeTermsCheckbox.checked;
+            
+            if (isTermsAccepted) {
+                registerBtn.disabled = false;
+                termsContainer.classList.remove('error');
+                termsError.style.display = 'none';
+            } else {
+                registerBtn.disabled = true;
+            }
+        }
+
+        // Обработчик изменения состояния чекбокса
+        agreeTermsCheckbox.addEventListener('change', updateRegisterButtonState);
+
+        // Функция для валидации поля в реальном времени
+        function validateField(field, validationFn, errorElement) {
+            const value = field.value.trim();
+            const isValid = validationFn(value);
+            
+            if (!isValid && value !== '') {
+                field.classList.add('input-error');
+                field.classList.remove('input-success');
+                field.classList.add('invalid');
+                field.classList.remove('valid');
+                errorElement.style.display = 'block';
+            } else if (isValid && value !== '') {
+                field.classList.remove('input-error');
+                field.classList.add('input-success');
+                field.classList.remove('invalid');
+                field.classList.add('valid');
+                errorElement.style.display = 'none';
+            } else {
+                field.classList.remove('input-error', 'input-success', 'invalid', 'valid');
+                errorElement.style.display = 'none';
+            }
+            
+            return isValid;
+        }
+
+        // Функции валидации
+        function validateUsername(username) {
+            return username.length >= 3;
+        }
+
+        function validatePassword(password) {
+            return password.length >= 4;
+        }
+
+        function validateName(name) {
+            return name.length >= 2;
+        }
+
+        function validateEmail(email) {
+            const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+            return emailRegex.test(email);
+        }
+
+        function validatePhone(phone) {
+            // Убираем все нецифровые символы для проверки
+            const cleanPhone = phone.replace(/\D/g, '');
+            return cleanPhone.length === 11 && cleanPhone.startsWith('7');
+        }
+
+        function validatePasswordMatch(password, confirmPassword) {
+            return password === confirmPassword;
+        }
+
+        // Маска для телефона
+        function createPhoneMask() {
+            const phoneInput = document.getElementById('phone');
+            
+            phoneInput.addEventListener('input', function(e) {
+                let value = e.target.value.replace(/\D/g, '');
+                
+                if (value.startsWith('7') || value.startsWith('8')) {
+                    value = '7' + value.substring(1);
+                } else if (value) {
+                    value = '7' + value;
+                }
+                
+                let formattedValue = '+7';
+                
+                if (value.length > 1) {
+                    formattedValue += ' (' + value.substring(1, 4);
+                }
+                if (value.length >= 5) {
+                    formattedValue += ') ' + value.substring(4, 7);
+                }
+                if (value.length >= 8) {
+                    formattedValue += ' ' + value.substring(7, 9);
+                }
+                if (value.length >= 10) {
+                    formattedValue += ' ' + value.substring(9, 11);
+                }
+                
+                e.target.value = formattedValue;
+            });
+            
+            phoneInput.addEventListener('keydown', function(e) {
+                if (e.key === 'Backspace') {
+                    e.target.value = e.target.value.replace(/\D/g, '');
+                    setTimeout(() => {
+                        let value = e.target.value.replace(/\D/g, '');
+                        if (value.startsWith('7') || value.startsWith('8')) {
+                            value = '7' + value.substring(1);
+                        } else if (value) {
+                            value = '7' + value;
+                        }
+                        
+                        let formattedValue = '+7';
+                        
+                        if (value.length > 1) {
+                            formattedValue += ' (' + value.substring(1, 4);
+                        }
+                        if (value.length >= 5) {
+                            formattedValue += ') ' + value.substring(4, 7);
+                        }
+                        if (value.length >= 8) {
+                            formattedValue += ' ' + value.substring(7, 9);
+                        }
+                        if (value.length >= 10) {
+                            formattedValue += ' ' + value.substring(9, 11);
+                        }
+                        
+                        e.target.value = formattedValue;
+                    }, 0);
+                }
+            });
+        }
+
+        // Функция для получения cookie
+        function getCookie(name) {
+            const matches = document.cookie.match(new RegExp(
+                "(?:^|; )" + name.replace(/([\.$?*|{}\(\)\[\]\\\/\+^])/g, '\\$1') + "=([^;]*)"
+            ));
+            return matches ? decodeURIComponent(matches[1]) : undefined;
+        }
+
+        // Функция для получения sessid
+        async function getBitrixSessid() {
+            // Способ 1: Если Bitrix загружен
+            if (typeof BX !== 'undefined' && BX.bitrix_sessid) {
+                return BX.bitrix_sessid();
+            }
+            
+            // Способ 2: Из cookie
+            const sessid = getCookie('bitrix_sessid');
+            if (sessid) {
+                return sessid;
+            }
+            
+            // Способ 3: Пробуем получить с главной страницы
+            try {
+                const response = await fetch('/');
+                const html = await response.text();
+                const match = html.match(/bitrix_sessid['"]\s*value=['"]([^'"]+)['"]/);
+                if (match && match[1]) {
+                    return match[1];
+                }
+            } catch (error) {
+                console.error('Failed to get sessid:', error);
+            }
+            
+            return '';
+        }
+
+        // Функция для отправки AJAX запросов
+        async function sendAuthRequest(action, data) {
+            const formData = new FormData();
+            
+            // Добавляем все данные из объекта
+            for (const key in data) {
+                if (data[key] !== undefined) {
+                    formData.append(key, data[key]);
+                }
+            }
+            
+            // Добавляем служебные поля
+            const sessid = await getBitrixSessid();
+            formData.append('sessid', sessid);
+            formData.append('action', action);
+            formData.append('ajax', 'Y');
+            
+            console.log('Отправка данных:', Object.fromEntries(formData));
+            
+            try {
+				const response = await fetch('/local/ajax/auth.php', {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                
+                const result = await response.json();
+                console.log('Ответ сервера:', result);
+                return result;
+            } catch (error) {
+                console.error('Auth request error:', error);
+                return { 
+                    success: false, 
+                    errors: ['Ошибка соединения с сервером: ' + error.message] 
+                };
+            }
+        }
+
+        // Функция для показа красивых уведомлений
+        function showNotification(type, title, message, duration = 5000) {
+            const container = document.getElementById('notificationContainer');
+            if (!container) {
+                // Создаем контейнер если его нет
+                const newContainer = document.createElement('div');
+                newContainer.id = 'notificationContainer';
+                newContainer.style.cssText = `
+                    position: fixed;
+                    top: 20px;
+                    right: 20px;
+                    z-index: 10000;
+                    max-width: 400px;
+                `;
+                document.body.appendChild(newContainer);
+            }
+            
+            const notification = document.createElement('div');
+            notification.className = `notification ${type}`;
+            
+            // Иконки для разных типов уведомлений
+            const icons = {
+                success: 'fas fa-check-circle',
+                error: 'fas fa-exclamation-circle',
+                info: 'fas fa-info-circle'
+            };
+            
+            notification.innerHTML = `
+                <div class="notification-icon animated">
+                    <i class="${icons[type]}"></i>
+                </div>
+                <div class="notification-content">
+                    <div class="notification-title">${title}</div>
+                    <div class="notification-message">${message}</div>
+                </div>
+                <button class="notification-close" onclick="this.parentElement.remove()">
+                    <i class="fas fa-times"></i>
+                </button>
+            `;
+            
+            document.getElementById('notificationContainer').appendChild(notification);
+            
+            // Показываем уведомление с анимацией
+            setTimeout(() => {
+                notification.classList.add('show');
+            }, 100);
+            
+            // Автоматическое закрытие
+            if (duration > 0) {
+                setTimeout(() => {
+                    closeNotification(notification);
+                }, duration);
+            }
+            
+            return notification;
+        }
+
+        // Функция для закрытия уведомления
+        function closeNotification(notification) {
+            notification.classList.remove('show');
+            setTimeout(() => {
+                if (notification.parentElement) {
+                    notification.remove();
+                }
+            }, 400);
+        }
+
+        // Функция для показа успешной регистрации
+        function showRegistrationSuccess(userData) {
+            if (userData.requires_verification) {
+                // Перенаправляем на страницу подтверждения email
+                window.location.href = `/email-verification/?email=${encodeURIComponent(userData.email)}&user_id=${userData.user_id}`;
+            } else {
+                // Стандартное поведение
+                const notification = showNotification(
+                    'success',
+                    'Регистрация прошла успешно!',
+                    `Добро пожаловать, ${userData.firstName} ${userData.lastName}!<br>Вы будете перенаправлены в личный кабинет...`,
+                    4000
+                );
+                
+                setTimeout(() => {
+                    window.location.href = '/personal/';
+                }, 4000);
+            }
+        }
+
+        // Функция для показа успешного входа
+        function showLoginSuccess() {
+            showNotification(
+                'success',
+                'Добро пожаловать!',
+                'Вход выполнен успешно! Перенаправляем в личный кабинет...',
+                3000
+            );
+        }
+
+        // Функция для показа ошибок
+        function showError(title, message, duration = 6000) {
+            showNotification(
+                'error',
+                title,
+                message,
+                duration
+            );
+        }
+
+        // Функция для показа информационного сообщения
+        function showInfo(title, message, duration = 4000) {
+            showNotification(
+                'info',
+                title,
+                message,
+                duration
+            );
+        }
+
+        // Функции для работы с подтверждением email
+        async function sendVerificationCode(email, userId = 0) {
+            try {
+                const response = await fetch('/local/ajax/auth.php', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                    },
+                    body: `action=send_verification&email=${encodeURIComponent(email)}&user_id=${userId}&sessid=${await getBitrixSessid()}`
+                });
+                
+                const result = await response.json();
+                return result;
+            } catch (error) {
+                console.error('Send verification code error:', error);
+                return { success: false, errors: ['Ошибка соединения с сервером'] };
+            }
+        }
+
+        async function verifyEmailCode(email, code, userId = 0) {
+            try {
+                const response = await fetch('/local/ajax/auth.php', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                    },
+                    body: `action=verify_email&email=${encodeURIComponent(email)}&code=${code}&user_id=${userId}&sessid=${await getBitrixSessid()}`
+                });
+                
+                const result = await response.json();
+                return result;
+            } catch (error) {
+                console.error('Verify email code error:', error);
+                return { success: false, errors: ['Ошибка соединения с сервером'] };
+            }
+        }
+
+        async function resendVerificationCode(email, userId = 0) {
+            try {
+                const response = await fetch('/local/ajax/auth.php', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                    },
+                    body: `action=resend_verification&email=${encodeURIComponent(email)}&user_id=${userId}&sessid=${await getBitrixSessid()}`
+                });
+                
+                const result = await response.json();
+                return result;
+            } catch (error) {
+                console.error('Resend verification code error:', error);
+                return { success: false, errors: ['Ошибка соединения с сервером'] };
+            }
+        }
+
+        // Добавляем валидацию в реальном времени для всех полей
+        document.addEventListener('DOMContentLoaded', function() {
+            // Инициализируем маску телефона
+            createPhoneMask();
+            
+            // Поля формы входа
+            const usernameField = document.getElementById('username');
+            const passwordField = document.getElementById('password');
+            
+            usernameField.addEventListener('input', function() {
+                validateField(this, validateUsername, document.getElementById('usernameError'));
+            });
+            
+            passwordField.addEventListener('input', function() {
+                validateField(this, validatePassword, document.getElementById('passwordError'));
+            });
+
+            // Поля формы регистрации
+            const firstNameField = document.getElementById('firstName');
+            const lastNameField = document.getElementById('lastName');
+            const emailField = document.getElementById('email');
+            const phoneField = document.getElementById('phone');
+            const regPasswordField = document.getElementById('regPassword');
+            const confirmPasswordField = document.getElementById('confirmPassword');
+            
+            firstNameField.addEventListener('input', function() {
+                validateField(this, validateName, document.getElementById('firstNameError'));
+            });
+            
+            lastNameField.addEventListener('input', function() {
+                validateField(this, validateName, document.getElementById('lastNameError'));
+            });
+            
+            emailField.addEventListener('input', function() {
+                validateField(this, validateEmail, document.getElementById('emailError'));
+            });
+            
+            phoneField.addEventListener('input', function() {
+                validateField(this, validatePhone, document.getElementById('phoneError'));
+            });
+            
+            regPasswordField.addEventListener('input', function() {
+                validateField(this, validatePassword, document.getElementById('regPasswordError'));
+                // Также проверяем совпадение паролей
+                if (confirmPasswordField.value.trim() !== '') {
+                    validateField(confirmPasswordField, 
+                        (value) => validatePasswordMatch(regPasswordField.value, value), 
+                        document.getElementById('confirmPasswordError')
+                    );
+                }
+            });
+            
+            confirmPasswordField.addEventListener('input', function() {
+                validateField(this, 
+                    (value) => validatePasswordMatch(regPasswordField.value, value), 
+                    document.getElementById('confirmPasswordError')
+                );
+            });
+
+            // Поле формы восстановления пароля
+            const recoveryEmailField = document.getElementById('recoveryEmail');
+            recoveryEmailField.addEventListener('input', function() {
+                validateField(this, validateEmail, document.getElementById('recoveryEmailError'));
+            });
+        });
+
+        // Показать модальное окно приветствия при загрузке страницы
+        document.addEventListener('DOMContentLoaded', function() {
+            setTimeout(function() {
+                welcomeModal.style.display = 'flex';
+            }, 500);
+        });
+
+        // Закрытие модального окна приветствия
+        closeWelcomeBtn.addEventListener('click', function() {
+            welcomeModal.style.display = 'none';
+        });
+
+        // Открытие модального окна регистрации
+        openRegisterBtn.addEventListener('click', function() {
+            registerModal.style.display = 'flex';
+            // Сбрасываем состояние кнопки при открытии модального окна
+            updateRegisterButtonState();
+        });
+
+        // Закрытие модального окна регистрации
+        closeRegisterBtn.addEventListener('click', function() {
+            registerModal.style.display = 'none';
+        });
+
+        // Открытие модального окна восстановления пароля
+        openForgotPasswordBtn.addEventListener('click', function() {
+            forgotPasswordModal.style.display = 'flex';
+        });
+
+        // Закрытие модального окна восстановления пароля
+        closeForgotPasswordBtn.addEventListener('click', function() {
+            forgotPasswordModal.style.display = 'none';
+            document.getElementById('recoverySuccess').style.display = 'none';
+        });
+
+        // Кнопка "Назад к входу" в форме восстановления пароля
+        backToLoginBtn.addEventListener('click', function() {
+            forgotPasswordModal.style.display = 'none';
+            document.getElementById('recoverySuccess').style.display = 'none';
+        });
+
+        // Закрытие модальных окон при клике вне их
+        window.addEventListener('click', function(event) {
+            if (event.target === welcomeModal) {
+                welcomeModal.style.display = 'none';
+            }
+            if (event.target === registerModal) {
+                registerModal.style.display = 'none';
+            }
+            if (event.target === forgotPasswordModal) {
+                forgotPasswordModal.style.display = 'none';
+                document.getElementById('recoverySuccess').style.display = 'none';
+            }
+        });
+
+        // Валидация формы входа
+        loginForm.addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            const username = document.getElementById('username');
+            const password = document.getElementById('password');
+            const remember = document.getElementById('remember').checked;
+            let isValid = true;
+            
+            // Валидация логина
+            if (!validateField(username, validateUsername, document.getElementById('usernameError'))) {
+                isValid = false;
+            }
+            
+            // Валидация пароля
+            if (!validateField(password, validatePassword, document.getElementById('passwordError'))) {
+                isValid = false;
+            }
+            
+            if (isValid) {
+                const loginBtn = loginForm.querySelector('button[type="submit"]');
+                const originalText = loginBtn.textContent;
+                loginBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Вход...';
+                loginBtn.disabled = true;
+                
+                try {
+                    const result = await sendAuthRequest('login', {
+                        username: username.value.trim(),
+                        password: password.value,
+                        remember: remember
+                    });
+                    
+                    if (result.success) {
+                        showLoginSuccess();
+                        if (result.redirectUrl) {
+                            setTimeout(() => {
+                                window.location.href = ('' + 'profile.php'); // ������������� �������: redirectUrl ������� ������ ����� (/nlkte/)
+                            }, 3000);
+                        }
+                    } else {
+                        if (result.requires_verification) {
+                            showError('Email не подтвержден', 'Пожалуйста, подтвердите ваш email перед входом');
+                            // Предлагаем перейти на страницу подтверждения
+                            setTimeout(() => {
+                                window.location.href = `/email-verification/?email=${encodeURIComponent(result.email)}&user_id=${result.user_id}`;
+                            }, 3000);
+                        } else {
+                            showError('Ошибка входа', result.errors.join('<br>'));
+                        }
+                    }
+                } catch (error) {
+                    console.error('Login error:', error);
+                    showError('Ошибка', 'Произошла ошибка при входе: ' + error.message);
+                } finally {
+                    loginBtn.textContent = originalText;
+                    loginBtn.disabled = false;
+                }
+            }
+        });
+
+        // Валидация формы регистрации
+        registerForm.addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            const firstName = document.getElementById('firstName');
+            const lastName = document.getElementById('lastName');
+            const email = document.getElementById('email');
+            const phone = document.getElementById('phone');
+            const regPassword = document.getElementById('regPassword');
+            const confirmPassword = document.getElementById('confirmPassword');
+            let isValid = true;
+            
+            // Сбрасываем предыдущие ошибки
+            document.querySelectorAll('.error-message').forEach(el => el.style.display = 'none');
+            document.querySelectorAll('input').forEach(el => {
+                el.classList.remove('input-error', 'input-success');
+            });
+
+            // Валидация имени
+            if (!firstName.value.trim() || firstName.value.trim().length < 2) {
+                document.getElementById('firstNameError').style.display = 'block';
+                firstName.classList.add('input-error');
+                isValid = false;
+            }
+
+            // Валидация фамилии
+            if (!lastName.value.trim() || lastName.value.trim().length < 2) {
+                document.getElementById('lastNameError').style.display = 'block';
+                lastName.classList.add('input-error');
+                isValid = false;
+            }
+
+            // Валидация email
+            const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+            if (!email.value.trim() || !emailRegex.test(email.value)) {
+                document.getElementById('emailError').style.display = 'block';
+                email.classList.add('input-error');
+                isValid = false;
+            }
+
+            // Валидация телефона
+            const phoneDigits = phone.value.replace(/\D/g, '');
+            if (!phone.value.trim() || phoneDigits.length < 10) {
+                document.getElementById('phoneError').style.display = 'block';
+                phone.classList.add('input-error');
+                isValid = false;
+            }
+
+            // Валидация пароля
+            if (!regPassword.value || regPassword.value.length < 6) {
+                document.getElementById('regPasswordError').style.display = 'block';
+                regPassword.classList.add('input-error');
+                isValid = false;
+            }
+
+            // Подтверждение пароля
+            if (!confirmPassword.value || regPassword.value !== confirmPassword.value) {
+                document.getElementById('confirmPasswordError').style.display = 'block';
+                confirmPassword.classList.add('input-error');
+                isValid = false;
+            }
+
+            // Проверка согласия с условиями
+            if (!agreeTermsCheckbox.checked) {
+                termsContainer.classList.add('error');
+                termsError.style.display = 'block';
+                isValid = false;
+            }
+
+            if (!isValid) {
+                showError('Ошибка в форме', 'Пожалуйста, исправьте ошибки в форме перед отправкой');
+                return;
+            }
+            
+            // Если валидация прошла - отправляем
+            const registerBtn = document.getElementById('registerBtn');
+            const originalText = registerBtn.textContent;
+            registerBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Регистрация...';
+            registerBtn.disabled = true;
+            
+            try {
+                const result = await sendAuthRequest('register', {
+                    agree: document.getElementById('agreeTerms').checked ? '1' : '0',
+                    firstName: firstName.value.trim(),
+                    lastName: lastName.value.trim(),
+                    email: email.value.trim(),
+                    phone: phone.value.trim(),
+                    password: regPassword.value,
+                    confirmPassword: confirmPassword.value
+                });
+                
+                if (result.success) {
+                    // Используем обновленную функцию showRegistrationSuccess
+                    showRegistrationSuccess({
+                        firstName: firstName.value.trim(),
+                        lastName: lastName.value.trim(),
+                        email: email.value.trim(),
+                        user_id: result.user_id,
+                        requires_verification: result.requires_verification
+                    });
+                    registerModal.style.display = 'none';
+                    
+                    // Если не требуется верификация, делаем редирект
+                    if (!result.requires_verification) {
+                        setTimeout(() => {
+                            window.location.href = '/personal/';
+                        }, 4000);
+                    }
+                } else {
+                    showError('Ошибка регистрации', result.errors.join('<br>'));
+                }
+            } catch (error) {
+                console.error('Registration error:', error);
+                showError('Ошибка', 'Произошла ошибка при регистрации: ' + error.message);
+            } finally {
+                registerBtn.textContent = originalText;
+                registerBtn.disabled = false;
+            }
+        });
+
+        // Обработка формы восстановления пароля
+        forgotPasswordForm.addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            const recoveryEmail = document.getElementById('recoveryEmail');
+            let isValid = true;
+            
+            // Валидация email
+            if (!validateField(recoveryEmail, validateEmail, document.getElementById('recoveryEmailError'))) {
+                isValid = false;
+            }
+            
+            if (isValid) {
+                const recoverBtn = forgotPasswordForm.querySelector('button[type="submit"]');
+                const originalText = recoverBtn.textContent;
+                recoverBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Отправка...';
+                recoverBtn.disabled = true;
+                
+                try {
+                    const result = await sendAuthRequest('forgot', {
+                        email: recoveryEmail.value.trim()
+                    });
+                    
+                    if (result.success) {
+                        showInfo('Письмо отправлено', result.message);
+                        setTimeout(function() {
+                            forgotPasswordModal.style.display = 'none';
+                            document.getElementById('recoverySuccess').style.display = 'none';
+                        }, 3000);
+                    } else {
+                        showError('Ошибка', result.errors.join('<br>'));
+                    }
+                } catch (error) {
+                    console.error('Password recovery error:', error);
+                    showError('Ошибка', 'Произошла ошибка при восстановлении пароля: ' + error.message);
+                } finally {
+                    recoverBtn.textContent = originalText;
+                    recoverBtn.disabled = false;
+                }
+            }
+        });
+    </script>
+    <div id="notificationContainer"></div>
+    
+    </body>
+</html>

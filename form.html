@@ -1,0 +1,260 @@
+<link rel="icon" type="image/png"  href="favicon_pokaz.png">
+<!DOCTYPE html>
+<html xml:lang="ru" lang="ru" class="">
+<head>
+		<meta http-equiv="X-UA-Compatible" content="IE=edge">
+	<meta name="viewport" content="user-scalable=no, initial-scale=1.0, maximum-scale=1.0, width=device-width">
+	<meta name="HandheldFriendly" content="true" >
+	<meta name="MobileOptimized" content="width">
+	<meta name="apple-mobile-web-app-capable" content="yes">
+	<title>Показания</title>
+	<meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
+<meta name="robots" content="index, follow" />
+<meta name="keywords" content="Черноморнефтегаз, ЧМНГ, газоснабжение" />
+<meta name="description" content="ООО «‎ЧМНГ»" />
+<link href="/bitrix/cache/css/s1/landing24/template_eea40a034088b442f966ff93f72e4af5/template_eea40a034088b442f966ff93f72e4af5_v1.css?17926469912565" type="text/css" rel="stylesheet" data-template-style="true"/>
+</head>
+<body class="" >
+<main class="w-100 " >
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <base>
+
+
+	  <link href="assets/styles/styles.css" rel="stylesheet">
+  </head>
+  <body>
+    <div class="send__wrapper">
+      <div class="send__content container">
+        <div class="send__content__logo">
+          <img src="assets/images/logo.png" alt="ЧЕРНОМОРНЕФТЕГАЗ">
+        </div>
+		  <div style="z-index: 5" class="send__content__form send-meters__content__form">
+              <h1>Передать показания</h1>
+              <form action="response.php" method="POST">
+                  <div  class="send__content__form__field send__content__form__field_combobox" >
+                      <input
+                        aria-label="Выберите филиал"
+                        class="send__content__form__field_combobox__selected"
+                        name="branch"
+                        id="branch"
+                        value=""
+                        placeholder="Выберите филиал"
+                        required
+                        tabindex="0"
+                      />
+                      <ul class="send__content__form__field_combobox__options searchless">
+						  <li data-id="luganskgaz" data-value='«Луганскгаз» филиал ООО «ЧМНГ»'>«Луганскгаз» филиал ООО «ЧМНГ»</li>
+						  <li data-id="hersongaz" data-value='«Херсонгаз» филиал ООО «ЧМНГ»'>«Херсонгаз» филиал ООО «ЧМНГ»</li>
+						  <li data-id="zaporozhgaz" data-value='«Запорожгаз» филиал ООО «ЧМНГ»'>«Запорожгаз» филиал ООО «ЧМНГ»</li>
+						  <!-- Добавить новую строку -->
+						  <li data-id="donbassgaz" data-value='«Донбассгаз» филиал ООО «ЧМНГ»'>«Донбассгаз» филиал ООО «ЧМНГ»</li>
+						</ul>
+                  </div>
+
+                  <div class="send__content__form__field send__content__form__field_combobox send__content__form__hidden_input" style="display: none">
+                    <input
+                      aria-label="Выберите управление"
+                      class="send__content__form__field_combobox__selected"
+                      name="uch"
+                      id="uch"
+                      value=""
+                      placeholder="Выберите управление"
+                      required
+                      tabindex="0"
+                    />
+                    <ul class="send__content__form__field_combobox__options">
+                        
+                        <li onclick="changePlaceholder('81010ХХХХХХХ (12 символов)')" data-value="Алчевское управление (Алчевск)">Алчевское управление (Алчевск)</li>
+                        
+                        <li onclick="changePlaceholder('812828ХХХХХХ (12 символов)')" data-value="Алчевское управление (Славяносербск)">Алчевское управление (Славяносербск)</li>
+                        
+                        <li onclick="changePlaceholder('810202ХХХХХХ (12 символов)')" data-value="Антрацитовское управление (Антрацит)">Антрацитовское управление (Антрацит)</li>
+                        
+                        <li onclick="changePlaceholder('812323ХХХХХХ (12 символов)')" data-value="Антрацитовское управление (Ровеньки)">Антрацитовское управление (Ровеньки)</li>
+                        
+                        <li onclick="changePlaceholder('810808ХХХХХХ (12 символов)')" data-value="Краснодонское управление (Краснодон)">Краснодонское управление (Краснодон)</li>
+                        
+                        <li onclick="changePlaceholder('811616ХХХХХХ (12 символов)')" data-value="Краснодонское управление (Молодогвардейск)">Краснодонское управление (Молодогвардейск)</li>
+                        
+                        <li onclick="changePlaceholder('811919ХХХХХХ (12 символов)')" data-value="Краснодонское управление (Новосветловка)">Краснодонское управление (Новосветловка)</li>
+                        
+                        <li onclick="changePlaceholder('813232ХХХХХХ (12 символов)')" data-value="Краснодонское управление (Суходольск)">Краснодонское управление (Суходольск)</li>
+                        
+                        <li onclick="changePlaceholder('810909ХХХХХХ (12 символов)')" data-value="Краснолучское управление (Красный Луч)">Краснолучское управление (Красный Луч)</li>
+                        
+                        <li onclick="changePlaceholder('811313ХХХХХХ (12 символов)')" data-value="Краснолучское управление (Лутугино)">Краснолучское управление (Лутугино)</li>
+                        
+                        <li onclick="changePlaceholder('8111111ХХХХХ (12 символов)')" data-value="Лисичанское управление (Лисичанск)">Лисичанское управление (Лисичанск)</li>
+                        
+                        <li onclick="changePlaceholder('812222ХХХХХХ (12 символов)')" data-value="Лисичанское управление (Попасная)">Лисичанское управление (Попасная)</li>
+                        
+                        <li onclick="changePlaceholder('811212ХХХХХХ (12 символов)')" data-value="Луганский участок (Луганск, Юбилейное, Александровск, Дзержинское, Тепличное, Роскошное, Фабричное, Металист)">Луганский участок (Луганск, Юбилейное, Александровск, Дзержинское, Тепличное, Роскошное, Фабричное, Металист)</li>
+                        
+                        <li onclick="changePlaceholder('812929ХХХХХХ (12 символов)')" data-value="Луганский участок (Николаевка, Пионерское, Бурчак-Михайловка, Лобачево)">Луганский участок (Николаевка, Пионерское, Бурчак-Михайловка, Лобачево)</li>
+                        
+                        <li onclick="changePlaceholder('812121ХХХХХХ (12 символов)')" data-value="Луганский участок (Обозное, Глиняноое, Веселая гора, Приветное, Цветные пески, Стукалова балка, Светлое, Лиман, Шишковао, Раевка)">Луганский участок (Обозное, Глиняноое, Веселая гора, Приветное, Цветные пески, Стукалова балка, Светлое, Лиман, Шишковао, Раевка)</li>
+                        
+                        <li onclick="changePlaceholder('813333ХХХХХХ (12 символов)')" data-value="Луганский участок (Петровка)">Луганский участок (Петровка)</li>
+                        
+                        <li onclick="changePlaceholder('813535ХХХХХХ (12 символов)')" data-value="Луганский участок (Станица-Луганская)">Луганский участок (Станица-Луганская)</li>
+                        
+                        <li onclick="changePlaceholder('813636ХХХХХХ (12 символов)')" data-value="Луганский участок (Счастье)">Луганский участок (Счастье)</li>
+                        
+                        <li onclick="changePlaceholder('810303ХХХХХХ (12 символов)')" data-value="Марковское управление (Беловодск)">Марковское управление (Беловодск)</li>
+                        
+                        <li onclick="changePlaceholder('811414ХХХХХХ (12 символов)')" data-value="Марковское управление (Марковка)">Марковское управление (Марковка)</li>
+                        
+                        <li onclick="changePlaceholder('811515ХХХХХХ (12 символов)')" data-value="Марковское управление (Меловое)">Марковское управление (Меловое)</li>
+                        
+                        <li onclick="changePlaceholder('810404ХХХХХХ (12 символов)')" data-value="Новопсковское управление (Белокуракино)">Новопсковское управление (Белокуракино)</li>
+                        
+                        <li onclick="changePlaceholder('810505ХХХХХХ (12 символов)')" data-value="Новопсковское управление (Белолуцк)">Новопсковское управление (Белолуцк)</li>
+                        
+                        <li onclick="changePlaceholder('811818ХХХХХХ (12 символов)')" data-value="Новопсковское управление (Новопсков)">Новопсковское управление (Новопсков)</li>
+                        
+                        <li onclick="changePlaceholder('812525ХХХХХХ (12 символов)')" data-value="Новопсковское управление (Сватово)">Новопсковское управление (Сватово)</li>
+                        
+                        <li onclick="changePlaceholder('813434ХХХХХХ (12 символов)')" data-value="Новопсковское управление (Троицк)">Новопсковское управление (Троицк)</li>
+                        
+                        <li onclick="changePlaceholder('811010ХХХХХХ (12 символов)')" data-value="Рубежанское управление (Кременная)">Рубежанское управление (Кременная)</li>
+                        
+                        <li onclick="changePlaceholder('812424ХХХХХХ (12 символов)')" data-value="Рубежанское управление (Рубежное)">Рубежанское управление (Рубежное)</li>
+                        
+                        <li onclick="changePlaceholder('812626ХХХХХХ (12 символов)')" data-value="Свердловское управление (Свердловск)">Свердловское управление (Свердловск)</li>
+                        
+                        <li onclick="changePlaceholder('812727ХХХХХХ (12 символов)')" data-value="Северодонецкое управление (Северодонецк)">Северодонецкое управление (Северодонецк)</li>
+                        
+                        <li onclick="changePlaceholder('811717ХХХХХХ (12 символов)')" data-value="Старобельское управление (Новоайдар)">Старобельское управление (Новоайдар)</li>
+                        
+                        <li onclick="changePlaceholder('813030ХХХХХХ (12 символов)')" data-value="Старобельское управление (Старобельск)">Старобельское управление (Старобельск)</li>
+                        
+                        <li onclick="changePlaceholder('810606ХХХХХХ (12 символов)')" data-value="Стахановское управление (Брянка)">Стахановское управление (Брянка)</li>
+                        
+                        <li onclick="changePlaceholder('810707ХХХХХХ (12 символов)')" data-value="Стахановское управление (Кировск)">Стахановское управление (Кировск)</li>
+                        
+                        <li onclick="changePlaceholder('812020ХХХХХХ (12 символов)')" data-value="Стахановское управление (Первомайск)">Стахановское управление (Первомайск)</li>
+                        
+                        <li onclick="changePlaceholder('813131ХХХХХХ (12 символов)')" data-value="Стахановское управление (Стаханов)">Стахановское управление (Стаханов)</li>
+                                            </ul>
+                </div>
+
+                <div class="send__content__form__field send__content__form__hidden_input" style="display: none">
+                    <input name="account-number" type="number" id="account-number" placeholder="Номер лицевого счета" aria-label="Номер лицевого счета" value="" required>
+                </div>
+
+                <div class="send__content__form__field send__content__form__hidden_input" style="display: none">
+                    <input name="meter-reading" type="number" id="meter-reading" placeholder="Текущие показания счетчика" aria-label="Текущие показания счетчика" value="" required>
+                </div>
+
+                <!-- Выбор счётчика (показывается только если по ЛС несколько рабочих счётчиков) -->
+                <div id="meterChooserBlock" style="display: none; margin-bottom: 14px;">
+                    <label for="meterSelect" style="display:block; font-weight:600; margin-bottom:6px; color:#134869;">Выберите счётчик</label>
+                    <select id="meterSelect" aria-label="Выберите счётчик" style="width:100%; padding:10px; border:1px solid #cfd8e3; border-radius:8px; background:#fff;"></select>
+                </div>
+                <input type="hidden" name="equipmUuid" id="equipmUuidField" value="">
+
+                <div class="send__content__form__field send__content__form__hidden_input" id="capthaCode" style="display: none">
+                  <input name="captcha_code" value="0473xw9wx33gsfqi6zcy2vm2m70um3bl" type="hidden">
+                  <input placeholder="Введите код" id="captcha_word" name="captcha_word" type="text" value="" required>
+                  <img src="/bitrix/tools/captcha.php?captcha_code=0473xw9wx33gsfqi6zcy2vm2m70um3bl">
+                </div>
+
+                  <div class="send__content__form__field send__content__form__field_checkbox">
+                    <input type="checkbox" id="consent" name="consent" value="1" class="send__content__form__field_checkbox_input" aria-label="Даю согласие на обработку персональных данных" required>
+                    <label for="consent">Даю согласие на обработку персональных данных</label>
+                  </div>
+
+                  <button type="submit" class="send__content__form__field_button">Передать показания</button>
+                  <div class="loader-container"><span class="loader"></span></div>
+                  <div class="error-container">
+                      <span>Ошибка</span>
+                      <button class="close-btn">×</button>
+                  </div>
+              </form>
+        </div>
+
+        <div style="z-index: 5; display: none" class="send__content__form check__content__form">
+          <h1>Проверьте данные</h1>
+          <form action="response.php" method="POST">
+            <div class="send__content__form__field">
+              <span>Филиал:</span>
+              <span class="send__content__form__field_value"></span>
+              <input aria-label="Филиал" type="text" id="branch" name="branch" hidden>
+            </div>
+
+            <div class="send__content__form__field">
+              <span>Участок:</span>
+              <span class="send__content__form__field_value"></span>
+              <input aria-label="Участок" type="text" id="section" name="uch" hidden>
+            </div>
+
+            <div class="send__content__form__field">
+              <span>Лицевой счет:</span>
+              <span class="send__content__form__field_value"></span>
+              <input aria-label="Лицевой счет" type="text" id="account-number" name="account-number" hidden>
+            </div>
+
+            <div class="send__content__form__field meter-old">
+              <span>Предыдущие показания:</span>
+              <span class="send__content__form__field_value"></span>м3
+              <input aria-label="Предыдущие показания" type="text" id="meter-old" name="meter-old" hidden>
+            </div>
+
+            <div class="send__content__form__field meter-new">
+              <span>Новые показания:</span>
+              <span class="send__content__form__field_value"></span>м3
+              <input aria-label="Новые показания" type="text" id="meter-new" name="meter-new" hidden>
+            </div>
+
+            <div class="send__content__form__field">
+              <span>Дата:</span>
+              <span class="send__content__form__field_value"></span>
+              <input aria-label="Дата" type="text" id="data" name="data" hidden>
+            </div>
+
+              <input type="hidden" id="equipmUuid" name="equipmUuid">
+              <input type="hidden" id="abonentUuid" name="abonentUuid">
+              <input type="hidden" name="sendEquipments" value="1">
+
+            <div class="check__content__form__buttons">
+              <a  href="/pokazania" class="send__content__form__field_button" role="button">Вернуться назад</a>
+              <button type="submit" class="send__content__form__field_button">Отправить</button>
+            </div>
+            <div class="loader-container"><span class="loader"></span></div>
+            <div class="error-container"><span>Ошибка</span></div>
+          </form>
+        </div>
+
+        <div  style="z-index: 5; display: none"  class="send__content__form accept__content__form">
+          <form>
+            <div class="check-block">
+              <svg viewBox="0 0 96 96" xmlns="http://www.w3.org/2000/svg">
+                <path d="M45.12 8.096c-12.707 1.118-23.47 7.412-30.39 17.772-11.533 17.266-7.883 40.474 8.401 53.427 17.273 13.74 42.411 10.864 56.164-6.426 14.527-18.263 10.388-44.944-9.005-58.041-4.953-3.346-10.22-5.396-16.318-6.353-1.978-.311-7.127-.531-8.852-.379m22.542 24.138c.98.345 1.67.941 2.185 1.885.574 1.053.635 2.574.142 3.504-.17.32-6.442 6.748-13.938 14.284-14.709 14.787-14.267 14.389-15.978 14.397-1.665.009-1.767-.071-8.027-6.343-3.901-3.907-5.872-5.995-6.039-6.396-.338-.815-.313-2.445.052-3.245.375-.824 1.371-1.718 2.318-2.08.871-.333 2.154-.263 3.005.162.296.148 2.356 2.08 4.578 4.292L40 56.717l12.122-12.118c6.668-6.666 12.158-12.12 12.2-12.121.043-.002.366-.107.718-.233.83-.3 1.794-.304 2.622-.011"/>
+              </svg>
+              <h1>Ваши показания приняты!</h1>
+              <h3 class="check-block__payment"></h3>
+              <h2 class="check-block__payment_sum"></h2>
+              <h3 class="check-block__description"></h3>
+            </div>
+            <a id="payFromReadings" href="https://www.chmng.ru/oplata/" class="send__content__form__field_button" role="button" style="display:none;background:#134869;color:#fff;border-color:#134869">Оплатить за газ</a>
+            <a href="/" class="send__content__form__field_button" role="button">Перейти на сайт</a>
+          </form>
+        </div>
+      </div>
+        <span style="text-align: center; margin-bottom: 1em;">
+           <a style="color: rgba(19, 72, 105, 0.9); text-decoration: none;" href="/upload/Приложение_1_Политика_обработки_персональных_данных_в_ООО_ЧМНГ.pdf">Политика обработки персональных данных</a>
+      </span>
+    </div>
+
+    <script src="assets/scripts/send-form.js?v=20261005pay"></script>
+    <script>
+      function changePlaceholder(mask) {
+        document.getElementById("account-number").placeholder = mask;
+      }
+    </script>
+  </body>
+</html>

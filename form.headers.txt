@@ -1,0 +1,18 @@
+HTTP/2 200 
+server: ddos-guard
+set-cookie: __ddg8_=AnEdK5FiyWebnhPK; Domain=.chmng.ru; Path=/; Expires=Sat, 21-Nov-2026 12:00:26 GMT
+set-cookie: __ddg10_=1795261226; Domain=.chmng.ru; Path=/; Expires=Sat, 21-Nov-2026 12:00:26 GMT
+set-cookie: __ddg9_=4.249.22.194; Domain=.chmng.ru; Path=/; Expires=Sat, 21-Nov-2026 12:00:26 GMT
+content-security-policy: upgrade-insecure-requests;
+set-cookie: __ddg1_=jdJUMQt88Po2I3TPTGr0; Domain=.chmng.ru; HttpOnly; Path=/; Expires=Sun, 21-Nov-2027 11:40:26 GMT
+date: Sat, 21 Nov 2026 11:40:18 GMT
+content-type: text/html; charset=UTF-8
+expires: Thu, 19 Nov 1981 08:52:00 GMT
+cache-control: no-store, no-cache, must-revalidate
+pragma: no-cache
+strict-transport-security: max-age=31536000; includeSubDomains; preload
+x-content-type-options: nosniff
+referrer-policy: origin
+x-frame-options: SAMEORIGIN
+set-cookie: PHPSESSID=FmrndZvgCakJxmYhMbCYknJVdd3KKmRR; expires=Mon, 23 Nov 2026 11:40:27 GMT; Max-Age=172800; path=/; domain=www.chmng.ru; HttpOnly; Secure; SameSite=Strict
+

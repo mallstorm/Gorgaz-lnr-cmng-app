@@ -1,0 +1,2 @@
+/bitrix/tools/captcha.php?captcha_code=0473xw9wx33gsfqi6zcy2vm2m70um3bl
+assets/scripts/send-form.js?v=20261005pay
