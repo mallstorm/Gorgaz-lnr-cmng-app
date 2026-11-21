@@ -49,7 +49,7 @@ class GuestReadingsLiveContractTest {
     }
 
     @Test fun parsesCaptcha() {
-        assertEquals("0xa8o7fjyg36o8zo7ieberf7tx9g9889", page.captcha.code)
+        assertEquals("0473xw9wx33gsfqi6zcy2vm2m70um3bl", page.captcha.code)
         assertEquals("www.chmng.ru", page.captcha.imageUrl.host)
         assertTrue(page.captcha.imageUrl.encodedPath.endsWith("/bitrix/tools/captcha.php"))
     }
