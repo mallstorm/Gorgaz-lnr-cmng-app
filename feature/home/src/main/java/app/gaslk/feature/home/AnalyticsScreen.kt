@@ -1,6 +1,12 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package app.gaslk.feature.home
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.text.BasicText
+import app.gaslk.core.designsystem.GasTopBarTitle
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
@@ -131,7 +137,7 @@ fun AnalyticsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Расход газа") },
+                title = { GasTopBarTitle("Расход газа") },
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.Outlined.ArrowBack, contentDescription = "Назад") }
                 },
@@ -245,15 +251,15 @@ private fun AccountScopeCard(snapshot: DashboardSnapshot) = SectionCard {
         Column(Modifier.weight(1f)) {
             Text("Объект анализа", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(snapshot.profile.address ?: "Текущий объект", fontWeight = FontWeight.SemiBold)
+            Text(maskAccount(snapshot.profile.accountNumber), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Text(maskAccount(snapshot.profile.accountNumber), style = MaterialTheme.typography.labelMedium)
     }
 }
 
 @Composable
 private fun RangeSelector(range: String, onRange: (String) -> Unit) = SectionCard {
     Text("Период анализа", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         listOf("6" to "6 мес.", "12" to "12 мес.", "all" to "Всё").forEach { (key, label) ->
             FilterChip(
                 selected = range == key,
@@ -296,7 +302,16 @@ private fun MetricCard(label: String, value: String, modifier: Modifier = Modifi
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            BasicText(
+                text = value,
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                ),
+                maxLines = 1,
+                softWrap = false,
+                autoSize = TextAutoSize.StepBased(minFontSize = 13.sp, maxFontSize = 22.sp, stepSize = 0.5.sp),
+            )
         }
     }
 }

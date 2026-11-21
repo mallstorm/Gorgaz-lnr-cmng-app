@@ -1,6 +1,7 @@
 package app.gaslk.feature.home
 
 import androidx.compose.foundation.Image
+import app.gaslk.core.designsystem.GasTopBarTitle
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -135,7 +136,7 @@ fun EquipmentScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Приборы учёта") },
+                title = { GasTopBarTitle("Приборы учёта") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.Outlined.ArrowBack, contentDescription = "Назад")
@@ -223,7 +224,7 @@ private fun EquipmentContent(state: EquipmentUiState.Content, modifier: Modifier
                         )
                     }
                     HorizontalDivider()
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         SummaryChip("Всего", state.items.size, MaterialTheme.colorScheme.secondaryContainer, Modifier.weight(1f))
                         SummaryChip("Просрочено", overdue, MaterialTheme.colorScheme.errorContainer, Modifier.weight(1f))
                         SummaryChip("До 90 дней", dueSoon, MaterialTheme.colorScheme.tertiaryContainer, Modifier.weight(1f))
@@ -256,10 +257,10 @@ private fun EquipmentContent(state: EquipmentUiState.Content, modifier: Modifier
 
 @Composable
 private fun SummaryChip(label: String, value: Int, color: Color, modifier: Modifier = Modifier) {
-    Surface(modifier = modifier, shape = MaterialTheme.shapes.medium, color = color) {
+    Surface(modifier = modifier.fillMaxHeight(), shape = MaterialTheme.shapes.medium, color = color) {
         Column(Modifier.padding(10.dp)) {
-            Text(value.toString(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            Text(label, style = MaterialTheme.typography.labelSmall)
+            Text(value.toString(), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -279,10 +280,10 @@ private fun MeterDetailsCard(
         MeterVisualKind.GENERIC -> R.drawable.ic_meter_generic
     }
 
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(verticalAlignment = Alignment.Top) {
         Surface(
-            modifier = Modifier.size(88.dp),
-            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier.size(64.dp),
+            shape = RoundedCornerShape(16.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
             Image(
@@ -295,9 +296,9 @@ private fun MeterDetailsCard(
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
                 meter.name,
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
@@ -317,8 +318,9 @@ private fun MeterDetailsCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            // Badge under the text: a third column squeezed the name on narrow screens.
+            VerificationBadge(verificationEnabled, overdue, dueSoon, date != null)
         }
-        VerificationBadge(verificationEnabled, overdue, dueSoon, date != null)
     }
 
     HorizontalDivider()

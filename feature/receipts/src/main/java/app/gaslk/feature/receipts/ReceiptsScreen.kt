@@ -1,6 +1,9 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package app.gaslk.feature.receipts
 
 import android.content.Intent
+import app.gaslk.core.designsystem.GasTopBarTitle
 import android.graphics.Bitmap
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
@@ -82,7 +85,7 @@ fun ReceiptsScreen(onSessionEnded: () -> Unit, vm: ReceiptsViewModel = hiltViewM
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
-                title = { Text("Квитанции") },
+                title = { GasTopBarTitle("Квитанции") },
                 actions = {
                     IconButton(onClick = vm::retry) {
                         Icon(Icons.Outlined.Refresh, contentDescription = "Обновить квитанции")
@@ -192,7 +195,7 @@ private fun ReceiptRow(receipt: Receipt, anyBusy: Boolean, busy: Boolean, archiv
         }
         if (busy) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Button(onClick = { open(receipt) }, enabled = !anyBusy) {
             Icon(Icons.Outlined.Visibility, contentDescription = null)
             Spacer(Modifier.width(6.dp))

@@ -36,6 +36,7 @@ import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.*
 import app.gaslk.core.designsystem.GasTheme
+import app.gaslk.core.designsystem.GasTopBarTitle
 import app.gaslk.core.designsystem.HouseLoadingBackdrop
 import app.gaslk.core.reminders.ReminderNavigation
 import app.gaslk.core.security.DeviceUnlockPolicy
@@ -244,7 +245,7 @@ private fun CompatibilityPane(message: String, retry: () -> Unit, logout: () -> 
             tint = MaterialTheme.colorScheme.primary,
         )
         Text("Требуется проверка совместимости", style = MaterialTheme.typography.titleLarge)
-        Text(message)
+        Text(message, textAlign = TextAlign.Center)
         Button(onClick = retry) { Text("Проверить снова") }
         TextButton(onClick = logout) { Text("Выйти") }
     }
@@ -420,7 +421,7 @@ private fun RailItem(
         selected = current == target,
         onClick = { nav.navigateMain(target) },
         icon = { Icon(icon, contentDescription = null) },
-        label = { Text(label) },
+        label = { Text(label, maxLines = 1) },
         alwaysShowLabel = true,
     )
 }
@@ -474,7 +475,7 @@ private fun RowScope.BottomItem(
                 imageVector = icon,
                 contentDescription = null,
                 tint = contentColor,
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp),
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
             )
         }
         Text(
@@ -482,6 +483,9 @@ private fun RowScope.BottomItem(
             style = MaterialTheme.typography.labelSmall,
             color = contentColor,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            maxLines = 1,
+            softWrap = false,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
         )
     }
 }
@@ -496,7 +500,7 @@ private fun MoreScreen(
     onService: () -> Unit,
     onEquipment: () -> Unit,
 ) {
-    Scaffold(topBar = { TopAppBar(title = { Text("Ещё") }) }) { padding ->
+    Scaffold(topBar = { TopAppBar(title = { GasTopBarTitle("Ещё") }) }) { padding ->
         BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
             val wide = maxWidth >= 760.dp
             androidx.compose.foundation.lazy.LazyColumn(
@@ -531,7 +535,7 @@ private fun MenuRow(
         color = MaterialTheme.colorScheme.surfaceContainer,
     ) {
         ListItem(
-            headlineContent = { Text(title, fontWeight = FontWeight.SemiBold) },
+            headlineContent = { Text(title, fontWeight = FontWeight.SemiBold, maxLines = 2) },
             supportingContent = { Text(subtitle) },
             leadingContent = { Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
             trailingContent = { Icon(Icons.Outlined.ChevronRight, contentDescription = null) },

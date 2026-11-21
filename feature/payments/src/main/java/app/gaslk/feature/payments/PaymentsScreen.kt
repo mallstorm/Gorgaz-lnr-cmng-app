@@ -1,8 +1,11 @@
 package app.gaslk.feature.payments
 
 import android.content.Intent
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.text.BasicText
+import app.gaslk.core.designsystem.GasTopBarTitle
 import android.net.Uri
-import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.KeyboardOptions
@@ -10,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -36,6 +40,7 @@ fun PaymentsScreen(onSessionEnded: () -> Unit, onBack: () -> Unit = {}, vm: Paym
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var confirmAbandon by remember { mutableStateOf(false) }
+    var webPaymentUrl by rememberSaveable { mutableStateOf<String?>(null) }
 
     OnScreenVisible(vm::onVisible)
 
@@ -44,14 +49,16 @@ fun PaymentsScreen(onSessionEnded: () -> Unit, onBack: () -> Unit = {}, vm: Paym
             when (effect) {
                 is PaymentsEffect.OpenPayment -> {
                     val uri = Uri.parse(effect.url)
-                    val opened = runCatching {
-                        if (uri.scheme.equals("https", true)) {
-                            CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, uri)
-                        } else {
+                    if (uri.scheme.equals("https", true)) {
+                        // In-app page: trusts the Mintsifry CA for Russian zones, so no
+                        // "install a certificate / use Yandex Browser" prompt.
+                        webPaymentUrl = effect.url
+                    } else {
+                        val opened = runCatching {
                             context.startActivity(Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE))
-                        }
-                    }.isSuccess
-                    if (!opened) vm.onPaymentLaunchFailed()
+                        }.isSuccess
+                        if (!opened) vm.onPaymentLaunchFailed()
+                    }
                 }
                 is PaymentsEffect.Message -> snackbar.showSnackbar(effect.text)
                 PaymentsEffect.SessionExpired -> onSessionEnded()
@@ -63,11 +70,14 @@ fun PaymentsScreen(onSessionEnded: () -> Unit, onBack: () -> Unit = {}, vm: Paym
     // synthetic ON_RESUME immediately after the payment link was created, so the balance was
     // "verified" before the bank page had even opened.
     val currentState by rememberUpdatedState(state)
+    val inAppPaymentOpen by rememberUpdatedState(webPaymentUrl != null)
     DisposableEffect(lifecycleOwner) {
         // After an activity recreation while the bank app was open, the first ON_RESUME is the return.
         var pausedSinceLaunch = (currentState as? PaymentsUiState.Content)?.paymentLaunched == true
         val observer = LifecycleEventObserver { _, event ->
-            val launched = (currentState as? PaymentsUiState.Content)?.paymentLaunched == true
+            // While the in-app page is open, leaving for a bank app and coming back is part of the
+            // payment itself; verification starts when the page is closed.
+            val launched = (currentState as? PaymentsUiState.Content)?.paymentLaunched == true && !inAppPaymentOpen
             when (event) {
                 Lifecycle.Event.ON_PAUSE -> if (launched) pausedSinceLaunch = true
                 Lifecycle.Event.ON_RESUME -> if (launched && pausedSinceLaunch) {
@@ -85,7 +95,7 @@ fun PaymentsScreen(onSessionEnded: () -> Unit, onBack: () -> Unit = {}, vm: Paym
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
-                title = { Text("Оплата") },
+                title = { GasTopBarTitle("Оплата") },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Outlined.ArrowBack, "Назад") } },
             )
         },
@@ -108,7 +118,16 @@ fun PaymentsScreen(onSessionEnded: () -> Unit, onBack: () -> Unit = {}, vm: Paym
                             else -> "Баланс"
                         }
                         Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(formatRub(amount), style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
+                        BasicText(
+                            text = formatRub(amount),
+                            style = MaterialTheme.typography.displaySmall.copy(
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            ),
+                            maxLines = 1,
+                            softWrap = false,
+                            autoSize = TextAutoSize.StepBased(minFontSize = 20.sp, maxFontSize = 36.sp, stepSize = 1.sp),
+                        )
                         s.accountNumber?.let { Text("ЛС ••••••••${it.takeLast(4)}", style = MaterialTheme.typography.bodySmall) }
                     }
                 }
@@ -129,26 +148,29 @@ fun PaymentsScreen(onSessionEnded: () -> Unit, onBack: () -> Unit = {}, vm: Paym
                         Text("Способ оплаты", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         PaymentChoice(
                             "СБП / QR",
-                            "Открыть подтверждение в платёжном сервисе или банковском приложении",
+                            "Страница оплаты откроется внутри приложения, банк можно выбрать из списка",
                             Icons.Outlined.QrCode2,
                             s.method == PaymentMethod.QR,
                         ) { vm.selectMethod(PaymentMethod.QR) }
                         PaymentChoice(
                             "Банковская карта",
-                            "Реквизиты карты вводятся только на внешней защищённой платёжной странице",
+                            "Реквизиты карты вводятся на защищённой странице банка внутри приложения",
                             Icons.Outlined.CreditCard,
                             s.method == PaymentMethod.CARD,
                         ) { vm.selectMethod(PaymentMethod.CARD) }
                         Button(
                             onClick = vm::createPayment,
                             enabled = !s.creating && !s.verificationInProgress && !s.hasUnresolvedAttempt,
-                            modifier = Modifier.fillMaxWidth().height(52.dp),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                         ) {
                             if (s.creating) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                             else {
                                 Icon(Icons.Outlined.OpenInNew, contentDescription = null)
                                 Spacer(Modifier.width(8.dp))
-                                Text(if (s.hasUnresolvedAttempt) "Сначала проверьте прошлую оплату" else "Перейти к оплате")
+                                Text(
+                                    if (s.hasUnresolvedAttempt) "Сначала проверьте прошлую оплату" else "Перейти к оплате",
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                )
                             }
                         }
                         PaymentVerificationCard(
@@ -164,6 +186,15 @@ fun PaymentsScreen(onSessionEnded: () -> Unit, onBack: () -> Unit = {}, vm: Paym
                         )
                     }
                 }
+            }
+        }
+    }
+
+    webPaymentUrl?.let { url ->
+        PaymentWebViewDialog(url = url) {
+            if (webPaymentUrl != null) {
+                webPaymentUrl = null
+                vm.onReturnedFromPayment()
             }
         }
     }

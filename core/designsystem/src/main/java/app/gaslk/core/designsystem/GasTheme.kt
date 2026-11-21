@@ -300,9 +300,11 @@ fun GasTheme(content: @Composable () -> Unit) {
         LocalAppThemeMode provides heroLayoutMode,
         LocalAppThemeDecor provides decor,
     ) {
-        MaterialTheme(
-            colorScheme = colors,
-            content = content,
-        )
+        AdaptiveDensity {
+            MaterialTheme(
+                colorScheme = colors,
+                content = content,
+            )
+        }
     }
 }

@@ -1,6 +1,7 @@
 package app.gaslk.feature.service
 
 import android.content.Intent
+import app.gaslk.core.designsystem.GasTopBarTitle
 import android.net.Uri
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -43,7 +44,7 @@ fun ServiceScreen(onBack: () -> Unit, onSessionEnded: () -> Unit, vm: ServiceVie
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
-                title = { Text("Центр обслуживания") },
+                title = { GasTopBarTitle("Центр обслуживания") },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Outlined.ArrowBack, "Назад") } },
                 actions = { IconButton(onClick = vm::retry) { Icon(Icons.Outlined.Refresh, "Обновить") } },
             )

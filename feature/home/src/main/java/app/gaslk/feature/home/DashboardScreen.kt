@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package app.gaslk.feature.home
 
 import android.content.ClipData
@@ -40,6 +42,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.gaslk.core.designsystem.AppThemeMode
 import app.gaslk.core.designsystem.GasPullToRefresh
+import app.gaslk.core.designsystem.GasTopBarTitle
+import app.gaslk.core.designsystem.textAwareWidth
 import app.gaslk.core.designsystem.OnScreenVisible
 import app.gaslk.core.designsystem.LabelValueRow
 import app.gaslk.core.designsystem.LocalAppThemeDecor
@@ -103,7 +107,7 @@ fun DashboardScreen(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
-                title = { Text("ЧМНГ · Кабинет абонента", fontWeight = FontWeight.SemiBold) },
+                title = { GasTopBarTitle("Кабинет абонента", subtitle = "ЧМНГ · Луганск") },
                 actions = {
                     IconButton(onClick = vm::refresh) { Icon(Icons.Outlined.Refresh, "Обновить") }
                     IconButton(onClick = { confirmLogout = true }) { Icon(Icons.Outlined.Logout, "Выйти") }
@@ -213,11 +217,19 @@ private fun BillingHistoryCard(rows: List<BillingHistoryEntry>) {
 private fun SettlementRow(row: BillingHistoryEntry) {
     Column(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(row.period, fontWeight = FontWeight.SemiBold)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
             Text("Начислено ${row.accrued?.rubles?.let(::formatRub) ?: "—"}", style = MaterialTheme.typography.bodySmall)
             Text("Оплачено ${row.paid?.rubles?.let(::formatRub) ?: "—"}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
             val volume = row.volumeM3?.let { NumberFormat.getNumberInstance(Locale("ru", "RU")).format(it) + " м³" } ?: "—"
             Text(volume, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             val close = row.closingBalance?.rubles
@@ -274,7 +286,7 @@ private fun AccountSelector(
                 Icon(Icons.Outlined.Home, null, tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Текущий объект", fontWeight = FontWeight.SemiBold)
+                    Text("Текущий объект", fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         HomePresentationRules.maskAccount(current?.number ?: data.profile.accountNumber),
                         style = MaterialTheme.typography.bodySmall,
@@ -354,7 +366,9 @@ private fun SubscriberBalanceHero(data: DashboardSnapshot, onPay: () -> Unit) {
     BoxWithConstraints(
         Modifier.fillMaxWidth().clip(shape).background(gradient),
     ) {
-        val heroWidth = maxWidth
+        // Two columns only when there is room for the amount and the subscriber at the active
+        // font scale; large fonts or display zoom fall back to the stacked layout.
+        val heroWidth = textAwareWidth(maxWidth)
         ColdWatermark(
             color = if (decor.useLightHero) MaterialTheme.colorScheme.primary else Color.White,
             modifier = Modifier.matchParentSize(),
@@ -364,7 +378,7 @@ private fun SubscriberBalanceHero(data: DashboardSnapshot, onPay: () -> Unit) {
             Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            if (heroWidth < 355.dp) {
+            if (heroWidth < 380.dp) {
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     FinanceSummary(finance, Modifier.fillMaxWidth())
                     HorizontalDivider(color = decor.heroDivider)
@@ -419,10 +433,22 @@ private fun FinanceSummary(finance: FinancialPresentation, modifier: Modifier = 
                     tint = decor.heroContent,
                     modifier = Modifier.size(15.dp),
                 )
-                Text(finance.status, color = decor.heroContent, style = MaterialTheme.typography.labelMedium)
+                Text(
+                    finance.status,
+                    color = decor.heroContent,
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
-        Text(finance.title, color = decor.heroMuted, style = MaterialTheme.typography.titleMedium)
+        BasicText(
+            text = finance.title,
+            style = MaterialTheme.typography.titleMedium.copy(color = decor.heroMuted),
+            maxLines = 1,
+            softWrap = false,
+            autoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = 16.sp, stepSize = 0.5.sp),
+        )
         finance.contextLine?.let {
             Text(
                 it,
@@ -466,12 +492,18 @@ private fun Metric(
     val decor = LocalAppThemeDecor.current
     Surface(modifier = modifier, color = decor.heroStatSurface, shape = RoundedCornerShape(16.dp)) {
         Column(
-            Modifier.padding(horizontal = 8.dp, vertical = 9.dp),
+            Modifier.padding(horizontal = 6.dp, vertical = 9.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Icon(icon, null, tint = decor.heroContent, modifier = Modifier.size(18.dp))
-            Text(label, color = decor.heroMuted, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+            BasicText(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(color = decor.heroMuted),
+                maxLines = 1,
+                softWrap = false,
+                autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 11.sp, stepSize = 0.5.sp),
+            )
             BasicText(
                 text = value,
                 style = MaterialTheme.typography.bodySmall.copy(color = decor.heroContent, fontWeight = FontWeight.SemiBold),
@@ -628,7 +660,7 @@ private fun EquipmentAndMeteringCard(equipment: List<GasEquipment>, meters: List
     val unknownDates = rows.size - knownDates
 
     Text("Оборудование и учёт", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text("Всего ${rows.size}", style = MaterialTheme.typography.bodySmall)
         Text("Дата поверки: $knownDates", style = MaterialTheme.typography.bodySmall)
         if (unknownDates > 0) {
@@ -659,13 +691,15 @@ private fun EquipmentRow(item: EquipmentDisplay, today: LocalDate) {
     val dueSoon = date != null && !isPast && !date.isAfter(today.plusDays(90))
     val looksMeter = item.type?.contains("сч", true) == true || item.meter != null
 
+    // Two columns only: picture + text. The status badge sits under the name instead of a
+    // third column, which on narrow or zoomed screens left the name a few characters wide.
     Row(
         Modifier.fillMaxWidth().padding(vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.Top,
     ) {
         Surface(
-            modifier = Modifier.size(68.dp),
-            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier.size(56.dp),
+            shape = RoundedCornerShape(16.dp),
             color = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
             if (looksMeter) {
@@ -673,42 +707,59 @@ private fun EquipmentRow(item: EquipmentDisplay, today: LocalDate) {
                     MeterVisualKind.VIZAR -> R.drawable.ic_meter_vizar
                     MeterVisualKind.GENERIC -> R.drawable.ic_meter_generic
                 }
-                Image(painterResource(drawable), "Счётчик ${item.name}", Modifier.padding(7.dp))
+                Image(painterResource(drawable), "Счётчик ${item.name}", Modifier.padding(6.dp))
             } else {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         if (item.type?.contains("плит", true) == true) Icons.Outlined.LocalFireDepartment else Icons.Outlined.Build,
                         null,
-                        modifier = Modifier.size(34.dp),
+                        modifier = Modifier.size(28.dp),
                         tint = MaterialTheme.colorScheme.primary,
                     )
                 }
             }
         }
         Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(item.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Text(item.type ?: "Тип не указан", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            item.serial?.takeIf { it.isNotBlank() }?.let {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(
+                item.name,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                item.type ?: "Тип не указан",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            item.serial?.takeIf { it.isNotBlank() && !item.name.contains(it) }?.let {
                 Text("№ $it", style = MaterialTheme.typography.bodySmall)
             }
             item.meter?.lastReading?.let {
                 Text("Последнее показание: ${formatReading(it)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
             }
-        }
-        Spacer(Modifier.width(8.dp))
-        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            when {
-                date == null -> VerificationBadge("Не определено", Icons.Outlined.HelpOutline, MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.onSurfaceVariant)
-                isPast -> VerificationBadge("Дата поверки прошла", Icons.Outlined.Info, MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer)
-                dueSoon -> VerificationBadge("Поверка скоро", Icons.Outlined.Schedule, MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer)
-                else -> VerificationBadge("Дата поверки", Icons.Outlined.CheckCircle, MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                when {
+                    date == null -> VerificationBadge("Дата поверки не указана", Icons.Outlined.HelpOutline, MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.onSurfaceVariant)
+                    isPast -> VerificationBadge("Дата поверки прошла", Icons.Outlined.Info, MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer)
+                    dueSoon -> VerificationBadge("Поверка скоро", Icons.Outlined.Schedule, MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer)
+                    else -> VerificationBadge("Поверка до", Icons.Outlined.CheckCircle, MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer)
+                }
+                date?.let {
+                    Text(
+                        it.format(DateTimeFormatter.ofPattern("dd.MM.yyyy")),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
             }
-            Text(
-                date?.format(DateTimeFormatter.ofPattern("dd.MM.yyyy")) ?: "Не определено",
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.SemiBold,
-            )
         }
     }
 }

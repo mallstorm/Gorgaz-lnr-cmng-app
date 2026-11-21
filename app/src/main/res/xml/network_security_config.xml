@@ -1,4 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  Cleartext is forbidden everywhere.
+
+  Russian Trusted Root CA / Sub CA (НУЦ Минцифры, bundled in core:security res/raw, SHA-256 of the
+  root D26D2D02…8ECF31) are trusted in addition to the system store, but only for hosts in the
+  .ru, .su and .рф zones. This lets the in-app payment page (Sber acquiring, SBP, bank 3-D Secure)
+  open without asking the user to install certificates or use another browser, while every other
+  domain keeps the plain system trust store. The app's WebView and OkHttp both honour this file.
+-->
 <network-security-config>
-    <base-config cleartextTrafficPermitted="false" />
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">ru</domain>
+        <domain includeSubdomains="true">su</domain>
+        <domain includeSubdomains="true">xn--p1ai</domain>
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="@raw/russian_trusted_root_ca" />
+            <certificates src="@raw/russian_trusted_sub_ca" />
+        </trust-anchors>
+    </domain-config>
 </network-security-config>

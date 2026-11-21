@@ -1,6 +1,7 @@
 package app.gaslk.feature.settings
 
 import androidx.compose.foundation.background
+import app.gaslk.core.designsystem.GasTopBarTitle
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -41,7 +42,7 @@ fun SettingsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Настройки") },
+                title = { GasTopBarTitle("Настройки") },
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.Outlined.ArrowBack, "Назад") }
                 },
@@ -227,6 +228,6 @@ private fun RelockChip(
         modifier = modifier,
         selected = selectedSeconds == seconds,
         onClick = { onSelect(seconds) },
-        label = { Text(label) },
+        label = { Text(label, maxLines = 1) },
     )
 }

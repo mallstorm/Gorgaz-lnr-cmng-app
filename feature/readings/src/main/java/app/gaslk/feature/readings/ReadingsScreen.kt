@@ -1,6 +1,9 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package app.gaslk.feature.readings
 
 import androidx.compose.foundation.Canvas
+import app.gaslk.core.designsystem.GasTopBarTitle
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -56,7 +59,7 @@ fun ReadingsScreen(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
-                title = { Text("Показания") },
+                title = { GasTopBarTitle("Показания") },
                 actions = {
                     IconButton(onClick = vm::retry) {
                         Icon(Icons.Outlined.Refresh, contentDescription = "Обновить показания")
@@ -67,8 +70,8 @@ fun ReadingsScreen(
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             PrimaryTabRow(selectedTabIndex = tab) {
-                Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Передать") }, icon = { Icon(Icons.Outlined.Speed, null) })
-                Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("История") }, icon = { Icon(Icons.Outlined.History, null) })
+                Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Передать", maxLines = 1) }, icon = { Icon(Icons.Outlined.Speed, null) })
+                Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("История", maxLines = 1) }, icon = { Icon(Icons.Outlined.History, null) })
             }
             when (val s = state) {
                 ReadingsUiState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -166,7 +169,7 @@ private fun AccountScopeStrip(data: DashboardSnapshot) {
                     )
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SuggestionChip(
                     onClick = {},
                     enabled = false,
@@ -241,7 +244,7 @@ private fun SubmitPane(state: ReadingsUiState.Content, vm: ReadingsViewModel) {
                     Button(
                         onClick = vm::requestSubmit,
                         enabled = !state.submitting && !state.offline && !state.syncing && !state.requiresRefreshBeforeSubmit,
-                        modifier = Modifier.fillMaxWidth().height(52.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                     ) {
                         if (state.submitting) {
                             CircularProgressIndicator(
@@ -251,7 +254,7 @@ private fun SubmitPane(state: ReadingsUiState.Content, vm: ReadingsViewModel) {
                         } else {
                             Icon(Icons.Outlined.Send, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
-                            Text(if (state.requiresRefreshBeforeSubmit) "Сначала обновите данные" else "Передать показания")
+                            Text(if (state.requiresRefreshBeforeSubmit) "Сначала обновите данные" else "Передать показания", maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -329,13 +332,13 @@ private fun MeterSummary(meter: GasMeter) = SectionCard {
         Icon(Icons.Outlined.Speed, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.width(10.dp))
         Column {
-            Text(meter.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            Text(meter.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             meter.serialNumber?.let { Text("№ $it", color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
     }
     HorizontalDivider()
     Text("Последние показания", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Text(meter.lastReading?.let(::formatReading) ?: "—", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+    Text(meter.lastReading?.let(::formatReading) ?: "—", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, maxLines = 1)
     meter.nextVerificationDate?.let { Text("Следующая поверка: ${it.format(DateTimeFormatter.ofPattern("dd.MM.yyyy"))}") }
 }
 
@@ -352,7 +355,7 @@ private fun HistoryPane(data: DashboardSnapshot) {
         item {
             SectionCard {
                 Text("Период", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("6" to "6 мес.", "12" to "12 мес.", "all" to "Всё").forEach { (key,label) ->
                         FilterChip(selected = range == key, onClick = { range = key }, label = { Text(label) })
                     }
@@ -409,7 +412,7 @@ private fun ReadingCard(reading: MeterReading) = SectionCard {
         }
         reading.status?.takeIf { it.isNotBlank() }?.let { status ->
             Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.secondaryContainer) {
-                Text(status.take(22), modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium)
+                Text(status.take(22), modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
         }
     }

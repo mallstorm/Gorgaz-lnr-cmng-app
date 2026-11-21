@@ -79,13 +79,13 @@ fun GasLockScreen(
             Spacer(Modifier.weight(0.16f))
 
             Surface(
-                modifier = Modifier.size(150.dp),
+                modifier = Modifier.size(132.dp),
                 shape = RoundedCornerShape(52.dp),
                 color = Color.White.copy(alpha = 0.88f),
                 shadowElevation = 12.dp,
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    GasFingerprintMark(Modifier.size(124.dp))
+                    GasFingerprintMark(Modifier.size(108.dp))
                 }
             }
 
@@ -123,7 +123,7 @@ fun GasLockScreen(
                 onClick = onUnlock,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(64.dp),
+                    .heightIn(min = 60.dp),
                 shape = RoundedCornerShape(24.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = Color(0xFFFF8A1F),
@@ -140,7 +140,7 @@ fun GasLockScreen(
                 onClick = onGuestReadings,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(54.dp),
+                    .heightIn(min = 52.dp),
                 shape = RoundedCornerShape(22.dp),
                 colors = ButtonDefaults.outlinedButtonColors(
                     contentColor = Color(0xFF15639B),
@@ -149,7 +149,7 @@ fun GasLockScreen(
             ) {
                 Icon(Icons.Outlined.Speed, null, modifier = Modifier.size(22.dp))
                 Spacer(Modifier.width(10.dp))
-                Text("Передать показания без входа", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text("Передать показания без входа", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
             }
             Spacer(Modifier.weight(0.08f))
         }

@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package app.gaslk.feature.auth
 
 import android.graphics.BitmapFactory
@@ -425,7 +427,7 @@ private fun AuthFormCard(
             }
 
             when (state.mode) {
-                AuthMode.LOGIN -> Row(
+                AuthMode.LOGIN -> FlowRow(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {

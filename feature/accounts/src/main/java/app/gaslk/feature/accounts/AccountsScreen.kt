@@ -1,6 +1,9 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package app.gaslk.feature.accounts
 
 import androidx.compose.foundation.layout.*
+import app.gaslk.core.designsystem.GasTopBarTitle
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
@@ -38,7 +41,7 @@ fun AccountsScreen(onSessionEnded: () -> Unit, onBack: () -> Unit = {}, vm: Acco
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
-                title = { Text("Мои объекты") },
+                title = { GasTopBarTitle("Мои объекты") },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Outlined.ArrowBack, "Назад") } },
                 actions = {
                     IconButton(onClick = vm::retry, enabled = content?.busy != true) {
@@ -134,7 +137,7 @@ private fun AccountCard(account: AccountRef, disabled: Boolean, primary: (Accoun
         }
         if (account.isPrimary) AssistChip(onClick = {}, label = { Text("Основной") }, leadingIcon = { Icon(Icons.Outlined.Star, contentDescription = null, Modifier.size(16.dp)) })
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (!account.isPrimary) TextButton(onClick = { primary(account) }, enabled = !disabled) { Icon(Icons.Outlined.StarOutline, contentDescription = null); Spacer(Modifier.width(6.dp)); Text("Основной") }
         if (!account.isPrimary) TextButton(onClick = { delete(account) }, enabled = !disabled, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Icon(Icons.Outlined.DeleteOutline, contentDescription = null); Spacer(Modifier.width(6.dp)); Text("Удалить") }
     }

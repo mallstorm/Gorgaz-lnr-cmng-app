@@ -1,6 +1,7 @@
 package app.gaslk.feature.profile
 
 import androidx.compose.foundation.layout.*
+import app.gaslk.core.designsystem.GasTopBarTitle
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -36,7 +37,7 @@ fun ProfileScreen(onBack: () -> Unit, onSessionEnded: () -> Unit, vm: ProfileVie
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
-                title = { Text("Профиль и объект") },
+                title = { GasTopBarTitle("Профиль и объект") },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.Outlined.ArrowBack, "Назад") } },
                 actions = { IconButton(onClick = vm::retry) { Icon(Icons.Outlined.Refresh, "Обновить") } },
             )
