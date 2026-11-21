@@ -1,0 +1,55 @@
+name: Capture guest readings form
+
+on:
+  push:
+    branches: ['ci/capture-guest-form']
+
+permissions:
+  contents: write
+
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Capture official form, scripts and headers
+        shell: bash
+        run: |
+          set -u
+          mkdir -p out && cd out
+          UA='Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36'
+          J=cookies.txt
+          curl -sS -L -A "$UA" -c $J -b $J -H 'Accept-Language: ru-RU,ru;q=0.9' -D form.headers.txt -o form.html -w '%{http_code} %{url_effective}\n' https://www.chmng.ru/pokazania/ > form.status.txt 2>&1 || true
+          cat form.status.txt
+          python3 - <<'PY'
+          import re, urllib.parse, subprocess, pathlib
+          html = pathlib.Path('form.html').read_text(errors='ignore')
+          base = 'https://www.chmng.ru/pokazania/'
+          urls = set(re.findall(r'<script[^>]+src=["\']([^"\']+)', html, re.I))
+          urls |= set(re.findall(r'<img[^>]+src=["\']([^"\']*captcha[^"\']*)', html, re.I))
+          urls |= set(re.findall(r'["\']([^"\']*captcha[^"\']*\.(?:php|jpg|png)[^"\']*)', html, re.I))
+          pathlib.Path('assets.txt').write_text('\n'.join(sorted(urls)))
+          for i, u in enumerate(sorted(urls)):
+              full = urllib.parse.urljoin(base, u)
+              host = urllib.parse.urlparse(full).hostname or ''
+              if not host.endswith('chmng.ru'):
+                  continue
+              name = f'asset_{i:02d}_' + re.sub(r'[^A-Za-z0-9._-]', '_', urllib.parse.urlparse(full).path)[-60:]
+              subprocess.run(['curl','-sS','-L','-A','Mozilla/5.0','-b','cookies.txt','-c','cookies.txt','-e',base,'-o',name,full])
+              print(full, '->', name)
+          PY
+          # Probe the JSON endpoint without personal data to learn error shapes.
+          curl -sS -A "$UA" -b $J -c $J -H 'Content-Type: application/json' -H 'X-Requested-With: XMLHttpRequest' -e https://www.chmng.ru/pokazania/ \
+            -d '{"listMeters":1}' -D probe.headers.txt -o probe_listMeters_empty.txt https://www.chmng.ru/pokazania/response.php || true
+          rm -f cookies.txt
+          ls -la
+
+      - name: Publish capture to ci-out-guest branch
+        shell: bash
+        run: |
+          cd out
+          git init -q
+          git checkout -q -b ci-out-guest
+          git add -A
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "capture $(date -u +%FT%TZ)"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ci-out-guest
