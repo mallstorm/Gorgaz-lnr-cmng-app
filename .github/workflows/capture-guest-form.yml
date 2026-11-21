@@ -35,13 +35,26 @@ jobs:
               if not host.endswith('chmng.ru'):
                   continue
               name = f'asset_{i:02d}_' + re.sub(r'[^A-Za-z0-9._-]', '_', urllib.parse.urlparse(full).path)[-60:]
-              subprocess.run(['curl','-sS','-L','-A','Mozilla/5.0','-b','cookies.txt','-c','cookies.txt','-e',base,'-o',name,full])
+              subprocess.run(['curl','-sS','--compressed','-L','-A','Mozilla/5.0','-b','cookies.txt','-c','cookies.txt','-e',base,'-o',name,full])
               print(full, '->', name)
           PY
           # Probe the JSON endpoint without personal data to learn error shapes.
           curl -sS -A "$UA" -b $J -c $J -H 'Content-Type: application/json' -H 'X-Requested-With: XMLHttpRequest' -e https://www.chmng.ru/pokazania/ \
             -d '{"listMeters":1}' -D probe.headers.txt -o probe_listMeters_empty.txt https://www.chmng.ru/pokazania/response.php || true
-          rm -f cookies.txt
+          # Cabinet landing page: registration / recovery forms and their scripts.
+          curl -sS --compressed -L -A "$UA" -c lk.txt -b lk.txt -H 'Accept-Language: ru-RU,ru;q=0.9' -o lk.html -w '%{http_code} %{url_effective}\n' https://luganskgaz.chmng.ru/lk/ > lk.status.txt 2>&1 || true
+          python3 - <<'PY'
+          import re, urllib.parse, subprocess, pathlib
+          html = pathlib.Path('lk.html').read_text(errors='ignore')
+          base = 'https://luganskgaz.chmng.ru/lk/'
+          for i, u in enumerate(sorted(set(re.findall(r'<script[^>]+src=["\']([^"\']+)', html, re.I)))):
+              full = urllib.parse.urljoin(base, u)
+              if not (urllib.parse.urlparse(full).hostname or '').endswith('chmng.ru'):
+                  continue
+              name = f'lk_js_{i:02d}_' + re.sub(r'[^A-Za-z0-9._-]', '_', urllib.parse.urlparse(full).path)[-50:]
+              subprocess.run(['curl','-sS','--compressed','-L','-A','Mozilla/5.0','-b','lk.txt','-e',base,'-o',name,full])
+          PY
+          rm -f cookies.txt lk.txt
           ls -la
 
       - name: Publish capture to ci-out-guest branch
