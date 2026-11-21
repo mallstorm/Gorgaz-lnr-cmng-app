@@ -157,7 +157,19 @@ private fun createPaymentWebView(
     onProgress: (Int) -> Unit,
     onReturn: () -> Unit,
     onError: (String) -> Unit,
-): WebView = WebView(context).apply {
+): WebView = WebView(context).also { web ->
+    configurePaymentWebView(web, onTitle, onHost, onProgress, onReturn, onError)
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+private fun configurePaymentWebView(
+    web: WebView,
+    onTitle: (String) -> Unit,
+    onHost: (String) -> Unit,
+    onProgress: (Int) -> Unit,
+    onReturn: () -> Unit,
+    onError: (String) -> Unit,
+) = with(web) {
     settings.apply {
         javaScriptEnabled = true // payment and 3-D Secure pages require scripts
         domStorageEnabled = true
@@ -172,11 +184,10 @@ private fun createPaymentWebView(
         builtInZoomControls = true
         displayZoomControls = false
     }
-    CookieManager.getInstance().apply {
-        setAcceptCookie(true)
-        // Bank 3-D Secure forms are frequently embedded from another domain.
-        setAcceptThirdPartyCookies(this@apply, true)
-    }
+    val cookies = CookieManager.getInstance()
+    cookies.setAcceptCookie(true)
+    // Bank 3-D Secure forms are frequently embedded from another domain.
+    cookies.setAcceptThirdPartyCookies(web, true)
     webChromeClient = object : WebChromeClient() {
         override fun onProgressChanged(view: WebView, newProgress: Int) = onProgress(newProgress)
         override fun onReceivedTitle(view: WebView, title: String?) = onTitle(title.orEmpty())
