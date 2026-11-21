@@ -9,6 +9,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
 import org.jsoup.Jsoup
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -56,7 +57,10 @@ class AuthGateway(
                 throw BackendCompatibilityException("Login returned non-JSON response")
             }
             if (obj["success"]?.jsonPrimitive?.booleanOrNull != true) {
-                throw AuthenticationRejectedException(extractAuthError(obj["message"]?.jsonPrimitive?.content.orEmpty()))
+                if (obj["requires_verification"]?.jsonPrimitive?.booleanOrNull == true) {
+                    throw AuthenticationRejectedException("E-mail не подтверждён. Перейдите по ссылке из письма и повторите вход.")
+                }
+                throw AuthenticationRejectedException(extractAuthError(serverMessage(obj).orEmpty()))
             }
         }
         // An AJAX success alone is not an authenticated account. Confirm the server-side cookie session.
@@ -106,7 +110,9 @@ class AuthGateway(
     ): PublicOperationResult = withContext(Dispatchers.IO) {
         require(consent) { "Consent is required" }
         loadLandingHtml()
+        // Same multipart contract as the site's sendAuthRequest('register', …): `agree` is required.
         val body = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("agree", "1")
             .addFormDataPart("firstName", firstName.trim())
             .addFormDataPart("lastName", lastName.trim())
             .addFormDataPart("email", email.trim())
@@ -118,11 +124,14 @@ class AuthGateway(
             .addFormDataPart("ajax", "Y").build()
         val obj = authJson(body)
         if (obj["success"]?.jsonPrimitive?.booleanOrNull != true) {
-            throw BackendOperationException(obj["message"]?.jsonPrimitive?.content.orEmpty().ifBlank {
-                "Сервис отклонил регистрацию"
-            })
+            throw BackendOperationException(serverMessage(obj) ?: "Сервис отклонил регистрацию")
         }
-        PublicOperationResult(true, "Регистрация выполнена. Теперь можно войти.")
+        val needsVerification = obj["requires_verification"]?.jsonPrimitive?.booleanOrNull == true
+        PublicOperationResult(
+            true,
+            if (needsVerification) "Регистрация выполнена. Подтвердите e-mail по ссылке из письма, затем войдите."
+            else "Регистрация выполнена. Теперь можно войти.",
+        )
     }
 
     suspend fun recoverPassword(email: String): PublicOperationResult = withContext(Dispatchers.IO) {
@@ -134,9 +143,12 @@ class AuthGateway(
             .addFormDataPart("ajax", "Y").build()
         val obj = authJson(body)
         if (obj["success"]?.jsonPrimitive?.booleanOrNull != true) {
-            throw BackendOperationException("Сервис не подтвердил отправку инструкции")
+            throw BackendOperationException(serverMessage(obj) ?: "Сервис не подтвердил отправку инструкции")
         }
-        PublicOperationResult(true, "Если адрес зарегистрирован, инструкция будет отправлена на e-mail.")
+        PublicOperationResult(
+            true,
+            serverText(obj["message"]) ?: "Если адрес зарегистрирован, инструкция будет отправлена на e-mail.",
+        )
     }
 
     private suspend fun authJson(body: MultipartBody): kotlinx.serialization.json.JsonObject {
@@ -188,6 +200,22 @@ class AuthGateway(
             html
         }
     }
+
+    /** The site returns validation problems as `errors: [...]` and notices as `message`. */
+    private fun serverMessage(obj: kotlinx.serialization.json.JsonObject): String? {
+        val errors = (obj["errors"] as? kotlinx.serialization.json.JsonArray)
+            ?.mapNotNull { serverText(it) }
+            ?.takeIf { it.isNotEmpty() }
+            ?.joinToString("\n")
+        return errors ?: serverText(obj["message"]) ?: serverText(obj["error"])
+    }
+
+    private fun serverText(element: kotlinx.serialization.json.JsonElement?): String? =
+        (element as? kotlinx.serialization.json.JsonPrimitive)?.contentOrNull
+            ?.replace(Regex("<[^>]+>"), " ")
+            ?.replace(Regex("\\s+"), " ")
+            ?.trim()
+            ?.takeIf { it.isNotBlank() && !it.equals("null", true) }
 
     private fun extractAuthError(html: String): String {
         val lower = html.lowercase()

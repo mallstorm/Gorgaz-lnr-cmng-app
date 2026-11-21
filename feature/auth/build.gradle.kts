@@ -17,6 +17,7 @@ dependencies {
     implementation(project(":core:data"))
     implementation(project(":core:security"))
     implementation(project(":core:designsystem"))
+    implementation(project(":core:reminders"))
     val bom = platform("androidx.compose:compose-bom:2026.06.00")
     implementation(bom)
     implementation("androidx.compose.material3:material3")

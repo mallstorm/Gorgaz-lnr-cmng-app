@@ -45,7 +45,10 @@ class ReadingsViewModel @Inject constructor(
     private val readingGateway: ReadingGateway,
     private val reminderStore: ReminderSettingsStore,
     private val accountScope: AccountSelectionContext,
+    tariffStore: app.gaslk.core.reminders.TariffStore,
 ) : ViewModel() {
+    /** User-entered gas prices used to show the cost of the consumption. */
+    val tariffs = tariffStore.periods
     private val _state = MutableStateFlow<ReadingsUiState>(ReadingsUiState.Loading)
     val state = _state.asStateFlow()
     private val _effects = Channel<ReadingsEffect>(Channel.BUFFERED)
@@ -232,6 +235,7 @@ class ReadingsViewModel @Inject constructor(
                 val loaded = if (forceNetwork) repository.refreshNetwork(section = ProfileSection.READINGS)
                 else repository.load(section = ProfileSection.READINGS)
                 val data = loaded.snapshot
+                markIfSubmittedThisMonth(data)
                 val before = _state.value as? ReadingsUiState.Content
                 val sameAccount = before?.dashboard?.profile?.accountNumber == data.profile.accountNumber
                 val keepKey = before?.selectedMeterKey?.takeIf { key -> sameAccount && data.meters.any { it.operationKey == key } }
@@ -257,6 +261,17 @@ class ReadingsViewModel @Inject constructor(
                     }
                 }
             }
+        }
+    }
+
+    /**
+     * Readings may also be sent from the website or the guest form. When the cabinet already
+     * lists a reading dated this month, the monthly reminder is no longer needed.
+     */
+    private fun markIfSubmittedThisMonth(data: DashboardSnapshot) {
+        val month = java.time.YearMonth.now()
+        if (data.readings.any { it.date?.let(java.time.YearMonth::from) == month }) {
+            reminderStore.markSubmitted(data.profile.accountNumber)
         }
     }
 

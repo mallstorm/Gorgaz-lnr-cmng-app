@@ -116,6 +116,12 @@ class HomeViewModel @Inject constructor(
 
     private fun resolved(raw: DashboardSnapshot): DashboardSnapshot {
         reminderStore.setCurrentAccount(raw.profile.accountNumber)
+        // A reading of this month in the cabinet (sent via the site, guest form or app) means
+        // the monthly reminder is already satisfied.
+        val month = java.time.YearMonth.now()
+        if (raw.readings.any { it.date?.let(java.time.YearMonth::from) == month }) {
+            reminderStore.markSubmitted(raw.profile.accountNumber)
+        }
         // Keep the latest server equipment snapshot separately. Manual verification dates are
         // applied only for presentation/reminders and never overwrite server values.
         verificationStore.syncCurrentEquipment(raw.profile.accountNumber, raw.equipment)

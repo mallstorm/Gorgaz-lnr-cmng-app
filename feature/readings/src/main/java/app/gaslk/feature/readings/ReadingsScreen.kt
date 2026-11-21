@@ -41,6 +41,7 @@ fun ReadingsScreen(
     vm: ReadingsViewModel = hiltViewModel(),
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
+    val tariffs by vm.tariffs.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     var tab by rememberSaveable { mutableIntStateOf(0) }
 
@@ -116,7 +117,7 @@ fun ReadingsScreen(
                         refreshing = s.syncing,
                         onRefresh = vm::retry,
                         modifier = Modifier.weight(1f),
-                    ) { if (tab == 0) SubmitPane(s, vm) else HistoryPane(s.dashboard) }
+                    ) { if (tab == 0) SubmitPane(s, vm, tariffs) else HistoryPane(s.dashboard, tariffs) }
                 }
             }
         }
@@ -132,7 +133,11 @@ fun ReadingsScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     request.previousValue?.let { Text("Предыдущие: ${formatReading(it)}") }
                     Text("Новые: ${formatReading(request.newValue)}", fontWeight = FontWeight.SemiBold)
-                    request.previousValue?.let { previous -> Text("Расход: ${formatReading(ReadingInput.difference(request.newValue, previous))}") }
+                    request.previousValue?.let { previous ->
+                        val volume = ReadingInput.difference(request.newValue, previous)
+                        Text("Расход: ${formatReading(volume)}")
+                        costText(tariffs, volume, java.time.LocalDate.now())?.let { Text(it, fontWeight = FontWeight.SemiBold) }
+                    }
                     Text("После подтверждения данные будут отправлены в личный кабинет.", style = MaterialTheme.typography.bodySmall)
                 }
             },
@@ -188,7 +193,7 @@ private fun AccountScopeStrip(data: DashboardSnapshot) {
 }
 
 @Composable
-private fun SubmitPane(state: ReadingsUiState.Content, vm: ReadingsViewModel) {
+private fun SubmitPane(state: ReadingsUiState.Content, vm: ReadingsViewModel, tariffs: List<TariffPeriod>) {
     val meter = state.dashboard.meters.firstOrNull { it.operationKey == state.selectedMeterKey }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -239,7 +244,18 @@ private fun SubmitPane(state: ReadingsUiState.Content, vm: ReadingsViewModel) {
                     val typed = ReadingInput.parse(state.draft)
                     val lastReading = meter.lastReading
                     if (typed != null && lastReading != null && typed >= lastReading) {
-                        Text("Расход: ${formatReading(ReadingInput.difference(typed, lastReading))}", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
+                        val volume = ReadingInput.difference(typed, lastReading)
+                        Text("Расход: ${formatReading(volume)}", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
+                        costText(tariffs, volume, java.time.LocalDate.now())?.let {
+                            Text(it, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    if (tariffs.isEmpty()) {
+                        Text(
+                            "Чтобы видеть стоимость расхода, укажите цену за м³: Ещё → Настройки.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                     Button(
                         onClick = vm::requestSubmit,
@@ -343,7 +359,7 @@ private fun MeterSummary(meter: GasMeter) = SectionCard {
 }
 
 @Composable
-private fun HistoryPane(data: DashboardSnapshot) {
+private fun HistoryPane(data: DashboardSnapshot, tariffs: List<TariffPeriod>) {
     var range by rememberSaveable { mutableStateOf("12") }
     val ordered = data.readings.sortedByDescending { it.date }
     val filtered = when (range) { "6" -> ordered.take(6); "12" -> ordered.take(12); else -> ordered }
@@ -366,7 +382,7 @@ private fun HistoryPane(data: DashboardSnapshot) {
         if (filtered.isEmpty()) item { SectionCard { Text("История показаний пока отсутствует.") } }
         // Index-qualified keys: the cabinet may print two identical rows (same meter, date, value),
         // and duplicate LazyColumn keys crash the screen.
-        else itemsIndexed(filtered, key = { index, it -> "$index-${it.meterName}-${it.date}-${it.value}" }) { _, reading -> ReadingCard(reading) }
+        else itemsIndexed(filtered, key = { index, it -> "$index-${it.meterName}-${it.date}-${it.value}" }) { _, reading -> ReadingCard(reading, tariffs) }
     }
 }
 
@@ -404,7 +420,7 @@ private fun ConsumptionChart(readings: List<MeterReading>) = SectionCard {
 }
 
 @Composable
-private fun ReadingCard(reading: MeterReading) = SectionCard {
+private fun ReadingCard(reading: MeterReading, tariffs: List<TariffPeriod>) = SectionCard {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(reading.date?.format(DateTimeFormatter.ofPattern("d MMMM yyyy", RU)) ?: "Дата не указана", fontWeight = FontWeight.SemiBold)
@@ -417,7 +433,13 @@ private fun ReadingCard(reading: MeterReading) = SectionCard {
         }
     }
     Text(reading.value?.let(::formatReading) ?: "—", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-    reading.consumption?.let { Text("Расход +${formatReading(it)}", color = MaterialTheme.colorScheme.primary) }
+    reading.consumption?.let { volume ->
+        val cost = reading.date?.let { date -> costText(tariffs, volume, date) }
+        Text(
+            "Расход +${formatReading(volume)}" + (cost?.let { " · $it" } ?: ""),
+            color = MaterialTheme.colorScheme.primary,
+        )
+    }
     reading.source?.takeIf { it.isNotBlank() }?.let { Text("Источник: $it", style = MaterialTheme.typography.bodySmall) }
 }
 
@@ -437,3 +459,10 @@ private fun maskAccount(value: String?): String = value?.let {
 private val RU = Locale("ru", "RU")
 
 private fun formatReading(value: Double): String = "${ReadingInput.format(value)} м³"
+
+/** "79,00 ₽ (7,90 ₽/м³)" for the price valid on [date], or null without a price. */
+private fun costText(tariffs: List<TariffPeriod>, volume: Double, date: java.time.LocalDate): String? {
+    if (volume < 0) return null
+    val tariff = TariffCalculator.priceOn(tariffs, date) ?: return null
+    return "≈ ${TariffCalculator.formatRubles(TariffCalculator.cost(volume, tariff))} (${TariffCalculator.formatPrice(tariff)})"
+}

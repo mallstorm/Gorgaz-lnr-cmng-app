@@ -12,6 +12,7 @@ import app.gaslk.core.reminders.PaymentReminderScheduler
 import app.gaslk.core.reminders.PaymentReminderSettingsStore
 import app.gaslk.core.reminders.ReminderScheduler
 import app.gaslk.core.reminders.ReminderSettingsStore
+import app.gaslk.core.reminders.TariffStore
 import app.gaslk.core.reminders.VerificationPreferencesStore
 import app.gaslk.core.reminders.VerificationReminderScheduler
 import app.gaslk.core.security.EncryptedStringStore
@@ -59,6 +60,7 @@ object NetworkModule {
     ) = WidgetSnapshotStore(context, secureStore, json)
 
     @Provides @Singleton fun reminderSettings(@ApplicationContext context: Context) = ReminderSettingsStore(context)
+    @Provides @Singleton fun tariffStore(@ApplicationContext context: Context) = TariffStore(context)
     @Provides @Singleton fun reminderScheduler(@ApplicationContext context: Context, store: ReminderSettingsStore) = ReminderScheduler(context, store)
     @Provides @Singleton fun verificationPreferences(
         @ApplicationContext context: Context,

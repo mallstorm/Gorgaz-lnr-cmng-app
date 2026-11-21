@@ -18,5 +18,6 @@ class GasLkApplication : Application() {
         reminderScheduler.syncSchedule()
         verificationReminderScheduler.syncSchedule()
         paymentReminderScheduler.syncSchedule()
+        WidgetRefreshScheduler.sync(this)
     }
 }

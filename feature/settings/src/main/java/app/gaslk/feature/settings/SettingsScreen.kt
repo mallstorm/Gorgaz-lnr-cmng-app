@@ -85,6 +85,8 @@ fun SettingsScreen(
                 }
             }
 
+            item { TariffSection() }
+
             item {
                 SectionCard {
                     Row(verticalAlignment = Alignment.CenterVertically) {

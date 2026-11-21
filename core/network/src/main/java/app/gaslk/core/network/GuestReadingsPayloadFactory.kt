@@ -4,46 +4,39 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-/** Pure request builder for the recovered public readings contract. */
+/** JSON bodies identical to the ones send-form.js builds from the site's forms. */
 class GuestReadingsPayloadFactory {
-    fun meters(
-        accountNumber: String,
-        branch: GuestBranchOption,
-        fields: GuestReadingsFieldNames,
-    ): JsonObject = buildJsonObject {
+    fun meters(accountNumber: String, branch: GuestBranch): JsonObject = buildJsonObject {
         put("listMeters", 1)
-        put(fields.account, accountNumber)
-        put(fields.base, branch.base)
+        put("account-number", accountNumber)
+        put("base", branch.base)
     }
 
-    fun verify(
-        branch: GuestBranchOption,
-        management: GuestManagementOption,
-        accountNumber: String,
-        newValue: String,
-        meter: GuestMeter,
-        captchaCode: String,
-        captchaWord: String,
-        fields: GuestReadingsFieldNames,
-    ): JsonObject = buildJsonObject {
-        put(fields.branch, branch.value)
-        put(fields.management, management.value)
-        put(fields.account, accountNumber)
-        put(fields.reading, newValue)
-        put(fields.meter, meter.uuid)
-        put(fields.captchaCode, captchaCode)
-        put(fields.captchaWord, captchaWord)
-        put(fields.consent, fields.consentValue)
-        put(fields.base, branch.base)
+    /** First step: `Object.fromEntries(new FormData(sendForm))` + `base`. */
+    fun verify(request: GuestReadingRequest): JsonObject = buildJsonObject {
+        put("branch", request.branch.label)
+        put("uch", if (request.branch.requiresManagement) request.management?.label.orEmpty() else "")
+        put("account-number", request.accountNumber)
+        put("meter-reading", request.reading)
+        put("equipmUuid", request.meter?.uuid.orEmpty())
+        put("captcha_code", request.captchaCode)
+        put("captcha_word", request.captchaWord)
+        put("consent", "1")
+        put("base", request.branch.base)
     }
 
-    fun submit(verification: GuestReadingVerification): JsonObject = buildJsonObject {
-        put("meter-before", verification.beforeValue)
-        put("meter-new", verification.newValue)
-        put("date", verification.date)
-        put("abonentUuid", verification.abonentUuid)
+    /** Second step: the hidden "Проверьте данные" form. */
+    fun submit(verification: GuestVerification): JsonObject = buildJsonObject {
+        val request = verification.request
+        put("branch", request.branch.label)
+        put("uch", if (request.branch.requiresManagement) request.management?.label.orEmpty() else "")
+        put("account-number", request.accountNumber)
+        put("meter-old", verification.beforeValue)
+        put("meter-new", request.reading)
+        put("data", verification.date)
         put("equipmUuid", verification.equipmUuid)
-        put("sendEquipments", 1)
-        put("base", verification.base)
+        put("abonentUuid", verification.abonentUuid)
+        put("sendEquipments", "1")
+        put("base", request.branch.base)
     }
 }

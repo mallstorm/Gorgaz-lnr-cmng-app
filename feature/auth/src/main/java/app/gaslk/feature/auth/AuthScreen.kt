@@ -195,7 +195,7 @@ private fun ApprovedBrandHeader(
 }
 
 @Composable
-private fun RasterFireMark(modifier: Modifier = Modifier) {
+internal fun RasterFireMark(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val image = remember(context) {
         val encoded = context.resources.openRawResource(R.raw.auth_fire_mark_b64)
@@ -216,7 +216,7 @@ private fun RasterFireMark(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun FrostedGlassLayer(
+internal fun FrostedGlassLayer(
     shape: Shape,
     modifier: Modifier = Modifier,
 ) {
@@ -468,7 +468,7 @@ private fun AuthFormCard(
 }
 
 @Composable
-private fun GuestReadingsEntryCard(
+internal fun GuestReadingsEntryCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -511,7 +511,7 @@ private fun GuestReadingsEntryCard(
                     color = Color(0xFF0B2747),
                 )
                 Text(
-                    "Откроется официальная гостевая форма",
+                    "Форма ЧМНГ прямо в приложении: счётчик, показания, код",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -565,83 +565,3 @@ private fun GlassTextFieldColors(compact: Boolean) = OutlinedTextFieldDefaults.c
     unfocusedContainerColor = if (compact) Color.White.copy(alpha = 0.12f) else Color.Transparent,
     disabledContainerColor = if (compact) Color.White.copy(alpha = 0.08f) else Color.Transparent,
 )
-
-@Composable
-private fun CaptchaPane(state: AuthUiState, vm: AuthViewModel) {
-    val captchaBitmap = remember(state.captchaBytes) {
-        state.captchaBytes?.let { bytes -> BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }
-    }
-    var expanded by remember { mutableStateOf(false) }
-
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Проверка CAPTCHA", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-        Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-            Box(Modifier.height(86.dp).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                when {
-                    state.captchaLoading -> CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-                    state.captchaBytes != null && captchaBitmap != null -> {
-                        Image(
-                            bitmap = captchaBitmap.asImageBitmap(),
-                            contentDescription = "CAPTCHA. Нажмите, чтобы увеличить",
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = 12.dp, vertical = 8.dp)
-                                .clickable { expanded = true },
-                            contentScale = ContentScale.Fit,
-                            filterQuality = FilterQuality.None,
-                        )
-                        Icon(
-                            Icons.Outlined.ZoomIn,
-                            contentDescription = "Увеличить CAPTCHA",
-                            modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).size(20.dp),
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                    state.captchaBytes != null -> Text("Не удалось показать CAPTCHA")
-                    else -> TextButton(onClick = vm::refreshCaptcha) { Text("Загрузить CAPTCHA") }
-                }
-            }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-                value = state.captchaWord,
-                onValueChange = vm::setCaptchaWord,
-                label = { Text("Код с картинки") },
-                singleLine = true,
-                modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(18.dp),
-            )
-            IconButton(onClick = vm::refreshCaptcha, enabled = !state.captchaLoading) {
-                Icon(Icons.Outlined.Refresh, "Обновить CAPTCHA")
-            }
-        }
-        Text(
-            "CAPTCHA запрашивается у сервера и не распознаётся автоматически.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-
-    if (expanded && captchaBitmap != null) {
-        AlertDialog(
-            onDismissRequest = { expanded = false },
-            title = { Text("CAPTCHA крупным планом") },
-            text = {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Image(
-                        bitmap = captchaBitmap.asImageBitmap(),
-                        contentDescription = "Увеличенная CAPTCHA",
-                        modifier = Modifier.fillMaxWidth().height(150.dp).padding(12.dp),
-                        contentScale = ContentScale.FillWidth,
-                        filterQuality = FilterQuality.None,
-                    )
-                }
-            },
-            confirmButton = { TextButton(onClick = { expanded = false }) { Text("Закрыть") } },
-        )
-    }
-}

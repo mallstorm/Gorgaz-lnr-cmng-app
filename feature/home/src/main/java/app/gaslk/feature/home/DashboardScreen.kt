@@ -329,7 +329,7 @@ private data class FinancialPresentation(
     val contextLine: String? = null,
 )
 
-private fun financialPresentation(balance: Balance): FinancialPresentation {
+private fun financialPresentation(balance: Balance, history: List<BillingHistoryEntry> = emptyList()): FinancialPresentation {
     val raw = balance.headline?.rubles ?: 0.0
     return when (balance.headlineKind) {
         BalanceKind.DEBT -> FinancialPresentation(
@@ -337,7 +337,7 @@ private fun financialPresentation(balance: Balance): FinancialPresentation {
             status = "Требуется оплата",
             headline = raw.absoluteValue,
             toPay = raw.absoluteValue,
-            contextLine = debtContextLine(balance.debtPeriod),
+            contextLine = debtContextLine(balance.debtPeriod, history.firstOrNull()?.period),
         )
         BalanceKind.OVERPAYMENT -> FinancialPresentation("Переплата", "Есть переплата", raw.absoluteValue, 0.0)
         BalanceKind.ZERO -> FinancialPresentation("Оплачено полностью", "Нет задолженности", 0.0, 0.0)
@@ -345,21 +345,25 @@ private fun financialPresentation(balance: Balance): FinancialPresentation {
     }
 }
 
-private fun debtContextLine(period: DebtPeriod?): String {
-    val base = "Сформирована за прошлый период"
-    if (period == null) return base
+/**
+ * Which settlement the amount belongs to. The cabinet's ledger names the period explicitly
+ * ("Ноябрь 2026"); "прошлый период" was misleading when the debt arose in the current month.
+ */
+private fun debtContextLine(period: DebtPeriod?, ledgerPeriod: String?): String? {
+    ledgerPeriod?.takeIf { it.isNotBlank() }?.let { return "По расчёту за ${it.lowercase()}" }
+    if (period == null) return null
     val month = listOf(
-        "Январь", "Февраль", "Март", "Апрель", "Май", "Июнь",
-        "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь",
-    ).getOrNull(period.month - 1) ?: return base
-    return "$base · $month ${period.year}"
+        "январь", "февраль", "март", "апрель", "май", "июнь",
+        "июль", "август", "сентябрь", "октябрь", "ноябрь", "декабрь",
+    ).getOrNull(period.month - 1) ?: return null
+    return "Долг на начало: $month ${period.year}"
 }
 
 @Composable
 private fun SubscriberBalanceHero(data: DashboardSnapshot, onPay: () -> Unit) {
     val decor = LocalAppThemeDecor.current
     val mode = LocalAppThemeMode.current
-    val finance = remember(data.balance) { financialPresentation(data.balance) }
+    val finance = remember(data.balance, data.billingHistory) { financialPresentation(data.balance, data.billingHistory) }
     val shape = RoundedCornerShape(26.dp)
     val gradient = Brush.linearGradient(listOf(decor.heroStart, decor.heroMiddle, decor.heroEnd))
 
@@ -630,6 +634,10 @@ private data class EquipmentDisplay(
     val meter: GasMeter?,
 )
 
+/** Only meters are subject to metrological verification; stoves and boilers are not. */
+private fun EquipmentDisplay.isMeter(): Boolean =
+    meter != null || type?.contains("сч", ignoreCase = true) == true || name.contains("счетчик", true) || name.contains("счётчик", true)
+
 private fun equipmentDisplayRows(equipment: List<GasEquipment>, meters: List<GasMeter>): List<EquipmentDisplay> {
     if (equipment.isEmpty()) {
         return meters.map { meter ->
@@ -656,19 +664,22 @@ private fun equipmentDisplayRows(equipment: List<GasEquipment>, meters: List<Gas
 private fun EquipmentAndMeteringCard(equipment: List<GasEquipment>, meters: List<GasMeter>) = SectionCard {
     val today = remember { LocalDate.now() }
     val rows = remember(equipment, meters) { equipmentDisplayRows(equipment, meters) }
-    val knownDates = rows.count { it.verificationDate != null }
-    val unknownDates = rows.size - knownDates
+    val meterRows = rows.filter { it.isMeter() }
+    val knownDates = meterRows.count { it.verificationDate != null }
+    val unknownDates = meterRows.size - knownDates
 
     Text("Оборудование и учёт", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text("Всего ${rows.size}", style = MaterialTheme.typography.bodySmall)
-        Text("Дата поверки: $knownDates", style = MaterialTheme.typography.bodySmall)
-        if (unknownDates > 0) {
-            Text("Не определено: $unknownDates", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (meterRows.isNotEmpty()) {
+            Text("Счётчиков: ${meterRows.size}", style = MaterialTheme.typography.bodySmall)
+            if (unknownDates > 0) {
+                Text("Без даты поверки: $unknownDates", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
     Text(
-        "Даты поверки показываются информационно. Если сервер не передал дату, приложение не считает оборудование просроченным.",
+        "Поверка нужна только счётчикам. Если сервер не передал дату, приложение не считает счётчик просроченным.",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -689,7 +700,7 @@ private fun EquipmentRow(item: EquipmentDisplay, today: LocalDate) {
     val date = item.verificationDate
     val isPast = date?.isBefore(today) == true
     val dueSoon = date != null && !isPast && !date.isAfter(today.plusDays(90))
-    val looksMeter = item.type?.contains("сч", true) == true || item.meter != null
+    val looksMeter = item.isMeter()
 
     // Two columns only: picture + text. The status badge sits under the name instead of a
     // third column, which on narrow or zoomed screens left the name a few characters wide.
@@ -741,7 +752,7 @@ private fun EquipmentRow(item: EquipmentDisplay, today: LocalDate) {
             item.meter?.lastReading?.let {
                 Text("Последнее показание: ${formatReading(it)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
             }
-            FlowRow(
+            if (looksMeter) FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
                 itemVerticalAlignment = Alignment.CenterVertically,

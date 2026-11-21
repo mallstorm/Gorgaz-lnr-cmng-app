@@ -26,8 +26,8 @@ android {
         applicationId = "app.gaslk"
         minSdk = 28
         targetSdk = 36
-        versionCode = 14060
-        versionName = "0.14.45-beta60"
+        versionCode = 14061
+        versionName = "0.14.46-beta61"
     }
 
     buildFeatures { compose = true; buildConfig = true }
@@ -92,5 +92,6 @@ dependencies {
     ksp("com.google.dagger:hilt-compiler:2.60.1")
 
     implementation("com.squareup.okhttp3:okhttp:5.4.0")
+    implementation("androidx.work:work-runtime-ktx:2.11.2")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
 }

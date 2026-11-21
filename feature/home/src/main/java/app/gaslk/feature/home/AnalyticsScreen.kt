@@ -37,6 +37,7 @@ import app.gaslk.core.data.DashboardRepository
 import app.gaslk.core.data.DashboardSource
 import app.gaslk.core.designsystem.GasPullToRefresh
 import app.gaslk.core.designsystem.OnScreenVisible
+import app.gaslk.core.designsystem.LabelValueRow
 import app.gaslk.core.designsystem.SectionCard
 import app.gaslk.core.model.ConsumptionInsights
 import app.gaslk.core.model.ConsumptionInsightsCalculator
@@ -69,6 +70,7 @@ sealed interface AnalyticsEffect { data object SessionExpired : AnalyticsEffect 
 @HiltViewModel
 class AnalyticsViewModel @Inject constructor(
     private val repository: DashboardRepository,
+    tariffStore: app.gaslk.core.reminders.TariffStore,
 ) : ViewModel() {
     private val _state = MutableStateFlow<AnalyticsUiState>(AnalyticsUiState.Loading)
     val state = _state.asStateFlow()
@@ -76,6 +78,7 @@ class AnalyticsViewModel @Inject constructor(
     val effects = _effects.receiveAsFlow()
 
     private var loadJob: Job? = null
+    val tariffs = tariffStore.periods
 
     init { load() }
     fun refresh() = load(forceNetwork = true)
@@ -127,6 +130,7 @@ fun AnalyticsScreen(
     vm: AnalyticsViewModel = hiltViewModel(),
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
+    val tariffs by vm.tariffs.collectAsStateWithLifecycle()
     var range by rememberSaveable { mutableStateOf("12") }
     OnScreenVisible(vm::onVisible)
 
@@ -162,7 +166,7 @@ fun AnalyticsScreen(
                 refreshing = current.refreshing,
                 onRefresh = vm::refresh,
                 modifier = Modifier.fillMaxSize().padding(padding),
-            ) { AnalyticsContent(current, range, { range = it }) }
+            ) { AnalyticsContent(current, range, { range = it }, tariffs) }
         }
     }
 }
@@ -172,6 +176,7 @@ private fun AnalyticsContent(
     state: AnalyticsUiState.Content,
     range: String,
     onRange: (String) -> Unit,
+    tariffs: List<app.gaslk.core.model.TariffPeriod>,
     modifier: Modifier = Modifier,
 ) {
     val ordered = remember(state.snapshot.readings) {
@@ -221,6 +226,7 @@ private fun AnalyticsContent(
                 }
             } else {
                 item { SummaryGrid(insights, wide) }
+                item { CostCard(filtered, tariffs) }
                 item { ConsumptionBars(filtered) }
                 item { TrendCard(insights) }
             }
@@ -426,3 +432,35 @@ private fun maskAccount(value: String?): String = value?.let {
 
 private fun formatVolume(value: Double): String = String.format(Locale("ru", "RU"), "%.1f м³", value)
 private fun formatPercent(value: Double): String = String.format(Locale("ru", "RU"), "%+.1f%%", value)
+
+/** Estimated cost of the selected periods with the user's prices valid on each reading date. */
+@Composable
+private fun CostCard(readings: List<MeterReading>, tariffs: List<app.gaslk.core.model.TariffPeriod>) = SectionCard {
+    Text("Стоимость расхода", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+    if (tariffs.isEmpty()) {
+        Text(
+            "Укажите цену за м³ в Настройках, чтобы видеть стоимость расхода по периодам.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        return@SectionCard
+    }
+    val priced = readings.mapNotNull { r ->
+        val volume = r.consumption?.takeIf { it >= 0 } ?: return@mapNotNull null
+        val date = r.date ?: return@mapNotNull null
+        app.gaslk.core.model.TariffCalculator.cost(tariffs, volume, date)?.let { date to it }
+    }
+    if (priced.isEmpty()) {
+        Text("Нет периодов, для которых задана цена.", style = MaterialTheme.typography.bodySmall)
+        return@SectionCard
+    }
+    val total = priced.fold(java.math.BigDecimal.ZERO) { acc, (_, cost) -> acc + cost }
+    val latest = priced.maxByOrNull { it.first }!!
+    LabelValueRow("Последний период", app.gaslk.core.model.TariffCalculator.formatRubles(latest.second))
+    LabelValueRow("За выбранный срок", app.gaslk.core.model.TariffCalculator.formatRubles(total))
+    Text(
+        "Оценка по вашей цене за м³, без учёта льгот и перерасчётов ЧМНГ.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}

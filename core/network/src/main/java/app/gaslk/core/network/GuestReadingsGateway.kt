@@ -1,20 +1,24 @@
 package app.gaslk.core.network
 
-import app.gaslk.core.network.parsers.GuestReadingsContractResolver
 import app.gaslk.core.network.parsers.GuestReadingsPageParser
 import app.gaslk.core.network.parsers.GuestReadingsResponseParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.Response
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
+/**
+ * Native client of the public reading form. Uses its own in-memory cookie jar (PHP session and
+ * DDoS-Guard cookies), never the cabinet session, and keeps nothing on disk.
+ */
 class GuestReadingsGateway(
     private val client: OkHttpClient,
     private val cookieJar: GuestReadingsCookieJar,
@@ -22,216 +26,136 @@ class GuestReadingsGateway(
     private val pageParser: GuestReadingsPageParser = GuestReadingsPageParser(),
     private val responseParser: GuestReadingsResponseParser = GuestReadingsResponseParser(),
     private val payloadFactory: GuestReadingsPayloadFactory = GuestReadingsPayloadFactory(),
-    private val contractResolver: GuestReadingsContractResolver = GuestReadingsContractResolver(pageParser),
 ) {
-    private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
+    private val jsonMediaType = "application/json".toMediaType()
     private val dateFormatter = DateTimeFormatter.ofPattern("dd.MM.yyyy")
-    private val origin = "https://www.chmng.ru"
-    private val browserUserAgent =
-        "Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36"
+    private val userAgent =
+        "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36"
 
-    suspend fun loadBootstrap(): GuestReadingsBootstrap = withContext(Dispatchers.IO) {
-        val parsed = loadPage()
-        GuestReadingsBootstrap(
-            branches = parsed.branches,
-            managements = parsed.managements,
-            fields = parsed.fields,
-            captcha = loadCaptcha(parsed.captcha),
-            accountMaxLength = parsed.accountMaxLength,
+    /** Loads the branch/management lists and a CAPTCHA bound to a fresh PHP session. */
+    suspend fun loadForm(): GuestForm = withContext(Dispatchers.IO) {
+        val page = loadPage()
+        GuestForm(page.branches, page.managements, loadCaptcha(page.captcha))
+    }
+
+    /** New CAPTCHA: the code issued by a rejection, otherwise a reloaded page. */
+    suspend fun refreshCaptcha(issued: GuestCaptcha? = null): GuestCaptchaImage = withContext(Dispatchers.IO) {
+        loadCaptcha(issued ?: loadPage().captcha)
+    }
+
+    suspend fun loadMeters(accountNumber: String, branch: GuestBranch): List<GuestMeter> {
+        val (_, body) = postJson(payloadFactory.meters(normalizeAccount(accountNumber, branch), branch))
+        return responseParser.parseMeters(body)
+    }
+
+    suspend fun verify(request: GuestReadingRequest): GuestVerification {
+        val normalized = request.copy(
+            accountNumber = normalizeAccount(request.accountNumber, request.branch),
+            reading = normalizeReading(request.reading),
+            captchaWord = request.captchaWord.trim(),
         )
+        require(normalized.captchaWord.isNotEmpty()) { "CAPTCHA is required" }
+        require(!normalized.branch.requiresManagement || normalized.management != null) { "Management is required" }
+        val (code, body) = postJson(payloadFactory.verify(normalized))
+        return responseParser.parseVerification(code, body, normalized, LocalDate.now().format(dateFormatter))
     }
 
-    suspend fun refreshCaptcha(): GuestCaptchaChallenge = withContext(Dispatchers.IO) {
-        val parsed = loadPage()
-        loadCaptcha(parsed.captcha)
+    suspend fun submit(verification: GuestVerification): GuestSubmissionResult {
+        val (code, body) = postJson(payloadFactory.submit(verification))
+        return responseParser.parseSubmission(code, body, verification.pay)
     }
 
-    suspend fun loadMeters(
-        accountNumber: String,
-        branch: GuestBranchOption,
-        fields: GuestReadingsFieldNames,
-    ): List<GuestMeter> {
-        val account = normalizeAccount(accountNumber)
-        val payload = payloadFactory.meters(account, branch, fields)
-        return responseParser.parseMeters(postJson(payload))
-    }
+    fun resetSession() = cookieJar.clear()
 
-    suspend fun verify(
-        branch: GuestBranchOption,
-        management: GuestManagementOption,
-        accountNumber: String,
-        newValue: String,
-        meter: GuestMeter,
-        captchaCode: String,
-        captchaWord: String,
-        consent: Boolean,
-        fields: GuestReadingsFieldNames,
-    ): GuestReadingVerification {
-        require(consent) { "Consent is required" }
-        val account = normalizeAccount(accountNumber)
-        val reading = normalizeReading(newValue)
-        val captcha = captchaWord.trim()
-        if (captcha.isBlank()) throw IllegalArgumentException("CAPTCHA is required")
-
-        val payload = payloadFactory.verify(
-            branch = branch,
-            management = management,
-            accountNumber = account,
-            newValue = reading,
-            meter = meter,
-            captchaCode = captchaCode.trim(),
-            captchaWord = captcha,
-            fields = fields,
-        )
-        val today = LocalDate.now().format(dateFormatter)
-        return responseParser.parseVerification(
-            element = postJson(payload),
-            branchLabel = branch.label,
-            managementLabel = management.label,
-            accountNumber = account,
-            newValue = reading,
-            dateFallback = today,
-            base = branch.base,
-        )
-    }
-
-    suspend fun submit(verification: GuestReadingVerification): GuestReadingSubmissionResult {
-        val payload = payloadFactory.submit(verification)
-        return responseParser.parseSubmission(postJson(payload))
-    }
-
-    fun resetSession() {
-        cookieJar.clear()
-    }
-
-    private fun loadPage(): GuestReadingsPageParser.ParsedPage {
+    private suspend fun loadPage(): GuestReadingsPageParser.ParsedPage {
         val request = Request.Builder()
             .url(GuestReadingsEndpointPolicy.requireAllowed(GuestReadingsConfig.formUrl))
-            .header("User-Agent", browserUserAgent)
+            .header("User-Agent", userAgent)
             .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
             .header("Accept-Language", "ru-RU,ru;q=0.9")
             .header("Cache-Control", "no-cache")
-            .header("Upgrade-Insecure-Requests", "1")
-            .header("Sec-Fetch-Site", "none")
-            .header("Sec-Fetch-Mode", "navigate")
-            .header("Sec-Fetch-Dest", "document")
             .get()
             .build()
-        return executeSafeGet(request).use { response ->
+        return safeGet(request).use { response ->
             val html = response.body.string()
             if (ChallengeDetector.isDdosGuardPage(html)) {
                 throw BackendCompatibilityException("Public readings service requested anti-bot challenge")
             }
             if (!response.isSuccessful) throw BackendHttpException(response.code)
-            contractResolver.parse(html, response.request.url)
+            pageParser.parse(html, response.request.url)
         }
     }
 
-    private fun loadCaptcha(descriptor: GuestCaptchaDescriptor): GuestCaptchaChallenge {
+    private suspend fun loadCaptcha(captcha: GuestCaptcha): GuestCaptchaImage {
         val request = Request.Builder()
-            .url(GuestReadingsEndpointPolicy.requireAllowed(descriptor.imageUrl))
-            .header("User-Agent", browserUserAgent)
-            .header("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
-            .header("Accept-Language", "ru-RU,ru;q=0.9")
+            .url(GuestReadingsEndpointPolicy.requireAllowed(captcha.imageUrl))
+            .header("User-Agent", userAgent)
+            .header("Accept", "image/avif,image/webp,image/*,*/*;q=0.8")
             .header("Referer", GuestReadingsConfig.formUrl.toString())
-            .header("Sec-Fetch-Site", "same-origin")
-            .header("Sec-Fetch-Mode", "no-cors")
-            .header("Sec-Fetch-Dest", "image")
             .get()
             .build()
-        return executeSafeGet(request).use { response ->
+        return safeGet(request).use { response ->
             if (!response.isSuccessful) throw BackendHttpException(response.code)
             val bytes = response.body.bytes()
-            if (bytes.isEmpty()) throw BackendCompatibilityException("Guest CAPTCHA image is empty")
-            val mime = response.header("Content-Type").orEmpty().substringBefore(';')
-                .ifBlank { "image/jpeg" }
-            if (!mime.startsWith("image/", ignoreCase = true)) {
+            val mime = response.header("Content-Type").orEmpty().substringBefore(';').ifBlank { "image/jpeg" }
+            if (bytes.isEmpty() || !mime.startsWith("image/", true)) {
                 throw BackendCompatibilityException("Guest CAPTCHA response is not an image")
             }
-            GuestCaptchaChallenge(descriptor.code, bytes, mime)
+            GuestCaptchaImage(captcha.code, bytes, mime)
         }
     }
 
-    private suspend fun postJson(payload: kotlinx.serialization.json.JsonObject): JsonElement = withContext(Dispatchers.IO) {
+    /** POSTs JSON; 4xx bodies are returned too because they carry the error and a new CAPTCHA. */
+    private suspend fun postJson(payload: JsonObject): Pair<Int, JsonElement?> {
         val request = Request.Builder()
             .url(GuestReadingsEndpointPolicy.requireAllowed(GuestReadingsConfig.responseUrl))
-            .header("User-Agent", browserUserAgent)
+            .header("User-Agent", userAgent)
             .header("Accept", "application/json, text/plain, */*")
             .header("Accept-Language", "ru-RU,ru;q=0.9")
-            .header("Origin", origin)
+            .header("Origin", "https://www.chmng.ru")
             .header("Referer", GuestReadingsConfig.formUrl.toString())
-            .header("X-Requested-With", "XMLHttpRequest")
-            .header("Sec-Fetch-Site", "same-origin")
-            .header("Sec-Fetch-Mode", "cors")
-            .header("Sec-Fetch-Dest", "empty")
             .post(payload.toString().toRequestBody(jsonMediaType))
             .build()
-
-        client.newCall(request).execute().use { response ->
-            ensureNoRedirect(response.code)
+        return client.newCall(request).await().use { response ->
+            if (response.code in 300..399) {
+                throw BackendCompatibilityException("Unexpected redirect in guest readings flow")
+            }
             val body = response.body.string()
             if (ChallengeDetector.isDdosGuardPage(body)) {
                 throw BackendCompatibilityException("Public readings service requested anti-bot challenge")
             }
-            if (!response.isSuccessful) throw BackendHttpException(response.code)
-            if (body.isBlank()) throw BackendCompatibilityException("Guest readings response is empty")
-            runCatching { json.parseToJsonElement(body) }.getOrElse {
-                throw BackendCompatibilityException("Guest readings response is not JSON")
-            }
+            val element = body.trim().removePrefix("﻿").takeIf { it.isNotEmpty() }
+                ?.let { runCatching { json.parseToJsonElement(it) }.getOrNull() }
+            if (element == null && response.code >= 500) throw BackendHttpException(response.code)
+            if (element == null && response.isSuccessful.not()) throw BackendHttpException(response.code)
+            response.code to element
         }
     }
 
-    /**
-     * GET redirects are safe to follow only while they remain inside the CHMNG HTTPS allowlist.
-     * The public site may canonicalize www/trailing-slash/captcha URLs. Mutating POST requests
-     * remain redirect-blocked to avoid replaying a reading against an unexpected endpoint.
-     */
-    private fun executeSafeGet(initialRequest: Request, maxRedirects: Int = 3): Response {
-        var request = initialRequest
-        repeat(maxRedirects + 1) { attempt ->
-            val response = client.newCall(request).execute()
+    /** GET redirects are followed only inside the CHMNG HTTPS allowlist. */
+    private suspend fun safeGet(initial: Request, maxRedirects: Int = 3): Response {
+        var request = initial
+        repeat(maxRedirects + 1) {
+            val response = client.newCall(request).await()
             if (response.code !in 300..399) return response
-
-            val location = response.header("Location")
-            val previousUrl = response.request.url
-            if (location.isNullOrBlank()) {
-                response.close()
-                throw BackendCompatibilityException("Guest readings GET redirect has no Location")
-            }
-            val nextUrl = previousUrl.resolve(location)
-            if (nextUrl == null) {
-                response.close()
-                throw BackendCompatibilityException("Guest readings GET redirect URL is invalid")
-            }
-            GuestReadingsEndpointPolicy.requireAllowed(nextUrl)
+            val next = response.header("Location")?.let(response.request.url::resolve)
             response.close()
-
-            if (attempt >= maxRedirects) {
-                throw BackendCompatibilityException("Too many redirects in guest readings flow")
-            }
-            request = request.newBuilder()
-                .url(nextUrl)
-                .header("Referer", previousUrl.toString())
-                .build()
+            if (next == null) throw BackendCompatibilityException("Guest readings redirect is invalid")
+            request = request.newBuilder().url(GuestReadingsEndpointPolicy.requireAllowed(next)).build()
         }
-        throw BackendCompatibilityException("Guest readings GET redirect loop")
+        throw BackendCompatibilityException("Too many redirects in guest readings flow")
     }
 
-    private fun ensureNoRedirect(code: Int) {
-        if (code in 300..399) {
-            throw BackendCompatibilityException("Unexpected redirect in guest readings mutation flow")
-        }
-    }
-
-    private fun normalizeAccount(value: String): String {
+    private fun normalizeAccount(value: String, branch: GuestBranch): String {
         val digits = value.filter(Char::isDigit)
-        require(digits.length == 12) { "Guest account number must contain 12 digits" }
+        val length = branch.accountLength
+        require(digits.isNotEmpty() && (length == null || digits.length == length)) { "Invalid account number" }
         return digits
     }
 
     private fun normalizeReading(value: String): String {
-        val normalized = value.trim().replace(',', '.')
-        require(normalized.matches(Regex("\\d{1,12}(?:\\.\\d{1,3})?"))) { "Invalid guest meter reading" }
+        val normalized = value.trim().replace(',', '.').trimEnd('.')
+        require(normalized.matches(Regex("\\d{1,9}(?:\\.\\d{1,3})?"))) { "Invalid meter reading" }
         return normalized
     }
 }

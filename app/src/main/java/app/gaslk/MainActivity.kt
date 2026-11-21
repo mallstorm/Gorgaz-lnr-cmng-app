@@ -44,6 +44,7 @@ import app.gaslk.core.reminders.ReminderNavigation
 import app.gaslk.core.security.DeviceUnlockPolicy
 import app.gaslk.core.session.AppSessionState
 import app.gaslk.feature.accounts.AccountsScreen
+import app.gaslk.feature.auth.AppLockScreen
 import app.gaslk.feature.auth.AuthScreen
 import app.gaslk.feature.auth.GuestReadingsScreen
 import app.gaslk.feature.home.AnalyticsScreen
@@ -225,7 +226,7 @@ private fun UnlockScreen(
     onUnlock: () -> Unit,
     onLogout: () -> Unit,
     onGuestReadings: () -> Unit,
-) = GasLockScreen(
+) = AppLockScreen(
     onUnlock = onUnlock,
     onLogout = onLogout,
     onGuestReadings = onGuestReadings,

@@ -12,6 +12,7 @@ android {
 }
 dependencies {
     implementation(project(":core:designsystem"))
+    implementation(project(":core:model"))
     implementation(project(":core:reminders"))
     implementation(project(":core:security"))
     implementation("androidx.biometric:biometric:1.1.0")
