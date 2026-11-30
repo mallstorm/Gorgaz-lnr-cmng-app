@@ -1,0 +1,13 @@
+
+subject=CN=*.chmng.ru
+issuer=C=BE, O=GlobalSign nv-sa, CN=GlobalSign GCC R46 DV TLS CA 2025
+Authority Information Access: 
+    CA Issuers - URI:http://secure.globalsign.com/cacert/gsgccr46dvtlsca2025.crt
+    OCSP - URI:http://ocsp.globalsign.com/gsgccr46dvtlsca2025
+
+subject=C=BE, O=GlobalSign nv-sa, CN=GlobalSign GCC R46 DV TLS CA 2025
+issuer=C=BE, O=GlobalSign nv-sa, CN=GlobalSign Root R46
+Authority Information Access: 
+    OCSP - URI:http://ocsp.globalsign.com/rootr46
+    CA Issuers - URI:http://secure.globalsign.com/cacert/rootr46.crt
+

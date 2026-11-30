@@ -1,0 +1,6 @@
+subject=C=BE, O=GlobalSign nv-sa, CN=GlobalSign Root R46
+sha256 Fingerprint=4F:A3:12:6D:8D:3A:11:D1:C4:85:5A:4F:80:7C:BA:D6:CF:91:9D:3A:5A:88:B0:3B:EA:2C:63:72:D9:3C:40:C9
+notAfter=Mar 20 00:00:00 2046 GMT
+subject=C=BE, O=GlobalSign nv-sa, CN=GlobalSign Root E46
+sha256 Fingerprint=CB:B9:C4:4D:84:B8:04:3E:10:50:EA:31:A6:9F:51:49:55:D7:BF:D2:E2:C6:B4:93:01:01:9A:D6:1D:9F:50:58
+notAfter=Mar 20 00:00:00 2046 GMT

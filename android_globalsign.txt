@@ -1,0 +1,7 @@
+subject=C=BE, O=GlobalSign nv-sa, CN=GlobalSign Root E46
+subject=C=BE, O=GlobalSign nv-sa, CN=GlobalSign Root R46
+subject=C=BE, O=GlobalSign nv-sa, OU=Root CA, CN=GlobalSign Root CA
+subject=OU=GlobalSign ECC Root CA - R4, O=GlobalSign, CN=GlobalSign
+subject=OU=GlobalSign ECC Root CA - R5, O=GlobalSign, CN=GlobalSign
+subject=OU=GlobalSign Root CA - R3, O=GlobalSign, CN=GlobalSign
+subject=OU=GlobalSign Root CA - R6, O=GlobalSign, CN=GlobalSign
