@@ -9,46 +9,29 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Capture
+      - name: TLS chain and Android trust store
         shell: bash
         run: |
-          set -u +e +o pipefail
+          set +e
           mkdir -p out && cd out
-          B=https://luganskgaz.chmng.ru
-          CH='Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36'
-          for ua in chrome okhttp; do
-            if [ $ua = chrome ]; then UA="$CH"; else UA='okhttp/5.4.0'; fi
-            J=j_$ua.txt
-            curl -sS --compressed -A "$UA" -c $J -b $J -D lk_$ua.h -o lk_$ua.html -w '%{http_code} %{url_effective} %{size_download}\n' $B/lk/ > lk_$ua.status 2>&1 || true
-            SESSID=$(grep -oE "bitrix_sessid['\"]?\s*[:,]\s*['\"][0-9a-f]{32}" lk_$ua.html | grep -oE "[0-9a-f]{32}" | head -1 || true)
-            echo "sessid=$SESSID" > sessid_$ua.txt
-            curl -sS --compressed -A "$UA" -c $J -b $J -H 'Accept: application/json' -H 'X-Requested-With: XMLHttpRequest' -e $B/lk/ \
-              -F username=probe.nonexistent@example.com -F password=WrongPass123 -F remember=true -F sessid=$SESSID -F action=login -F ajax=Y \
-              -D auth_$ua.h -o auth_$ua.json -w '%{http_code} %{url_effective}\n' $B/local/ajax/auth.php > auth_$ua.status 2>&1 || true
-            curl -sS --compressed -A "$UA" -c $J -b $J -e $B/lk/ -D prof_$ua.h -o prof_$ua.html -w '%{http_code} %{url_effective} %{redirect_url}\n' $B/lk/profile.php > prof_$ua.status 2>&1 || true
-            curl -sS --compressed -L -A "$UA" -c $J -b $J -e $B/lk/ -o profL_$ua.html -w '%{http_code} %{url_effective}\n' $B/lk/profile.php > profL_$ua.status 2>&1 || true
-            cp $J cookies_$ua.txt
+          for h in luganskgaz.chmng.ru www.chmng.ru chmng.ru; do
+            echo | openssl s_client -connect $h:443 -servername $h -showcerts > chain_$h.txt 2>&1
+            grep -E "^ *[0-9]+ s:|^ *i:|Verify return code|Protocol|Cipher" chain_$h.txt > chain_$h.summary
+            echo "== $h"; cat chain_$h.summary
           done
-          python3 - <<'PY'
-          import re, urllib.parse, subprocess, pathlib
-          html = pathlib.Path('lk_chrome.html').read_text(errors='ignore')
-          base = 'https://luganskgaz.chmng.ru/lk/'
-          srcs = sorted(set(re.findall(r'<script[^>]+src=["\']([^"\']+)', html, re.I)))
-          pathlib.Path('lk_scripts.txt').write_text('\n'.join(srcs))
-          for i, u in enumerate(srcs):
-              full = urllib.parse.urljoin(base, u)
-              if not (urllib.parse.urlparse(full).hostname or '').endswith('chmng.ru'):
-                  continue
-              name = f'js_{i:02d}_' + re.sub(r'[^A-Za-z0-9._-]', '_', urllib.parse.urlparse(full).path)[-50:]
-              subprocess.run(['curl','-sS','--compressed','-L','-A','Mozilla/5.0','-e',base,'-o',name,full])
-          PY
-          echo | openssl s_client -connect luganskgaz.chmng.ru:443 -servername luganskgaz.chmng.ru -showcerts 2>/dev/null | openssl x509 -noout -subject -issuer -dates > cert.txt || true
-          cat *.status cert.txt
-          ls -la
+          git clone -q --depth 1 https://android.googlesource.com/platform/system/ca-certificates aosp-ca || true
+          for f in aosp-ca/files/*; do openssl x509 -in $f -noout -subject 2>/dev/null; done | sort > android_roots.txt
+          grep -i globalsign android_roots.txt > android_globalsign.txt
+          cat android_globalsign.txt
+          # Which issuer signs the chmng intermediate and is its AIA reachable
+          awk '/BEGIN CERT/{n++} {print > ("cert_" n ".pem")}' chain_luganskgaz.chmng.ru.txt
+          for c in cert_*.pem; do openssl x509 -in $c -noout -subject -issuer -ext authorityInfoAccess 2>/dev/null; echo; done > certs_detail.txt
+          cat certs_detail.txt
+          rm -rf aosp-ca
       - name: Publish
         shell: bash
         run: |
           cd out
           git init -q && git checkout -q -b ci-out-auth && git add -A
-          git -c user.name=ci -c user.email=ci@localhost commit -qm "capture $(date -u +%FT%TZ)"
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "tls $(date -u +%FT%TZ)"
           git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ci-out-auth
