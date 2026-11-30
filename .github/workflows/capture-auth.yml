@@ -19,7 +19,8 @@ jobs:
             grep -E "^ *[0-9]+ s:|^ *i:|Verify return code|Protocol|Cipher" chain_$h.txt > chain_$h.summary
             echo "== $h"; cat chain_$h.summary
           done
-          git clone -q --depth 1 https://android.googlesource.com/platform/system/ca-certificates aosp-ca || true
+          git clone -q https://android.googlesource.com/platform/system/ca-certificates aosp-ca || true
+          R46=$(grep -l "GlobalSign Root R46" aosp-ca/files/* | head -1); echo "R46 file: $R46"; (cd aosp-ca && git log --diff-filter=A --format="%h %ad %s" --date=short -- "${R46#aosp-ca/}"; git tag --contains $(git log --diff-filter=A --format=%h -- "${R46#aosp-ca/}" | tail -1) 2>/dev/null | grep -E "android-1[0-9]\.0\.0_r1$" | sort -V | head -3; git branch -r --contains $(git log --diff-filter=A --format=%h -- "${R46#aosp-ca/}" | tail -1) | grep -E "android1[0-9]-release" | head) > r46_history.txt 2>&1; cat r46_history.txt
           for f in aosp-ca/files/*; do openssl x509 -in $f -noout -subject 2>/dev/null; done | sort > android_roots.txt
           grep -i globalsign android_roots.txt > android_globalsign.txt
           cat android_globalsign.txt
