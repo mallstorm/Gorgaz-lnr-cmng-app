@@ -28,6 +28,7 @@ jobs:
           awk '/BEGIN CERT/{n++} {print > ("cert_" n ".pem")}' chain_luganskgaz.chmng.ru.txt
           for c in cert_*.pem; do openssl x509 -in $c -noout -subject -issuer -ext authorityInfoAccess 2>/dev/null; echo; done > certs_detail.txt
           cat certs_detail.txt
+          for n in "GlobalSign Root R46" "GlobalSign Root E46"; do f=$(grep -l "CN=$n\|CN = $n" aosp-ca/files/* | head -1); o=$(echo $n | tr " A-Z" "_a-z").pem; openssl x509 -in $f -out $o; openssl x509 -in $o -noout -subject -fingerprint -sha256 -enddate; done > roots_fp.txt; cat roots_fp.txt
           rm -rf aosp-ca
       - name: Publish
         shell: bash
