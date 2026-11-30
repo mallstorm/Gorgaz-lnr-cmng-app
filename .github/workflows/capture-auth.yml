@@ -12,7 +12,7 @@ jobs:
       - name: Capture
         shell: bash
         run: |
-          set -u
+          set -u +e +o pipefail
           mkdir -p out && cd out
           B=https://luganskgaz.chmng.ru
           CH='Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36'
@@ -20,7 +20,7 @@ jobs:
             if [ $ua = chrome ]; then UA="$CH"; else UA='okhttp/5.4.0'; fi
             J=j_$ua.txt
             curl -sS --compressed -A "$UA" -c $J -b $J -D lk_$ua.h -o lk_$ua.html -w '%{http_code} %{url_effective} %{size_download}\n' $B/lk/ > lk_$ua.status 2>&1 || true
-            SESSID=$(grep -oE "bitrix_sessid['\"]?\s*[:,]\s*['\"][0-9a-f]{32}" lk_$ua.html | grep -oE "[0-9a-f]{32}" | head -1)
+            SESSID=$(grep -oE "bitrix_sessid['\"]?\s*[:,]\s*['\"][0-9a-f]{32}" lk_$ua.html | grep -oE "[0-9a-f]{32}" | head -1 || true)
             echo "sessid=$SESSID" > sessid_$ua.txt
             curl -sS --compressed -A "$UA" -c $J -b $J -H 'Accept: application/json' -H 'X-Requested-With: XMLHttpRequest' -e $B/lk/ \
               -F username=probe.nonexistent@example.com -F password=WrongPass123 -F remember=true -F sessid=$SESSID -F action=login -F ajax=Y \
