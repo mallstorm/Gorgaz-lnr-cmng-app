@@ -310,6 +310,9 @@ class PaymentsViewModel @Inject constructor(
         if (uncertain) {
             return "Запрос на создание платежа был отправлен, но подтверждённая ссылка не получена. Результат неизвестен; новая оплата заблокирована до проверки баланса или явного закрытия попытки."
         }
+        (error as? app.gaslk.core.network.BackendOperationException)?.message
+            ?.takeIf { it.isNotBlank() && it != "Сервис не вернул ссылку для оплаты" }
+            ?.let { return "Платёжный сервис отклонил создание платежа: $it" }
         return UserFacingErrorMapper.message(
             error = error,
             fallback = "Не удалось получить подтверждённую ссылку на оплату.",

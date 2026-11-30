@@ -22,6 +22,12 @@ class PaymentGateway(
             "num_lk" to context.accountNumber,
             "sber_phone" to "",
         ))
+        val summary = MutationResponseClassifier.classify(response)
+        if (summary.ack == MutationAck.REJECTED) {
+            // Show what the cabinet actually said: a generic "rejected" hides fixable causes
+            // (amount limits, missing phone, changed parameters).
+            throw BackendOperationException(rejectionText(summary.message, response))
+        }
         responseClient.requireExplicitSuccess(response)
         val obj = response as? JsonObject ?: throw BackendCompatibilityException("Payment response is not an object")
         val link = obj["link"]?.jsonPrimitive?.contentOrNull
@@ -30,5 +36,19 @@ class PaymentGateway(
             throw BackendCompatibilityException("Payment URL failed security policy")
         }
         return PaymentLink(link.trim(), request.method)
+    }
+
+    internal companion object {
+        private const val GENERIC = "Операция отклонена сервером"
+
+        fun rejectionText(message: String?, response: JsonElement): String {
+            val text = message?.trim()?.takeIf { it.isNotEmpty() && it != GENERIC }
+            if (text != null) return text.take(300)
+            val compact = (response as? JsonObject)
+                ?.filterKeys { it != "link" && !it.contains("token", ignoreCase = true) }
+                ?.let { JsonObject(it).toString() }
+                ?: response.toString()
+            return "Ответ сервера: " + compact.take(300)
+        }
     }
 }
