@@ -7,11 +7,18 @@
   .ru, .su and .рф zones. This lets the in-app payment page (Sber acquiring, SBP, bank 3-D Secure)
   open without asking the user to install certificates or use another browser, while every other
   domain keeps the plain system trust store. The app's WebView and OkHttp both honour this file.
+
+  GlobalSign Root R46 / E46 are public roots that Android added only in version 14. Since
+  24.11.2026 *.chmng.ru (cabinet, guest readings form, payment page) chains to Root R46, so on
+  Android 13 and older the cabinet was unreachable without them. They are trusted everywhere,
+  exactly as on Android 14+.
 -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="false">
         <trust-anchors>
             <certificates src="system" />
+            <certificates src="@raw/globalsign_root_r46" />
+            <certificates src="@raw/globalsign_root_e46" />
         </trust-anchors>
     </base-config>
     <domain-config cleartextTrafficPermitted="false">
@@ -22,6 +29,8 @@
             <certificates src="system" />
             <certificates src="@raw/russian_trusted_root_ca" />
             <certificates src="@raw/russian_trusted_sub_ca" />
+            <certificates src="@raw/globalsign_root_r46" />
+            <certificates src="@raw/globalsign_root_e46" />
         </trust-anchors>
     </domain-config>
 </network-security-config>

@@ -26,6 +26,10 @@ object MintsifryTrust {
     /** SHA-256 of the DER root certificate; the bundled file is rejected if it ever differs. */
     const val ROOT_SHA256 = "D26D2D0231B7C39F92CC738512BA54103519E4405D68B5BD703E9788CA8ECF31"
 
+    /** GlobalSign Root R46 / E46: public roots that Android 13 and older do not ship. */
+    const val GLOBALSIGN_R46_SHA256 = "4FA3126D8D3A11D1C4855A4F807CBAD6CF919D3A5A88B03BEA2C6372D93C40C9"
+    const val GLOBALSIGN_E46_SHA256 = "CBB9C44D84B8043E1050EA31A69F514955D7BFD2E2C6B49301019AD61D9F5058"
+
     private val allowedSuffixes = listOf("ru", "su", "xn--p1ai")
 
     @Volatile private var cachedAnchors: Set<TrustAnchor>? = null
@@ -38,10 +42,35 @@ object MintsifryTrust {
     }
 
     fun anchors(context: Context): Set<TrustAnchor> = cachedAnchors ?: synchronized(this) {
-        cachedAnchors ?: loadAnchors(
-            context.resources.openRawResource(R.raw.russian_trusted_root_ca),
-            context.resources.openRawResource(R.raw.russian_trusted_sub_ca),
+        cachedAnchors ?: (
+            loadAnchors(
+                context.resources.openRawResource(R.raw.russian_trusted_root_ca),
+                context.resources.openRawResource(R.raw.russian_trusted_sub_ca),
+            ) + loadGlobalSignAnchors(
+                context.resources.openRawResource(R.raw.globalsign_root_r46),
+                context.resources.openRawResource(R.raw.globalsign_root_e46),
+                context.resources.openRawResource(R.raw.globalsign_gcc_r46_dv_tls_ca_2025),
+            )
         ).also { cachedAnchors = it }
+    }
+
+    /**
+     * Since 24.11.2026 *.chmng.ru is served by "GlobalSign GCC R46 DV TLS CA 2025" → GlobalSign
+     * Root R46. That root reached the Android system store only in Android 14, so on Android 13
+     * and older every connection to the cabinet failed with an SSL handshake error ("Нет
+     * соединения с сервисом") while Chrome, which has its own root store, kept working.
+     * OkHttp gets the roots from network_security_config.xml; the WebView fallback receives only
+     * the leaf certificate, so the issuing CA is bundled too and verified against R46 here.
+     */
+    internal fun loadGlobalSignAnchors(r46: InputStream, e46: InputStream, gccR46Dv: InputStream): Set<TrustAnchor> {
+        val factory = CertificateFactory.getInstance("X.509")
+        val r46Cert = r46.use { factory.generateCertificate(it) as X509Certificate }
+        require(sha256(r46Cert.encoded) == GLOBALSIGN_R46_SHA256) { "Bundled GlobalSign Root R46 does not match the pinned fingerprint" }
+        val e46Cert = e46.use { factory.generateCertificate(it) as X509Certificate }
+        require(sha256(e46Cert.encoded) == GLOBALSIGN_E46_SHA256) { "Bundled GlobalSign Root E46 does not match the pinned fingerprint" }
+        val issuing = gccR46Dv.use { factory.generateCertificate(it) as X509Certificate }
+        issuing.verify(r46Cert.publicKey)
+        return setOf(TrustAnchor(r46Cert, null), TrustAnchor(e46Cert, null), TrustAnchor(issuing, null))
     }
 
     internal fun loadAnchors(root: InputStream, sub: InputStream): Set<TrustAnchor> {
