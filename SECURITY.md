@@ -53,17 +53,17 @@ Backend payment URL перед открытием проходит allow-policy:
 
 ## Offline cache
 
-Room не получает открытый JSON snapshot.
+Файловый кэш (`noBackupFilesDir/dashboard_cache`) не получает открытый JSON snapshot.
 
 ```text
 DashboardSnapshot
  → sanitized DTO JSON
  → AES/GCM using Android Keystore
  → ciphertext
- → Room
+ → <fingerprint>.cache (atomic rename)
 ```
 
-В SQLite открытым текстом остаются только техническое время snapshot и SHA-256 fingerprint cache key. Raw account number не используется как Room key.
+Открытым текстом остаются только техническое время snapshot (первая строка файла) и SHA-256 fingerprint в имени файла. Raw account number в имени не используется.
 
 ## Reminder preferences
 

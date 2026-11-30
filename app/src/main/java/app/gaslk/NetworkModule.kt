@@ -1,10 +1,8 @@
 package app.gaslk
 
 import android.content.Context
-import androidx.room.Room
 import app.gaslk.core.data.DashboardRepository
 import app.gaslk.core.database.DashboardCacheStore
-import app.gaslk.core.database.GasLkDatabase
 import app.gaslk.core.database.WidgetSnapshotStore
 import app.gaslk.core.network.*
 import app.gaslk.core.network.parsers.ProfilePageParser
@@ -46,13 +44,17 @@ object NetworkModule {
     @Provides @Singleton fun accountSelectionContext() = AccountSelectionContext()
     @Provides @Singleton fun profileParser() = ProfilePageParser()
 
-    @Provides @Singleton fun database(@ApplicationContext context: Context): GasLkDatabase =
-        Room.databaseBuilder(context, GasLkDatabase::class.java, "gaslk_cache_v1.db")
-            .fallbackToDestructiveMigration()
-            .build()
+    @Provides @Singleton fun dashboardCacheStore(
+        @ApplicationContext context: Context,
+        secureStore: EncryptedStringStore,
+        json: Json,
+    ): DashboardCacheStore {
+        // The cache used to live in a Room database; drop that file once after the update.
+        if (context.getDatabasePath(LEGACY_CACHE_DB).exists()) context.deleteDatabase(LEGACY_CACHE_DB)
+        return DashboardCacheStore(java.io.File(context.noBackupFilesDir, "dashboard_cache"), secureStore, json)
+    }
 
-    @Provides @Singleton fun dashboardCacheStore(db: GasLkDatabase, secureStore: EncryptedStringStore, json: Json) =
-        DashboardCacheStore(db.dashboardCacheDao(), secureStore, json)
+    private const val LEGACY_CACHE_DB = "gaslk_cache_v1.db"
     @Provides @Singleton fun widgetSnapshotStore(
         @ApplicationContext context: Context,
         secureStore: EncryptedStringStore,

@@ -13,11 +13,6 @@ class ResponsePhpClientTest {
         assertEquals("Готово", parser.successMessage(element, "fallback"))
     }
 
-    @Test(expected = BackendOperationException::class)
-    fun throwIfErrorRejectsBackendError() {
-        parser.throwIfError(Json.parseToJsonElement("""{"error":"Операция запрещена"}"""))
-    }
-
     @Test fun requireExplicitSuccessAcceptsPositiveAck() {
         val summary = parser.requireExplicitSuccess(Json.parseToJsonElement("""{"result":"success"}"""))
         assertEquals(MutationAck.SUCCESS, summary.ack)

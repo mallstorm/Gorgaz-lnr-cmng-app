@@ -69,9 +69,3 @@ fun AdaptiveDensity(userScale: Float = 1f, content: @Composable () -> Unit) {
 @Composable
 fun textAwareWidth(width: Dp): Dp = width / max(LocalDensity.current.fontScale, 1f)
 
-/** Reference breakpoints shared by all screens. */
-object GasBreakpoints {
-    val Compact: Dp = 360.dp
-    val TwoPane: Dp = 380.dp
-    val Wide: Dp = 760.dp
-}

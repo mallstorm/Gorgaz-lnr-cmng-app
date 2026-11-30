@@ -8,44 +8,76 @@ import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.time.LocalDate
 import java.security.MessageDigest
 
+/**
+ * Offline copy of the last dashboard of every account: one Keystore-encrypted file per account.
+ *
+ * A whole SQLite database (Room + its annotation processor) used to hold this single
+ * key → blob table. Plain files do the same job without opening a database on start-up.
+ * Each file is `fetchedAtEpochMillis` on the first line and the ciphertext on the second;
+ * writes go through a temporary file and an atomic rename.
+ */
 class DashboardCacheStore(
-    private val dao: DashboardCacheDao,
+    private val directory: File,
     private val secureStore: EncryptedStringStore,
     private val json: Json,
 ) {
-    suspend fun put(accountKey: String, snapshot: DashboardSnapshot) {
-        // Room moves only the SQL statement off the caller thread. JSON serialization and the
-        // Android Keystore operation below are also expensive, so keep the whole cache path off
-        // Compose/ViewModel's main dispatcher.
-        withContext(Dispatchers.IO) {
-            val payload = json.encodeToString(CachedDashboardDto.from(snapshot))
-            dao.upsert(
-                DashboardCacheEntity(
-                    accountKey = fingerprint(accountKey),
-                    payloadCiphertext = secureStore.encryptValue(payload),
-                    fetchedAtEpochMillis = snapshot.fetchedAtEpochMillis,
-                ),
-            )
+    private val lock = Any()
+
+    suspend fun put(accountKey: String, snapshot: DashboardSnapshot) = withContext(Dispatchers.IO) {
+        val payload = json.encodeToString(CachedDashboardDto.from(snapshot))
+        val ciphertext = secureStore.encryptValue(payload)
+        synchronized(lock) {
+            directory.mkdirs()
+            val target = fileFor(accountKey)
+            val temp = File(directory, target.name + ".tmp")
+            temp.writeText("${snapshot.fetchedAtEpochMillis}\n$ciphertext")
+            if (!temp.renameTo(target)) {
+                target.delete()
+                temp.renameTo(target)
+            }
         }
+        Unit
     }
 
     suspend fun get(accountKey: String): DashboardSnapshot? = withContext(Dispatchers.IO) {
-        dao.get(fingerprint(accountKey))?.decode()
+        read(fileFor(accountKey))?.second?.let(::decode)
     }
-    suspend fun latest(): DashboardSnapshot? = withContext(Dispatchers.IO) { dao.latest()?.decode() }
-    suspend fun clear() = dao.clear()
+
+    suspend fun latest(): DashboardSnapshot? = withContext(Dispatchers.IO) {
+        val files = synchronized(lock) { directory.listFiles { f -> f.name.endsWith(SUFFIX) }.orEmpty() }
+        files.mapNotNull(::read).maxByOrNull { it.first }?.second?.let(::decode)
+    }
+
+    suspend fun clear() = withContext(Dispatchers.IO) {
+        synchronized(lock) { directory.listFiles()?.forEach { it.delete() } }
+        Unit
+    }
+
+    private fun fileFor(accountKey: String) = File(directory, fingerprint(accountKey) + SUFFIX)
+
+    private fun read(file: File): Pair<Long, String>? = runCatching {
+        val text = synchronized(lock) { file.takeIf { it.isFile }?.readText() } ?: return null
+        val newline = text.indexOf('\n')
+        if (newline <= 0) return null
+        text.substring(0, newline).toLong() to text.substring(newline + 1)
+    }.getOrNull()
 
     private fun fingerprint(value: String): String {
         val digest = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
         return digest.take(12).joinToString("") { "%02x".format(it.toInt() and 0xff) }
     }
 
-    private fun DashboardCacheEntity.decode(): DashboardSnapshot? {
-        val clear = secureStore.decryptValue(payloadCiphertext) ?: return null
+    private fun decode(ciphertext: String): DashboardSnapshot? {
+        val clear = secureStore.decryptValue(ciphertext) ?: return null
         return runCatching { json.decodeFromString<CachedDashboardDto>(clear).toModel() }.getOrNull()
+    }
+
+    private companion object {
+        const val SUFFIX = ".cache"
     }
 }
 

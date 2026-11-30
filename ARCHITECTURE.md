@@ -26,7 +26,7 @@ core:data
    ▼              ▼
 core:network   core:database
    │              │
-   │              ├─ Room
+   │              ├─ file cache (one file per account)
    │              └─ encrypted dashboard payload
    │
    ├─ AuthGateway
@@ -62,8 +62,8 @@ core:security
    - `BackendOperationContext` только для runtime gateways.
 4. `OperationContextStore` не сохраняется на диск.
 5. Offline cache не содержит operation tokens.
-6. Room хранит зашифрованный snapshot payload; ключ шифрования находится в Android Keystore.
-7. Room primary key — SHA-256 fingerprint, а не raw account selector/номер ЛС.
+6. Файловый кэш хранит зашифрованный snapshot payload; ключ шифрования находится в Android Keystore.
+7. Имя файла кэша — SHA-256 fingerprint, а не raw account selector/номер ЛС.
 8. Запись на backend всегда network-only. Offline cache предназначен только для чтения.
 
 ## Offline strategy

@@ -105,19 +105,6 @@ class VerificationPreferencesStore(
         }
     }
 
-    fun sourceFor(accountNumber: String?, equipment: GasEquipment): VerificationDateSource {
-        val accountFp = fingerprint(accountNumber)
-        val id = equipmentId(accountFp, equipment)
-        val enabled = prefs.getBoolean(enabledKey(id), true)
-        val manual = secureStore.get(manualKey(id))?.let(::parseDate)
-        return when {
-            !enabled -> VerificationDateSource.DISABLED
-            manual != null -> VerificationDateSource.MANUAL
-            equipment.verificationDate != null -> VerificationDateSource.SERVER
-            else -> VerificationDateSource.UNKNOWN
-        }
-    }
-
     fun wasVerificationNoticeSent(equipmentId: String, date: LocalDate, bucket: String): Boolean =
         prefs.getString(noticeKey(equipmentId, bucket), null) == date.toString()
 
