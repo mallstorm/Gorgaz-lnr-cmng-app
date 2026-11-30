@@ -45,24 +45,6 @@ class SettingsViewModel @Inject constructor(
     )
     val state = _state.asStateFlow()
 
-    fun setRemindersEnabled(enabled: Boolean) {
-        store.setEnabled(enabled)
-        _state.update { it.copy(remindersEnabled = enabled) }
-        scheduler.syncSchedule()
-    }
-
-    fun setReminderHour(hour: Int) {
-        store.setHour(hour)
-        _state.update { it.copy(reminderHour = hour) }
-        scheduler.syncSchedule()
-    }
-
-    fun setVerificationNotificationsEnabled(enabled: Boolean) {
-        verificationStore.setNotificationsEnabled(enabled)
-        _state.update { it.copy(verificationNotificationsEnabled = enabled) }
-        verificationScheduler.syncSchedule()
-    }
-
     fun setManualVerificationDate(equipmentId: String, date: LocalDate?) {
         verificationStore.setManualDate(equipmentId, date)
         refreshVerificationEquipment()

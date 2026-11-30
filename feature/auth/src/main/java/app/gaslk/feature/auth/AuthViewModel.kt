@@ -26,12 +26,8 @@ data class AuthUiState(
     val password: String = "",
     val passwordRetype: String = "",
     val passwordVisible: Boolean = false,
-    val captchaCode: String? = null,
-    val captchaBytes: ByteArray? = null,
-    val captchaWord: String = "",
     val consent: Boolean = false,
     val submitting: Boolean = false,
-    val captchaLoading: Boolean = false,
     val error: String? = null,
     val info: String? = null,
 )
@@ -50,7 +46,7 @@ class AuthViewModel @Inject constructor(
     val effects = _effects.receiveAsFlow()
 
     fun setMode(mode: AuthMode) {
-        _state.update { it.copy(mode = mode, error = null, info = null, password = "", passwordRetype = "", captchaWord = "") }
+        _state.update { it.copy(mode = mode, error = null, info = null, password = "", passwordRetype = "") }
     }
 
     fun setLogin(value: String) = _state.update { it.copy(login = value, error = null, info = null) }
@@ -59,24 +55,8 @@ class AuthViewModel @Inject constructor(
     fun setPhone(value: String) = _state.update { it.copy(phone = value.take(32), error = null) }
     fun setPassword(value: String) = _state.update { it.copy(password = value, error = null) }
     fun setPasswordRetype(value: String) = _state.update { it.copy(passwordRetype = value, error = null) }
-    fun setCaptchaWord(value: String) = _state.update { it.copy(captchaWord = value.take(16), error = null) }
     fun setConsent(value: Boolean) = _state.update { it.copy(consent = value, error = null) }
     fun togglePassword() = _state.update { it.copy(passwordVisible = !it.passwordVisible) }
-
-    fun refreshCaptcha() {
-        val current = _state.value
-        if (current.captchaLoading) return
-        viewModelScope.launch {
-            _state.update { it.copy(captchaLoading = true, error = null) }
-            try {
-                val challenge = gateway.loadRegistrationCaptcha()
-                _state.update { it.copy(captchaLoading = false, captchaCode = challenge.code, captchaBytes = challenge.imageBytes, captchaWord = "") }
-            } catch (error: Throwable) {
-                if (error is kotlinx.coroutines.CancellationException) throw error
-                _state.update { it.copy(captchaLoading = false, error = mapError(error)) }
-            }
-        }
-    }
 
     fun submit() = when (_state.value.mode) {
         AuthMode.LOGIN -> submitLogin()
@@ -154,7 +134,6 @@ class AuthViewModel @Inject constructor(
                         mode = AuthMode.LOGIN,
                         password = "",
                         passwordRetype = "",
-                        captchaWord = "",
                         submitting = false,
                         info = result.message,
                     )

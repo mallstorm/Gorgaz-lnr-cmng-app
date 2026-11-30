@@ -109,14 +109,6 @@ class ResponsePhpClient(
             ?: fallback
     }
 
-    /** Kept for payment-link replies where the link itself is the positive acknowledgement. */
-    fun throwIfError(element: JsonElement) {
-        val summary = MutationResponseClassifier.classify(element)
-        if (summary.ack == MutationAck.REJECTED) {
-            throw BackendOperationException(summary.message ?: "Операция отклонена сервером")
-        }
-    }
-
     private fun JsonObject.string(name: String): String? = this[name]?.let { value ->
         when (value) {
             is JsonNull -> null

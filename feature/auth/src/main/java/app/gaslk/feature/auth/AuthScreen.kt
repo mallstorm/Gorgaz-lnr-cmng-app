@@ -2,8 +2,6 @@
 
 package app.gaslk.feature.auth
 
-import android.graphics.BitmapFactory
-import android.util.Base64
 import androidx.compose.foundation.Image
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -31,12 +29,12 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.res.imageResource
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -196,23 +194,13 @@ private fun ApprovedBrandHeader(
 
 @Composable
 internal fun RasterFireMark(modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    val image = remember(context) {
-        val encoded = context.resources.openRawResource(R.raw.auth_fire_mark_b64)
-            .bufferedReader()
-            .use { it.readText() }
-        val bytes = Base64.decode(encoded, Base64.DEFAULT)
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
-    }
-    image?.let {
-        Image(
-            bitmap = it,
-            contentDescription = "Пламя ЧМНГ",
-            modifier = modifier,
-            contentScale = ContentScale.Fit,
-            filterQuality = FilterQuality.High,
-        )
-    }
+    Image(
+        bitmap = ImageBitmap.imageResource(R.drawable.auth_fire_mark),
+        contentDescription = "Пламя ЧМНГ",
+        modifier = modifier,
+        contentScale = ContentScale.Fit,
+        filterQuality = FilterQuality.High,
+    )
 }
 
 @Composable

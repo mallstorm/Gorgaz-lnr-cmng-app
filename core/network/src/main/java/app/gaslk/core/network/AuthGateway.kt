@@ -13,22 +13,14 @@ import kotlinx.serialization.json.contentOrNull
 import org.jsoup.Jsoup
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import app.gaslk.core.network.parsers.PublicAuthPageParser
 
 class AuthGateway(
     private val client: OkHttpClient,
     private val cookieJar: PersistentCookieJar,
     private val sessionContext: SessionContext,
     private val operationContextStore: OperationContextStore,
-    private val publicAuthPageParser: PublicAuthPageParser = PublicAuthPageParser(),
     private val profilePageParser: ProfilePageParser = ProfilePageParser(),
 ) {
-    data class CaptchaChallenge(
-        val code: String,
-        val imageBytes: ByteArray,
-        val mimeType: String,
-    )
-
     data class PublicOperationResult(val success: Boolean, val message: String)
 
     suspend fun login(login: String, password: String): DashboardSnapshot = withContext(Dispatchers.IO) {
@@ -80,22 +72,6 @@ class AuthGateway(
         }
         cookieJar.checkpoint()
         confirmed
-    }
-
-    /** Loads a fresh CAPTCHA using the same cookie session as the registration form. */
-    suspend fun loadRegistrationCaptcha(): CaptchaChallenge = withContext(Dispatchers.IO) {
-        val html = loadLandingHtml()
-        val descriptor = publicAuthPageParser.parseCaptcha(html, BackendConfig.baseUrl.resolve("/lk/")!!)
-        val code = descriptor.code
-        val imageUrl = descriptor.imageUrl
-
-        val imageRequest = Request.Builder().url(imageUrl).header("Referer", BackendConfig.baseUrl.resolve("/lk/").toString()).get().build()
-        client.newCall(imageRequest).await().use { response ->
-            if (!response.isSuccessful) throw BackendHttpException(response.code)
-            val bytes = response.body.bytes()
-            if (bytes.isEmpty()) throw BackendCompatibilityException("Registration CAPTCHA image is empty")
-            CaptchaChallenge(code, bytes, response.header("Content-Type").orEmpty().substringBefore(';').ifBlank { "image/jpeg" })
-        }
     }
 
     /** Current site's AJAX registration fields; the server owns validation and consent checks. */

@@ -215,10 +215,7 @@ private fun FullLoading(text: String) = Box(
         .fillMaxSize()
         .semantics { contentDescription = text },
 ) {
-    HouseLoadingBackdrop(
-        modifier = Modifier.matchParentSize(),
-        withStatusCard = true,
-    )
+    HouseLoadingBackdrop(modifier = Modifier.matchParentSize())
 }
 
 @Composable
