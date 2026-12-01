@@ -151,6 +151,9 @@ class GuestReadingsViewModel @Inject constructor(
     fun setRemember(value: Boolean) = _state.update { it.copy(remember = value) }
     fun retryMeters() = scheduleMeters(immediate = true)
 
+    /** Tap on the account field's check icon: ask the service for the account's meters right now. */
+    fun checkAccount() = scheduleMeters(immediate = true)
+
     fun refreshCaptcha() {
         if (_state.value.captchaLoading) return
         _state.update { it.copy(captchaLoading = true) }
