@@ -153,13 +153,22 @@ private fun FormPane(state: GuestReadingsUiState, vm: GuestReadingsViewModel) {
         SectionCard {
             FieldTitle(if (state.needsManagement) "3. Лицевой счёт" else "2. Лицевой счёт")
             val length = state.branch?.accountLength
-            OutlinedTextField(
+            SoftField(
                 value = state.account,
                 onValueChange = vm::setAccount,
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 placeholder = { Text(state.management?.accountPrefix?.let { "$it…" } ?: "Номер лицевого счёта") },
                 leadingIcon = { Icon(Icons.Outlined.Badge, null) },
+                trailingIcon = {
+                    IconButton(
+                        onClick = vm::checkAccount,
+                        enabled = state.accountError == null && state.account.isNotEmpty() && !state.metersLoading,
+                    ) {
+                        if (state.metersLoading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                        else Icon(Icons.Outlined.FactCheck, "Проверить лицевой счёт", tint = MaterialTheme.colorScheme.primary)
+                    }
+                },
                 isError = showErrors && state.accountError != null,
                 supportingText = {
                     val text = when {
@@ -177,7 +186,7 @@ private fun FormPane(state: GuestReadingsUiState, vm: GuestReadingsViewModel) {
 
         SectionCard {
             FieldTitle(if (state.needsManagement) "4. Текущие показания" else "3. Текущие показания")
-            OutlinedTextField(
+            SoftField(
                 value = state.reading,
                 onValueChange = vm::setReading,
                 modifier = Modifier.fillMaxWidth(),
@@ -201,7 +210,7 @@ private fun FormPane(state: GuestReadingsUiState, vm: GuestReadingsViewModel) {
         SectionCard {
             FieldTitle("Код с картинки")
             CaptchaRow(state, vm)
-            OutlinedTextField(
+            SoftField(
                 value = state.captchaWord,
                 onValueChange = vm::setCaptchaWord,
                 modifier = Modifier.fillMaxWidth(),
@@ -259,6 +268,52 @@ private fun FormPane(state: GuestReadingsUiState, vm: GuestReadingsViewModel) {
 }
 
 @Composable
+private fun softFieldColor(): Color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f)
+
+/** Filled, outline-free text field that matches the cards of the rest of the app. */
+@Composable
+private fun SoftField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    singleLine: Boolean = true,
+    placeholder: @Composable (() -> Unit)? = null,
+    leadingIcon: @Composable (() -> Unit)? = null,
+    trailingIcon: @Composable (() -> Unit)? = null,
+    suffix: @Composable (() -> Unit)? = null,
+    supportingText: @Composable (() -> Unit)? = null,
+    isError: Boolean = false,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+) {
+    val container = softFieldColor()
+    TextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier,
+        singleLine = singleLine,
+        placeholder = placeholder,
+        leadingIcon = leadingIcon,
+        trailingIcon = trailingIcon,
+        suffix = suffix,
+        supportingText = supportingText,
+        isError = isError,
+        shape = RoundedCornerShape(16.dp),
+        keyboardOptions = keyboardOptions,
+        keyboardActions = keyboardActions,
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = container.copy(alpha = 0.6f),
+            unfocusedContainerColor = container,
+            errorContainerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f),
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
+            errorIndicatorColor = Color.Transparent,
+            disabledIndicatorColor = Color.Transparent,
+        ),
+    )
+}
+
+@Composable
 private fun BranchSelector(branches: List<GuestBranch>, selected: GuestBranch?, onSelect: (GuestBranch) -> Unit) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         branches.forEach { branch ->
@@ -283,6 +338,7 @@ private fun MeterBlock(state: GuestReadingsUiState, vm: GuestReadingsViewModel) 
             Text("Ищем счётчики по лицевому счёту…", style = MaterialTheme.typography.bodySmall)
         }
         state.meters.size > 1 -> {
+            InfoLine(Icons.Outlined.CheckCircle, "Лицевой счёт найден · счётчиков: ${state.meters.size}")
             Text("Выберите счётчик", style = MaterialTheme.typography.labelLarge)
             state.meters.forEach { meter ->
                 Row(
@@ -300,7 +356,7 @@ private fun MeterBlock(state: GuestReadingsUiState, vm: GuestReadingsViewModel) 
             }
             if (state.showErrors && state.meter == null) ErrorText("Выберите счётчик")
         }
-        state.meters.size == 1 -> InfoLine(Icons.Outlined.GasMeter, "Счётчик: ${state.meters.single().displayName}")
+        state.meters.size == 1 -> InfoLine(Icons.Outlined.CheckCircle, "Лицевой счёт найден · счётчик: ${state.meters.single().displayName}")
         state.metersError != null -> Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 state.metersError + " Можно продолжить: сервис определит счётчик сам.",
@@ -310,7 +366,10 @@ private fun MeterBlock(state: GuestReadingsUiState, vm: GuestReadingsViewModel) 
             )
             TextButton(onClick = vm::retryMeters) { Text("Повторить") }
         }
-        state.metersChecked -> InfoLine(Icons.Outlined.GasMeter, "Счётчик определится сервисом автоматически")
+        state.metersChecked -> InfoLine(
+            Icons.Outlined.GasMeter,
+            "Сервис не вернул счётчики по этому номеру. Проверьте номер и филиал; если всё верно, счётчик определится при проверке.",
+        )
     }
 }
 
@@ -321,9 +380,8 @@ private fun CaptchaRow(state: GuestReadingsUiState, vm: GuestReadingsViewModel) 
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = Color.White,
-            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            shape = RoundedCornerShape(16.dp),
+            color = softFieldColor(),
             modifier = Modifier.weight(1f).height(64.dp),
         ) {
             Box(contentAlignment = Alignment.Center) {
@@ -332,7 +390,7 @@ private fun CaptchaRow(state: GuestReadingsUiState, vm: GuestReadingsViewModel) 
                     bitmap != null -> Image(
                         bitmap = bitmap,
                         contentDescription = "Код с картинки",
-                        modifier = Modifier.fillMaxSize().padding(4.dp),
+                        modifier = Modifier.fillMaxSize().padding(6.dp).clip(RoundedCornerShape(10.dp)),
                         contentScale = ContentScale.Fit,
                         filterQuality = FilterQuality.None,
                     )
@@ -382,6 +440,14 @@ private fun ConfirmPane(state: GuestReadingsUiState, vm: GuestReadingsViewModel)
                 }
             }
             SummaryRow("Дата", v.date)
+            v.pay?.takeIf { it.signum() != 0 }?.let { pay ->
+                HorizontalDivider()
+                SummaryRow(
+                    if (pay.signum() > 0) "Задолженность на начало месяца" else "Переплата на начало месяца",
+                    TariffCalculator.formatRubles(pay.abs().setScale(2, RoundingMode.HALF_UP)),
+                    strong = true,
+                )
+            }
         }
         state.formError?.let { ErrorBanner(it) }
         Button(
@@ -478,7 +544,7 @@ private fun ManagementPicker(
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
             Text("Управление / участок", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(8.dp))
-            OutlinedTextField(
+            SoftField(
                 value = query,
                 onValueChange = { query = it },
                 modifier = Modifier.fillMaxWidth(),
@@ -509,12 +575,8 @@ private fun ManagementPicker(
 private fun PickerField(value: String?, placeholder: String, isError: Boolean, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
-        border = androidx.compose.foundation.BorderStroke(
-            1.dp,
-            if (isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline,
-        ),
-        color = Color.Transparent,
+        shape = RoundedCornerShape(16.dp),
+        color = if (isError) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f) else softFieldColor(),
         modifier = Modifier.fillMaxWidth().semantics { contentDescription = value ?: placeholder },
     ) {
         Row(Modifier.padding(horizontal = 14.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {

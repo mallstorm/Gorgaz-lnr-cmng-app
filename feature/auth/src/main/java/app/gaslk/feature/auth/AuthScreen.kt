@@ -30,11 +30,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.res.imageResource
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -208,7 +208,12 @@ internal fun FrostedGlassLayer(
     shape: Shape,
     modifier: Modifier = Modifier,
 ) {
-    val configuration = LocalConfiguration.current
+    // Window size in pixels converted with the density the UI is actually laid out in. The old
+    // LocalConfiguration.screenWidthDp is expressed in the *system* density, which differs from
+    // ours under AdaptiveDensity, so the cloned backdrop came out ~10% too small and the glass
+    // stopped short of the card's right and bottom edges.
+    val window = LocalWindowInfo.current.containerSize
+    val density = LocalDensity.current
     var originInRoot by remember { mutableStateOf(Offset.Zero) }
 
     Box(
@@ -225,8 +230,8 @@ internal fun FrostedGlassLayer(
                 // cloned backdrop can end halfway through the login card near the bottom.
                 .wrapContentSize(Alignment.TopStart, unbounded = true)
                 .requiredSize(
-                    width = configuration.screenWidthDp.dp,
-                    height = configuration.screenHeightDp.dp,
+                    width = with(density) { window.width.toDp() },
+                    height = with(density) { window.height.toDp() },
                 )
                 .offset {
                     IntOffset(
@@ -467,7 +472,6 @@ internal fun GuestReadingsEntryCard(
         shape = panelShape,
         color = Color.Transparent,
         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.74f)),
-        tonalElevation = 3.dp,
         shadowElevation = 5.dp,
     ) {
         Box(Modifier.fillMaxWidth()) {
